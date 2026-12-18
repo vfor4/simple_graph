@@ -1,0 +1,96 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: final và static
+description: Hằng số, tính bất biến và thành viên cấp lớp.
+reminder: "`final` nghĩa là \"chỉ gán một lần\" với biến, \"không thể override\" với phương thức và \"không thể kế thừa\" với lớp. `static` nghĩa là thành viên thuộc về lớp, không thuộc về đối tượng. Tham chiếu `final` vẫn có thể trỏ tới đối tượng mutable."
+explanation:
+  intro: "`final` và `static` là hai modifier độc lập. Kết hợp thành `static final` với giá trị hằng, chúng khai báo một hằng số."
+  details:
+    - "Biến `final` chỉ được gán một lần. Trường `final` phải được gán chắc chắn trước khi mọi constructor kết thúc (hoặc static initializer với trường static). Với tham chiếu, chỉ tham chiếu cố định; đối tượng được trỏ tới vẫn có thể thay đổi."
+    - "Phương thức `final` không thể bị override, lớp `final` không thể bị kế thừa (`String`, `Integer`). Record ngầm định là final, và các trường của nó cũng vậy."
+    - "Trường `static` có một bản cho mỗi lớp (theo từng class loader), dùng chung bởi mọi đối tượng và thread. Phương thức static không có `this` và không dùng trực tiếp được thành viên instance. Lớp lồng static không giữ tham chiếu tới đối tượng bao ngoài."
+    - "Static initializer chạy một lần, khi lớp được khởi tạo: ở lần dùng chủ động đầu tiên, như tạo đối tượng, gọi phương thức static, hoặc đọc trường static không phải hằng (JLS §12.4.1)."
+    - "Trường `final` còn có đảm bảo trong memory model (JLS §17.5): khi constructor kết thúc, mọi thread lấy được tham chiếu tới đối tượng sẽ thấy giá trị khởi tạo đúng của các trường `final`, với điều kiện `this` không bị lộ ra trong lúc khởi tạo."
+  rules:
+    - "Trường `static final` kiểu nguyên thủy hoặc `String` khởi tạo bằng biểu thức hằng là hằng lúc biên dịch và được chép thẳng vào code của các lớp khác."
+    - "`final` không có nghĩa là bất biến. Dùng kiểu bất biến (`List.copyOf`, record) để bất biến sâu."
+    - "Trạng thái static mutable được mọi thread dùng chung; nó cần đồng bộ và làm việc test khó hơn."
+    - "Biến cục bộ dùng trong lambda phải là final hoặc effectively final."
+  takeaways:
+    - Mặc định hãy đặt trường là `final`; nó thể hiện ý định và cho công bố an toàn.
+    - "Dùng `static` cho hằng số, tiện ích không trạng thái và factory method, không dùng cho trạng thái mutable."
+    - "Đặt lớp là `final` trừ khi được thiết kế để kế thừa."
+  note: "Phương thức static không thể override, chỉ bị che. Gọi nó qua tham chiếu đối tượng sẽ dùng kiểu khai báo, không phải lớp thực của đối tượng."
+examples:
+  - title: Ba cách dùng final
+    description: Lớp final, hằng số, tham chiếu final tới list mutable, và phương thức final.
+    code: finalKinds
+  - title: Thứ tự khởi tạo
+    description: Static initializer chạy một lần cho mỗi lớp; instance initializer chạy cho mỗi đối tượng, trước thân constructor.
+    code: initOrder
+pitfalls:
+  - title: Nghĩ rằng final làm đối tượng bất biến
+    why: "`final List<Item> items` ngăn gán lại, nhưng `items.add(...)` vẫn thay đổi list, và getter trả về nó cũng cho bên gọi thay đổi."
+    fix: "Lưu và trả về collection không thể sửa hoặc bản sao, và dùng kiểu phần tử bất biến."
+    code: finalKinds
+  - title: Trạng thái static mutable trong server
+    why: "Trường static được dùng chung giữa mọi request và thread. Cập nhật không đồng bộ sẽ bị race, và trạng thái rò rỉ giữa các test."
+    fix: Giữ trạng thái trong đối tượng (như Spring bean) và làm nó an toàn luồng; chỉ dùng `static` cho hằng số.
+    code: staticState
+  - title: Đổi hằng public mà không biên dịch lại client
+    why: "Hằng lúc biên dịch được chép vào bytecode của client, nên client tiếp tục dùng giá trị cũ cho tới khi được biên dịch lại."
+    fix: "Với giá trị có thể thay đổi, hãy cung cấp qua phương thức hoặc trường không phải hằng, và biên dịch lại các phụ thuộc khi đổi hằng."
+    code: constantInlining
+useCases:
+  - title: Hằng số và lớp tiện ích
+    scenario: "Giới hạn, định dạng hoặc hàm hỗ trợ dùng chung như `Math.max` hay `Collections.emptyList`."
+    why: "Hằng `static final` và phương thức static không cần đối tượng và không thể bị thay đổi nhầm."
+  - title: Đối tượng bất biến an toàn luồng
+    scenario: Một đối tượng tiền tệ hay cấu hình được dùng chung giữa các thread xử lý request.
+    why: "Khi mọi trường là `final` và bất biến, đảm bảo trường final của JMM cho phép chia sẻ đối tượng mà không cần lock."
+questions:
+  common:
+    - question: Khác nhau giữa `final`, `finally` và `finalize`?
+      answer:
+        - "`final` là modifier: biến chỉ gán một lần, phương thức không thể override, lớp không thể kế thừa."
+        - "`finally` là khối sau `try`, chạy dù có exception hay không (trừ khi JVM thoát hoặc thread chết)."
+        - "`finalize` là phương thức của `Object` mà garbage collector có thể gọi trước khi thu hồi đối tượng. Nó bị deprecated để gỡ bỏ từ Java 18 (JEP 421); hãy dùng try-with-resources hoặc `Cleaner`."
+    - question: "`final` có làm đối tượng bất biến không?"
+      answer:
+        - "Không. Tham chiếu `final` không thể trỏ tới đối tượng khác, nhưng trạng thái của đối tượng vẫn có thể thay đổi."
+        - "Bất biến cần: mọi trường `final` và private, không có setter, bản sao phòng thủ cho đầu vào và đầu ra mutable, và lớp không thể bị kế thừa (`final` hoặc constructor private)."
+      code: finalKinds
+    - question: Phương thức static có truy cập được biến instance không? Có override được không?
+      answer:
+        - "Không truy cập trực tiếp được thành viên instance vì không có `this`; nhưng được qua tham chiếu đối tượng mà nó nhận hoặc tạo ra."
+        - "Không override được. Phương thức static cùng chữ ký ở lớp con chỉ che nó, và lời gọi được chọn theo kiểu khai báo lúc biên dịch."
+    - question: Static block, instance initializer và constructor chạy theo thứ tự nào?
+      answer:
+        - "Khi lớp được khởi tạo: các khởi tạo trường static và static block, theo thứ tự trong mã nguồn, lớp cha trước."
+        - "Với mỗi đối tượng mới: chuỗi constructor lớp cha chạy trước; sau đó các khởi tạo trường instance và instance block của lớp này, theo thứ tự mã nguồn; rồi phần còn lại của thân constructor."
+      code: initOrder
+    - question: Blank final là gì, và phải được gán ở đâu?
+      answer:
+        - "Là trường hoặc biến `final` được khai báo không kèm giá trị khởi tạo."
+        - "Blank final instance phải được gán đúng một lần trên mọi nhánh của constructor (hoặc trong instance initializer); blank final static thì trong static initializer. Trình biên dịch kiểm tra việc gán chắc chắn."
+  deep:
+    - question: Java Memory Model đảm bảo gì đặc biệt cho trường `final`?
+      answer:
+        - "JLS §17.5: khi constructor hoàn tất, thread nào sau đó thấy tham chiếu tới đối tượng sẽ chắc chắn thấy giá trị đã ghi vào các trường `final`, cùng những gì chúng tham chiếu tại thời điểm đó, kể cả khi không đồng bộ."
+        - "Trường không final không có đảm bảo này nếu đối tượng được công bố qua data race."
+        - "Đảm bảo chỉ đúng khi `this` không bị lộ ra trong lúc khởi tạo, ví dụ đăng ký listener ngay trong constructor."
+    - question: Vì sao đổi `public static final int` trong thư viện có thể làm hỏng client?
+      answer:
+        - "Trường `static final` kiểu nguyên thủy hoặc `String` khởi tạo bằng biểu thức hằng là biến hằng, và `javac` chép thẳng giá trị vào mọi lớp sử dụng."
+        - "Client đã biên dịch với thư viện cũ giữ giá trị cũ cho tới khi biên dịch lại; theo nghĩa đó thay đổi này không tương thích nhị phân (JLS §13.4.9)."
+        - "Dùng phương thức, hoặc khởi tạo bằng biểu thức không phải hằng, sẽ tránh việc chép giá trị."
+      code: constantInlining
+    - question: Lớp được khởi tạo chính xác khi nào, và đọc một hằng có kích hoạt việc đó không?
+      answer:
+        - "Ở lần dùng chủ động đầu tiên: `new`, gọi phương thức static, gán hoặc đọc trường static không phải biến hằng, một số lời gọi reflection, hoặc khởi tạo lớp con (JLS §12.4.1)."
+        - "Đọc hằng lúc biên dịch không kích hoạt khởi tạo, vì giá trị đã được chép thẳng. Nhắc tới lớp trong kiểu mảng hay `X.class` cũng không."
+        - "Đây là điều giúp kỹ thuật lazy holder hoạt động: lớp holder lồng bên trong chỉ được khởi tạo khi trường của nó được đọc lần đầu."
+    - question: Vì sao trường static gây vấn đề về rò rỉ bộ nhớ và test?
+      answer:
+        - "Trường static sống cùng lớp của nó, trong ứng dụng thông thường là mãi mãi. Collection lưu trong trường static tăng không giới hạn nếu không được dọn."
+        - "Trong application server, tham chiếu static tới đối tượng từ class loader của một web app có thể giữ cả class loader và mọi lớp của nó sống sau khi redeploy."
+        - "Các test dùng chung trạng thái static, nên thứ tự test có thể làm kết quả thay đổi; đối tượng được inject tránh được điều đó."

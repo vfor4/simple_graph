@@ -1,0 +1,104 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: Checked và Unchecked
+description: Cây phân cấp exception và khi nào trình biên dịch bắt buộc xử lý.
+reminder: "Checked exception (lớp con của `Exception` nhưng không phải của `RuntimeException`) phải được bắt hoặc khai báo bằng `throws`. Unchecked exception (lớp con của `RuntimeException` và `Error`) thì không cần. Checked nghĩa là \"bên gọi có thể phục hồi một cách hợp lý\"; unchecked nghĩa là \"lỗi lập trình hoặc tình huống không thể phục hồi\"."
+explanation:
+  intro: "Mọi thứ có thể ném đều kế thừa `Throwable`. Hai nhánh của nó là `Error`, cho các vấn đề nghiêm trọng mà ứng dụng không nên cố bắt, và `Exception`, cho các tình huống ứng dụng có thể xử lý."
+  details:
+    - "Trình biên dịch chỉ áp quy tắc bắt-hoặc-khai-báo với checked exception (JLS §11.2). Nếu một phương thức có thể ném checked exception, nó phải bắt hoặc liệt kê trong mệnh đề `throws`."
+    - "`RuntimeException` và các lớp con (`NullPointerException`, `IllegalArgumentException`, `IllegalStateException`, `IndexOutOfBoundsException`) là unchecked. Chúng thường báo hiệu lỗi lập trình hoặc vi phạm tiền điều kiện."
+    - "Lớp con của `Error` (`OutOfMemoryError`, `StackOverflowError`, `NoClassDefFoundError`) cũng là unchecked. JVM có thể đang ở trạng thái không nhất quán, nên thường không phục hồi được."
+    - "Phân biệt checked/unchecked chỉ tồn tại trong trình biên dịch. Lúc chạy, JVM ném và bắt mọi loại theo cùng một cách."
+  rules:
+    - "Bắt exception cụ thể nhất mà bạn xử lý được, và để phần còn lại lan ra ngoài."
+    - "Khi bọc một exception, luôn truyền exception gốc làm cause."
+    - "Không bao giờ bắt `Throwable` hay `Error` trong code thông thường, và không bao giờ nuốt exception một cách im lặng."
+    - "Không dùng exception cho luồng điều khiển thông thường; tạo exception chậm và làm khó đọc logic."
+  takeaways:
+    - "Hầu hết framework hiện đại (Spring, JPA) dùng unchecked exception và chuyển đổi checked exception ở ranh giới."
+    - "Dùng checked exception cho tình huống có thể phục hồi mà bên gọi phải cân nhắc; dùng unchecked cho lỗi lập trình."
+  note: "Khối `finally` chạy sau `try` và `catch` trong mọi trường hợp, trừ khi JVM dừng hoặc thread bị kill. `return` trong `finally` ghi đè mọi lệnh return trước đó và bỏ qua exception đang chờ."
+examples:
+  - title: Cây phân cấp
+    description: Cái gì là checked và cái gì không.
+    code: hierarchy
+  - title: Bọc checked exception
+    description: Chuyển đổi ở ranh giới tầng và giữ cause, kể cả bên trong lambda.
+    code: wrapping
+  - title: finally và return
+    description: Hai câu đố phỏng vấn kinh điển.
+    code: finallyReturn
+pitfalls:
+  - title: Nuốt exception
+    why: Khối catch rỗng che giấu lỗi; hệ thống tiếp tục chạy ở trạng thái sai, và không có log để debug.
+    fix: Xử lý nó (retry, phương án dự phòng, thông báo người dùng), hoặc log kèm stack trace rồi ném lại.
+    code: swallow
+  - title: Mất cause khi bọc exception
+    why: "`throw new ServiceException(e.getMessage())` bỏ mất stack trace gốc, nên nguyên nhân gốc biến mất."
+    fix: "Truyền exception làm cause: `new ServiceException(\"msg\", e)`."
+    code: wrapping
+  - title: Nuốt InterruptedException
+    why: Bắt nó sẽ xóa cờ interrupt của thread, nên code ở tầng trên không bao giờ biết thread đã được yêu cầu dừng.
+    fix: "Khôi phục cờ bằng `Thread.currentThread().interrupt()` rồi dừng, hoặc ném lại."
+    code: interrupted
+useCases:
+  - title: I/O có thể phục hồi
+    scenario: Tải file lên thất bại vì đầy ổ đĩa hoặc thư mục mạng không truy cập được.
+    why: "`IOException` là checked, nên bên gọi buộc phải quyết định: retry, báo lỗi, hoặc dùng phương án dự phòng."
+  - title: Kiểm tra đầu vào
+    scenario: Một service nhận số lượng âm.
+    why: "Ném `IllegalArgumentException` báo hiệu lỗi của bên gọi mà không buộc mọi bên gọi phải viết khối catch."
+questions:
+  common:
+    - question: Khác nhau giữa checked và unchecked exception?
+      answer:
+        - "Checked: lớp con của `Exception` trừ `RuntimeException`. Trình biên dịch yêu cầu bắt hoặc khai báo."
+        - "Unchecked: `RuntimeException`, `Error` và lớp con của chúng. Không có yêu cầu từ trình biên dịch."
+        - "Checked mô hình hóa tình huống có thể phục hồi nằm ngoài tầm kiểm soát của chương trình (I/O, mạng). Unchecked mô hình hóa lỗi lập trình (null, đối số sai) hoặc lỗi nghiêm trọng của JVM."
+      code: hierarchy
+    - question: Khác nhau giữa `Error` và `Exception`?
+      answer:
+        - "`Error` báo hiệu vấn đề nghiêm trọng, thường từ JVM (`OutOfMemoryError`, `StackOverflowError`), mà ứng dụng không nên cố bắt."
+        - "`Exception` bao gồm các tình huống ứng dụng có thể muốn xử lý."
+        - "Cả hai đều kế thừa `Throwable`; `Error` là unchecked."
+    - question: "`finally` có luôn chạy không? Nếu cả `try` và `finally` đều return thì sao?"
+      answer:
+        - "Nó chạy dù `try` hoàn tất bình thường, return hay ném lỗi. Nó không chạy nếu JVM thoát (`System.exit`, crash) hoặc thread bị kill."
+        - "Nếu `finally` return, giá trị của nó thắng và mọi exception từ `try` bị bỏ qua."
+        - "Nếu `try` return một biến và `finally` đổi biến đó, giá trị trả về không đổi: nó đã được tính trước."
+      code: finallyReturn
+    - question: Khác nhau giữa `throw` và `throws`?
+      answer:
+        - "`throw` là câu lệnh ném một đối tượng exception: `throw new IllegalStateException()`."
+        - "`throws` là một phần của khai báo phương thức, liệt kê các checked exception mà nó có thể ném."
+    - question: Trong API của mình, nên dùng checked hay unchecked exception?
+      answer:
+        - "Dùng checked exception khi bên gọi có thể phục hồi hợp lý và cần bị buộc phải xét trường hợp đó."
+        - "Dùng unchecked exception cho lỗi lập trình và khi bên gọi thường không làm gì khác ngoài chuyển tiếp lỗi."
+        - "Checked exception không hợp với lambda và stream, đó là một lý do thư viện hiện đại ưu tiên unchecked."
+  deep:
+    - question: Checked exception tương tác với lambda và stream thế nào?
+      answer:
+        - "Các functional interface chuẩn như `Function` và `Consumer` không khai báo checked exception, nên lambda gọi phương thức ném `IOException` sẽ không biên dịch được."
+        - "Lựa chọn: bắt bên trong lambda và bọc thành unchecked exception (`UncheckedIOException`), tự viết functional interface khai báo exception, hoặc đưa phần I/O ra khỏi stream."
+      code: wrapping
+    - question: Quy tắc override liên quan tới exception là gì?
+      answer:
+        - "Phương thức override có thể ném cùng checked exception, lớp con của chúng, hoặc không ném gì, nhưng không được ném checked exception mới hoặc rộng hơn."
+        - "Nó có thể ném bất kỳ unchecked exception nào."
+        - "Điều này giữ việc thay thế an toàn: code xử lý exception của phương thức cha cũng xử lý được exception của bản override."
+    - question: Exception gốc ra sao nếu `finally` hoặc khối `catch` ném exception?
+      answer:
+        - "Exception mới thay thế exception gốc, và exception gốc bị mất nếu bạn không gắn nó vào."
+        - "Trong `catch`, gắn nó làm cause. Trong `finally`, dùng `addSuppressed`, hoặc tốt hơn là dùng try-with-resources, vốn tự ghi nhận suppressed exception."
+    - question: Vì sao bắt `InterruptedException` rồi bỏ qua là lỗi?
+      answer:
+        - "Interrupt là cách hợp tác để yêu cầu một thread dừng. Ném `InterruptedException` sẽ xóa trạng thái interrupt của thread."
+        - "Nếu nuốt nó, yêu cầu bị mất: `shutdownNow` của executor hay `Future` bị hủy không dừng được tác vụ."
+        - "Hoặc ném lại, hoặc khôi phục cờ bằng `Thread.currentThread().interrupt()` và thoát khỏi công việc hiện tại."
+      code: interrupted
+    - question: Exception có tốn kém không? Vì sao?
+      answer:
+        - "Tạo exception khá tốn vì constructor gọi `fillInStackTrace`, vốn duyệt stack. Bản thân việc ném và bắt rẻ hơn, và JIT có thể tối ưu các đường ném/bắt nóng."
+        - "Dùng cho luồng điều khiển ở đường nóng thì chi phí cộng dồn. Một số thư viện tạo exception không có stack trace qua constructor protected của `Throwable` với `writableStackTrace = false`."
+        - "HotSpot cũng có thể dùng lại exception cấp phát sẵn không có stack trace cho các exception ngầm định bị ném thường xuyên (`-XX:-OmitStackTraceInFastThrow` tắt tính năng này), đó là lý do log đôi khi có NPE mà không có stack trace."

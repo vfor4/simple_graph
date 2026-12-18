@@ -1,0 +1,15 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Topic (topic.yaml)",
+  "description": "Language-neutral settings of one topic. Every topic folder must have this file; the folder name is the topic id.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["order"],
+  "properties": {
+    "order": {
+      "description": "Position among sibling topics, smallest first. Siblings with the same order are sorted by id.",
+      "type": "integer",
+      "minimum": 0
+    }
+  }
+}

@@ -1,4 +1,4 @@
-import { findPath, type TreeNode } from '../../data/tree'
+import { findPath, type TreeNode } from '../../content/tree'
 
 /** path = ancestors shrunk into the stack, focus = main node, child = its subtopics */
 export type Role = 'path' | 'focus' | 'child'

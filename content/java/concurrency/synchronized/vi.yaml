@@ -1,0 +1,118 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: synchronized
+description: Từ khóa giúp điều phối truy cập vào dữ liệu dùng chung.
+reminder: "`synchronized` chỉ cho một thread giữ monitor lock của một đối tượng tại một thời điểm. Đoạn code được bảo vệ chạy lần lượt từng thread, và thay đổi của nó được thread tiếp theo lấy cùng lock nhìn thấy."
+explanation:
+  intro: Mỗi đối tượng Java có một lock tích hợp gọi là monitor. `synchronized` buộc thread phải lấy lock đó trước khi chạy một khối code và nhả lock khi chạy xong.
+  details:
+    - Khi một thread đến khối `synchronized`, nó cố lấy monitor của đối tượng trong ngoặc. Nếu chưa ai giữ, thread lấy lock và chạy tiếp. Nếu thread khác đang giữ, nó chuyển sang trạng thái BLOCKED cho đến khi lock được nhả.
+    - Lock được nhả tự động khi khối code kết thúc, dù chạy xong bình thường hay ném exception. Phương thức instance `synchronized` khóa `this`; phương thức static `synchronized` khóa đối tượng `Class`.
+    - "Ngoài loại trừ lẫn nhau, `synchronized` còn đảm bảo tính hiển thị: mọi thứ một thread ghi trước khi nhả lock đều được thread tiếp theo lấy cùng lock nhìn thấy."
+  rules:
+    - Các thread chỉ loại trừ nhau khi khóa cùng một đối tượng.
+    - "Lock có tính reentrant: thread đang giữ lock có thể vào lại mà không tự chặn chính mình."
+    - Giữ critical section thật ngắn. Mọi thread khác cần lock đều phải chờ.
+    - Thread đang BLOCKED chờ monitor không thể bị interrupt.
+  takeaways:
+    - Dùng để bảo vệ trạng thái dùng chung, có thể thay đổi, mà nhiều thread cùng đọc và ghi.
+    - Khóa trên một đối tượng private final do bạn kiểm soát.
+    - Khi cần timeout, fairness hay try-lock, hãy cân nhắc `ReentrantLock`.
+  note: "`synchronized` chỉ bảo vệ dữ liệu khi mọi truy cập vào dữ liệu đó đều đi qua cùng một lock, kể cả thao tác đọc."
+examples:
+  - title: Khối synchronized
+    description: Chỉ bảo vệ critical section bằng một đối tượng lock riêng. Hoạt ảnh đi theo ví dụ này.
+    code: block
+  - title: Phương thức synchronized
+    description: Phương thức instance khóa `this`; phương thức static khóa class.
+    code: method
+  - title: Hai thread, một bộ đếm
+    description: Nếu không đồng bộ, kết quả in ra thường nhỏ hơn 20000.
+    code: threads
+pitfalls:
+  - title: Khóa trên các đối tượng khác nhau
+    why: Mỗi đối tượng có monitor riêng. Nếu hai thread khóa hai instance khác nhau, hoặc một lock được tạo ngay trong phương thức, chúng không bao giờ chặn nhau.
+    fix: Dùng chung một đối tượng lock cho mọi đoạn code truy cập cùng dữ liệu, thường là một field private final.
+    code: newLock
+  - title: Khóa trên String hoặc giá trị boxed
+    why: String literal và các giá trị Integer nhỏ được dùng chung trong toàn JVM, nên code không liên quan có thể khóa cùng đối tượng, gây tranh chấp hoặc deadlock.
+    fix: Khóa trên một Object private final mà code khác không truy cập được.
+    code: stringLock
+  - title: Làm việc chậm bên trong lock
+    why: Gọi mạng, truy vấn database hay sleep trong khi giữ lock khiến mọi thread khác phải chờ, thông lượng giảm còn một request mỗi lúc.
+    fix: Làm phần chậm ở bên ngoài, sau đó chỉ khóa để đọc hoặc cập nhật trạng thái dùng chung.
+    code: slowWork
+  - title: Quên đồng bộ thao tác đọc
+    why: Không có lock, thread đọc có thể thấy giá trị cũ hoặc cập nhật dở dang vì không có đảm bảo về tính hiển thị.
+    fix: Bảo vệ thao tác đọc bằng cùng lock, hoặc dùng `volatile` hay các lớp atomic cho giá trị đơn lẻ.
+useCases:
+  - title: Khởi tạo lười một client tốn tài nguyên
+    scenario: Một service chỉ tạo client nặng, ví dụ kết nối SDK, ở lần dùng đầu tiên. Nhiều thread xử lý request có thể gọi đến cùng lúc.
+    why: "`synchronized` kết hợp double-checked locking đảm bảo chỉ tạo một instance, còn `volatile` công bố instance đó một cách an toàn."
+    code: lazyInit
+  - title: Cache nhỏ trong bộ nhớ của singleton bean
+    scenario: Một Spring singleton dùng `LinkedHashMap` làm LRU cache cho các tỷ giá vừa dùng. Mọi thread request dùng chung bean này.
+    why: "`LinkedHashMap` không thread-safe. Lock giữ cho đọc và ghi nhất quán mà không cần thêm thư viện."
+    code: cache
+  - title: Giữ hai field luôn nhất quán
+    scenario: Aggregate đơn hàng cập nhật `reserved` và `available` cùng lúc. Thread đọc không bao giờ được thấy một field đã đổi còn field kia chưa.
+    why: Lớp atomic chỉ bảo vệ một giá trị. `synchronized` biến việc cập nhật nhiều field thành một bước duy nhất đối với các thread khác.
+questions:
+  common:
+    - question: "`synchronized` khóa cái gì khi dùng trên phương thức instance, phương thức static và một khối code?"
+      answer:
+        - "Phương thức instance khóa monitor của `this`."
+        - "Phương thức static khóa monitor của đối tượng `Class`, ví dụ `Counter.class`."
+        - "Khối code khóa đối tượng trong ngoặc."
+        - "Vì vậy phương thức `synchronized` static và instance của cùng một lớp không loại trừ nhau: chúng dùng các monitor khác nhau."
+      code: method
+    - question: Khác nhau giữa `wait()` và `sleep()`?
+      answer:
+        - "`wait()` là phương thức của `Object`. Nó phải được gọi khi đang giữ monitor của đối tượng đó (nếu không sẽ ném `IllegalMonitorStateException`), nhả monitor trong lúc chờ, và trả về sau `notify`/`notifyAll`, hết thời gian hoặc bị interrupt, khi đã lấy lại được monitor."
+        - "`sleep()` là phương thức static của `Thread`. Nó tạm dừng thread hiện tại một khoảng thời gian và giữ mọi lock đang có."
+        - "Cả hai đều ném `InterruptedException` khi thread bị interrupt."
+      code: waitNotify
+    - question: Vì sao phải gọi `wait()` trong vòng lặp `while` mà không phải `if`?
+      answer:
+        - "Thread có thể thức dậy mà điều kiện chưa đúng: Javadoc của `Object.wait` cho phép spurious wakeup."
+        - "Kể cả sau một lần `notifyAll` thật, thread khác có thể lấy monitor trước và đổi trạng thái, ví dụ lấy mất phần tử vừa được thêm vào."
+        - "Kiểm tra lại điều kiện trong vòng lặp sau mỗi lần thức dậy là cách duy nhất đúng."
+      code: waitNotify
+    - question: Khác nhau giữa `synchronized` và `ReentrantLock`?
+      answer:
+        - "Cả hai đều reentrant, cho loại trừ lẫn nhau, và có cùng hiệu ứng về tính hiển thị bộ nhớ."
+        - "`ReentrantLock` có thêm `tryLock` (có thể kèm timeout), `lockInterruptibly`, tùy chọn thứ tự công bằng (fair), và nhiều `Condition` trên một lock."
+        - "`synchronized` được nhả tự động, kể cả khi có exception; `Lock` phải được nhả trong `finally`."
+        - "Mặc định dùng `synchronized` cho đoạn găng đơn giản, và `ReentrantLock` khi cần các tính năng bổ sung."
+    - question: Deadlock là gì, và `synchronized` có thể gây ra deadlock thế nào?
+      answer:
+        - "Hai hay nhiều thread, mỗi thread giữ một lock và chờ lock mà thread khác đang giữ, nên không thread nào chạy tiếp được."
+        - "Trường hợp điển hình: thread 1 khóa tài khoản A rồi B, thread 2 khóa B rồi A."
+        - "Phòng tránh: lấy lock theo một thứ tự toàn cục, hạn chế khóa lồng nhau, hoặc dùng `tryLock` có timeout. Thread dump (`jstack`) cho thấy các monitor bị deadlock."
+      code: deadlock
+  deep:
+    - question: "`synchronized` được biểu diễn trong bytecode thế nào, và lock được nhả ra sao khi có exception?"
+      answer:
+        - "Khối `synchronized` được biên dịch thành lệnh `monitorenter` và `monitorexit`. Trình biên dịch cũng thêm một exception handler chạy `monitorexit` rồi ném lại, nên monitor được nhả với mọi lối ra."
+        - "Phương thức `synchronized` không có các lệnh đó: phương thức mang cờ `ACC_SYNCHRONIZED`, và JVM lấy, nhả monitor quanh lời gọi."
+        - "Đó là lý do lock của `synchronized` không bao giờ bị rò rỉ, khác với `Lock` không có `finally`."
+    - question: HotSpot tối ưu `synchronized` như thế nào, và chuyện gì đã xảy ra với biased locking?
+      answer:
+        - "Lock không tranh chấp là lock nhẹ: JVM lấy nó bằng CAS trên header của đối tượng thay vì tạo monitor ở mức hệ điều hành. Khi có tranh chấp, lock được phình (inflate) thành monitor đầy đủ, nơi thread có thể spin một lúc rồi park."
+        - "JIT còn có thể bỏ lock trên đối tượng không bao giờ thoát khỏi một thread (lock elision nhờ escape analysis) và gộp các lock liền kề trên cùng đối tượng (lock coarsening)."
+        - "Biased locking, cho phép một thread vào lại lock mà không cần CAS, đã bị tắt mặc định và deprecated ở JDK 15 (JEP 374), sau đó bị gỡ bỏ. [verify: phiên bản JDK mà code biased locking bị gỡ bỏ hoàn toàn]"
+    - question: Thread đang chờ vào khối `synchronized` có thể bị interrupt không?
+      answer:
+        - "Không. Thread ở trạng thái BLOCKED chờ monitor bỏ qua `interrupt()`; cờ interrupt được đặt nhưng thread vẫn tiếp tục chờ."
+        - "Chỉ thread đang trong `wait()`, `sleep()`, `join()` hoặc lời gọi I/O có thể interrupt mới phản ứng bằng exception."
+        - "Nếu cần lấy lock có thể hủy, hãy dùng `ReentrantLock.lockInterruptibly()` hoặc `tryLock` có timeout."
+    - question: "`synchronized` tương tác với virtual thread như thế nào?"
+      answer:
+        - "Ở JDK 21, virtual thread bị chặn khi đang ở trong `synchronized` (ví dụ chờ I/O hoặc `wait()`) sẽ ghim (pin) carrier platform thread của nó, nên carrier không chạy được virtual thread khác. Khi nhiều thread bị ghim, thông lượng giảm hoặc bộ lập lịch có thể hết carrier."
+        - "Lời khuyên ở JDK 21 là thay `synchronized` bằng `ReentrantLock` quanh các thao tác chặn."
+        - "JDK 24 (JEP 491) làm lại monitor để virtual thread có thể chặn bên trong `synchronized` mà không bị ghim trong hầu hết trường hợp."
+    - question: Vì sao trong đa số trường hợp nên gọi `notifyAll()` thay vì `notify()`?
+      answer:
+        - "`notify()` đánh thức một thread chờ bất kỳ. Nếu các thread chờ trên cùng monitor cho những điều kiện khác nhau (producer chờ chỗ trống, consumer chờ phần tử), có thể sai loại thread bị đánh thức, và tín hiệu bị mất: chương trình có thể đứng."
+        - "`notifyAll()` đánh thức mọi thread chờ; mỗi thread kiểm tra lại điều kiện trong vòng `while` và chờ tiếp nếu cần. Kém hiệu quả hơn nhưng luôn đúng."
+        - "`notify()` chỉ an toàn khi mọi thread chờ cùng một điều kiện và bất kỳ thread nào cũng có thể tiếp tục. `ReentrantLock` với các đối tượng `Condition` riêng tránh được vấn đề này hoàn toàn."
+      code: waitNotify

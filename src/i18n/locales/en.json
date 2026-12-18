@@ -25,8 +25,7 @@
     "leafNote": "No subtopics here. Use the path to go back.",
     "backTo": "Back to {{topic}}",
     "hintFocus": "Click a topic to open its lesson",
-    "hintBack": "Click the path or press Esc to go back",
-    "fallbackDescription": "A topic in your knowledge tree."
+    "hintBack": "Click the path or press Esc to go back"
   },
   "panel": {
     "breadcrumb": "Breadcrumb",
@@ -34,6 +33,12 @@
     "reminder": "Quick reminder",
     "comingSoon": "Soon",
     "emptyTopic": "A detailed lesson for this topic is on the way.",
+    "emptyQuestions": "Practice questions for this topic are on the way.",
+    "tabs": {
+      "label": "Lesson view",
+      "concept": "Concept",
+      "questions": "Questions"
+    },
     "sections": {
       "animation": "Animation",
       "explanation": "Explanation",
@@ -49,12 +54,6 @@
       "items_one": "{{count}} item",
       "items_other": "{{count}} items"
     }
-  },
-  "status": {
-    "label": "Learning status",
-    "notStarted": "Not started",
-    "learning": "Learning",
-    "learned": "Learned"
   },
   "explanation": {
     "details": "How it works",
@@ -74,6 +73,15 @@
   },
   "useCase": {
     "why": "Why it helps"
+  },
+  "questions": {
+    "hint": "Answer out loud first, then open the question to compare.",
+    "showAll": "Show all answers",
+    "hideAll": "Hide all answers",
+    "groups": {
+      "common": "Most asked",
+      "deep": "Proves real understanding"
+    }
   },
   "animation": {
     "play": "Play",
@@ -95,78 +103,7 @@
       "done": "Done"
     }
   },
-  "topics": {
-    "java": {
-      "title": "Java",
-      "description": "A versatile language and ecosystem for building reliable applications."
-    },
-    "collections": {
-      "title": "Collections",
-      "description": "Data structures for storing and working with groups of objects."
-    },
-    "list": {
-      "title": "List",
-      "description": "An ordered collection that allows duplicate elements."
-    },
-    "set": {
-      "title": "Set",
-      "description": "A collection that stores unique elements."
-    },
-    "map": {
-      "title": "Map",
-      "description": "A collection of key and value pairs."
-    },
-    "concurrency": {
-      "title": "Concurrency",
-      "description": "Tools and patterns for safely running work in parallel."
-    },
-    "thread": {
-      "title": "Thread",
-      "description": "A path of execution within a Java program."
-    },
-    "synchronized": {
-      "title": "synchronized",
-      "description": "A language feature for coordinating access to shared state."
-    },
-    "reentrant-lock": {
-      "title": "ReentrantLock",
-      "description": "An explicit lock with flexible acquisition and release."
-    },
-    "executor-service": {
-      "title": "ExecutorService",
-      "description": "A service that manages task execution and thread pools."
-    },
-    "jvm": {
-      "title": "JVM",
-      "description": "The runtime that executes Java bytecode and manages program resources."
-    },
-    "heap": {
-      "title": "Heap",
-      "description": "The shared memory area where objects are allocated."
-    },
-    "stack": {
-      "title": "Stack",
-      "description": "Per-thread memory for method calls and local variables."
-    },
-    "garbage-collection": {
-      "title": "Garbage Collection",
-      "description": "Automatic recovery of memory from unused objects."
-    },
-    "spring": {
-      "title": "Spring",
-      "description": "A framework ecosystem for building Java applications."
-    },
-    "spring-boot": {
-      "title": "Spring Boot",
-      "description": "Opinionated tools for creating production-ready Spring apps."
-    },
-    "spring-security": {
-      "title": "Spring Security",
-      "description": "Authentication and access control for Spring applications."
-    },
-    "spring-data-jpa": {
-      "title": "Spring Data JPA",
-      "description": "A repository abstraction for relational data access."
-    }
+  "content": {
+    "verify": "Verify"
   }
 }

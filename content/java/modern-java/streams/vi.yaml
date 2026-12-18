@@ -1,0 +1,102 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: Stream
+description: Pipeline khai báo để xử lý collection.
+reminder: "Stream là pipeline dùng một lần: một nguồn, không hoặc nhiều thao tác trung gian lười (`filter`, `map`, `sorted`), và một thao tác kết thúc (`collect`, `toList`, `count`) kích hoạt việc xử lý. Stream không lưu dữ liệu, không sửa nguồn, và có thể chạy song song."
+explanation:
+  intro: "Streams API (Java 8, `java.util.stream`) mô tả cần tính gì trên một dãy phần tử thay vì cách lặp. Nó làm việc với collection, mảng, các dòng I/O, dãy số và bộ sinh."
+  details:
+    - "Thao tác trung gian trả về stream mới và là lười: không có gì chạy cho tới khi gọi thao tác kết thúc. Khi đó từng phần tử đi qua toàn bộ pipeline, cho phép dừng sớm (`findFirst`, `anyMatch`, `limit`)."
+    - "Thao tác không trạng thái (`filter`, `map`) xử lý từng phần tử độc lập; thao tác có trạng thái (`sorted`, `distinct`) phải thấy nhiều hoặc tất cả phần tử trước, tốn bộ nhớ và hạn chế song song."
+    - "Stream chỉ dùng được một lần. Thao tác kết thúc thứ hai ném `IllegalStateException`."
+    - "`collect` với `Collectors` tạo kết quả: `toList`, `toSet`, `toMap`, `groupingBy`, `partitioningBy`, `joining`, `counting`. `Stream.toList()` (Java 16) trả về list không thể sửa."
+    - "`IntStream`, `LongStream` và `DoubleStream` tránh boxing và có `sum`, `average` và `summaryStatistics`."
+  rules:
+    - "Các tham số hành vi (lambda) không được can thiệp (không sửa nguồn) và nên không trạng thái, không tác dụng phụ."
+    - "`Collectors.toMap` ném lỗi khi trùng key trừ khi bạn truyền hàm gộp."
+    - "`peek` dùng để debug; đừng dựa vào nó cho logic, vì nó có thể không chạy với phần tử không cần đến."
+    - "Chỉ dùng `parallel()` cho công việc lớn, nặng CPU, dễ chia nhỏ, và hãy đo đạc."
+  takeaways:
+    - "Stream mạnh ở biến đổi và tổng hợp; vòng lặp thường rõ ràng hơn khi luồng điều khiển phức tạp hoặc thoát sớm có tác dụng phụ."
+    - "Đóng stream giữ tài nguyên I/O, như `Files.lines`."
+  note: "Parallel stream mặc định chạy trên `ForkJoinPool` chung, dùng chung cho cả JVM. Lời gọi chặn bên trong có thể làm đói các công việc song song khác."
+examples:
+  - title: Một pipeline điển hình
+    description: Lọc, gom nhóm, sắp xếp, ánh xạ và thu thập.
+    code: pipeline
+  - title: Tính lười và dừng sớm
+    description: Phần tử được xử lý từng cái một, và chỉ tới mức cần thiết.
+    code: laziness
+  - title: Các collector hữu ích
+    description: Gộp key trùng, phân hoạch, thống kê và flatMap.
+    code: collectors
+pitfalls:
+  - title: Dùng lại stream hoặc thay đổi trạng thái dùng chung
+    why: "Stream chỉ dùng được một lần. Thêm vào `ArrayList` bên ngoài từ `forEach` không an toàn luồng trong parallel stream."
+    fix: "Tạo stream mới mỗi lần, và tạo kết quả bằng `collect` hoặc `toList` thay vì tác dụng phụ."
+    code: reuse
+  - title: Key trùng trong toMap
+    why: "`Collectors.toMap(k, v)` ném `IllegalStateException` ở key trùng đầu tiên, thường chỉ xảy ra với dữ liệu production."
+    fix: "Truyền hàm gộp, hoặc dùng `groupingBy` khi mỗi key có thể có nhiều giá trị."
+    code: collectors
+  - title: Mặc định dùng parallel stream
+    why: Chia, gộp và điều phối thread tốn hơn lợi ích với đầu vào nhỏ hoặc công việc chờ I/O, và các ràng buộc thứ tự như `sorted` hay `limit` làm giảm lợi ích.
+    fix: Mặc định dùng stream tuần tự; benchmark trước khi chuyển sang song song.
+useCases:
+  - title: Báo cáo và tổng hợp
+    scenario: Doanh thu theo vùng, số job lỗi theo loại, top N khách hàng.
+    why: "`groupingBy` với collector phía sau diễn đạt việc tổng hợp trong vài dòng dễ đọc."
+    code: pipeline
+  - title: Chuyển đổi DTO
+    scenario: Chuyển danh sách entity thành danh sách đối tượng response.
+    why: "`stream().map(Mapper::toDto).toList()` gọn gàng và không đụng tới nguồn."
+questions:
+  common:
+    - question: Khác nhau giữa thao tác trung gian và thao tác kết thúc?
+      answer:
+        - "Thao tác trung gian (`filter`, `map`, `flatMap`, `sorted`, `distinct`, `limit`) trả về stream và là lười."
+        - "Thao tác kết thúc (`collect`, `toList`, `forEach`, `reduce`, `count`, `findFirst`, `anyMatch`) tạo kết quả hoặc tác dụng phụ và kích hoạt việc xử lý."
+        - "Không có thao tác kết thúc, các thao tác trung gian không bao giờ chạy."
+      code: laziness
+    - question: Khác nhau giữa `map` và `flatMap`?
+      answer:
+        - "`map` biến mỗi phần tử thành đúng một phần tử: `Stream<Order>` thành `Stream<Customer>`."
+        - "`flatMap` biến mỗi phần tử thành một stream rồi làm phẳng thành một: `Stream<Post>` thành `Stream<Tag>` qua `p.tags().stream()`."
+        - "`Optional.flatMap` theo cùng ý tưởng cho giá trị optional."
+      code: collectors
+    - question: Khác nhau giữa stream và collection?
+      answer:
+        - "Collection lưu phần tử và duyệt được nhiều lần; stream tính phần tử khi cần và chỉ dùng được một lần."
+        - "Stream là lười và có thể vô hạn (`Stream.iterate`, `generate`), với các thao tác dừng sớm để kết thúc."
+        - "Stream dùng duyệt nội bộ, cho phép thư viện xử lý song song."
+    - question: Gom nhóm và đếm phần tử bằng stream thế nào?
+      answer:
+        - "`collect(Collectors.groupingBy(Order::customerId, Collectors.counting()))` trả về `Map<String, Long>`."
+        - "Các collector phía sau như `summingInt`, `mapping` và `toSet` tính các giá trị tổng hợp khác cho mỗi nhóm."
+      code: pipeline
+    - question: Khác nhau giữa `Collectors.toList()` và `Stream.toList()`?
+      answer:
+        - "`Stream.toList()` (Java 16) trả về list không thể sửa, và cho phép phần tử null."
+        - "`Collectors.toList()` trả về list không đảm bảo về kiểu hay khả năng sửa; thực tế là `ArrayList`."
+        - "Dùng `Collectors.toCollection(ArrayList::new)` khi cần chắc chắn list sửa được."
+  deep:
+    - question: Tính lười hoạt động thế nào, và các thao tác được áp dụng lên phần tử theo thứ tự nào?
+      answer:
+        - "Pipeline được dựng thành chuỗi các stage. Thao tác kết thúc kéo phần tử từ nguồn và đẩy mỗi phần tử qua mọi stage trước khi lấy phần tử tiếp (xử lý theo chiều dọc), trừ khi một stage có trạng thái như `sorted` phải gom tất cả."
+        - "Đó là lý do `filter` rồi `map` rồi `findFirst` chỉ xử lý phần tử cho tới khi gặp phần tử khớp đầu tiên."
+        - "Đặt các bước `filter` rẻ và chọn lọc tốt ở đầu giúp giảm công việc cho các stage sau."
+      code: laziness
+    - question: Khi nào parallel stream có thể chậm hơn hoặc cho kết quả sai?
+      answer:
+        - "Chậm hơn: đầu vào nhỏ, nguồn khó chia (`LinkedList`, `Stream.iterate`), công việc I/O hoặc chặn, thao tác có thứ tự như `limit` hay `findFirst`, và boxing."
+        - "Sai: lambda có tác dụng phụ lên trạng thái dùng chung, hàm reduce không kết hợp, hoặc giá trị identity của `reduce` không thật sự là phần tử đơn vị."
+        - "Parallel stream dùng `ForkJoinPool` chung, nên tác vụ chặn còn ảnh hưởng tới code không liên quan trong cùng JVM."
+      code: reuse
+    - question: Non-interference nghĩa là gì, và chuyện gì xảy ra nếu sửa nguồn trong lúc stream chạy?
+      answer:
+        - "Nguồn không được sửa trong lúc pipeline chạy, trừ khi là collection đồng thời."
+        - "Với hầu hết collection của JDK, spliterator của stream là late-binding và fail-fast, nên sửa nguồn thường ném `ConcurrentModificationException`; nếu không, kết quả là không xác định."
+    - question: Khác nhau giữa `reduce` và `collect`?
+      answer:
+        - "`reduce` kết hợp phần tử thành một giá trị bất biến với identity và hàm tích lũy có tính kết hợp: `reduce(0, Integer::sum)`."
+        - "`collect` là phép rút gọn mutable: tích lũy vào container như list hay `StringBuilder`, và gộp các container khi chạy song song."
+        - "Dùng `reduce` để dựng list sẽ tạo list mới mỗi bước, rất chậm; hãy dùng `collect` cho container."

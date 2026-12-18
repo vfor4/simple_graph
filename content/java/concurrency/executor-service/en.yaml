@@ -1,0 +1,3 @@
+# English text. Format: content/schema/lesson.schema.json
+title: ExecutorService
+description: A service that manages task execution and thread pools.

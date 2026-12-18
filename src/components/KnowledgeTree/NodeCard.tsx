@@ -1,6 +1,6 @@
 import { motion } from 'motion/react'
 import { useTranslation } from 'react-i18next'
-import { useTopicText } from '../../i18n/useTopicText'
+import { useTopicText } from '../../content'
 import { spring } from '../../lib/motion'
 import { TopicIcon } from '../TopicIcon/TopicIcon'
 import type { PlacedNode } from './layout'

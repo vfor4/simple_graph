@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { AppHeader } from './components/AppHeader/AppHeader'
 import { LearningWorkspace } from './components/LearningWorkspace/LearningWorkspace'
-import { knowledgeTree } from './data/tree'
+import { knowledgeTree } from './content/tree'
 import './App.css'
 
 export default function App() {

@@ -1,0 +1,84 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: Overloading và Overriding
+description: Lựa chọn lúc biên dịch và phân giải lúc chạy.
+reminder: "Overloading là nhiều phương thức cùng tên khác tham số trong một lớp; trình biên dịch chọn một dựa trên kiểu khai báo của đối số. Overriding là lớp con thay thế phương thức instance được kế thừa bằng phương thức cùng chữ ký; JVM chọn nó theo lớp thực tế của đối tượng lúc chạy."
+explanation:
+  intro: Cả hai đều dùng lại tên phương thức, nhưng được phân giải ở những thời điểm khác nhau và tuân theo quy tắc khác nhau.
+  details:
+    - "Overloading: các phương thức cùng tên nhưng khác số lượng, kiểu hoặc thứ tự tham số. Chỉ khác kiểu trả về thì không phân biệt được overload. Việc chọn diễn ra lúc biên dịch dựa trên kiểu tĩnh của đối số (JLS §15.12)."
+    - "Phân giải overload gồm ba giai đoạn: đầu tiên không boxing hay varargs, sau đó có boxing/unboxing, cuối cùng có varargs. Trong các phương thức áp dụng được của giai đoạn đầu tiên thành công, phương thức cụ thể nhất được chọn; nếu không có cái nào cụ thể nhất, lời gọi bị mơ hồ và không biên dịch được."
+    - "Overriding: lớp con khai báo phương thức instance cùng chữ ký với phương thức được kế thừa. Lời gọi được biên dịch theo kiểu khai báo, nhưng lúc chạy JVM chạy cài đặt của lớp thực tế của đối tượng."
+    - "Nói cách khác: overload nào do kiểu đối số quyết định lúc biên dịch; override nào do lớp của đối tượng nhận lời gọi quyết định lúc chạy. Java là single dispatch."
+  rules:
+    - "Overriding: cùng tên và kiểu tham số, cho phép kiểu trả về covariant, quyền truy cập không hẹp hơn, không thêm checked exception mới hoặc rộng hơn, không phải `static`, `final` hay `private`."
+    - "Overloading: danh sách tham số phải khác nhau; kiểu trả về, quyền truy cập và exception tùy ý."
+    - "Luôn dùng `@Override`: nó biến một overload vô tình thành lỗi biên dịch."
+    - "Tránh overload có cùng số tham số với kiểu dễ nhầm lẫn, nhất là khi có boxing, generics hoặc `null`."
+  takeaways:
+    - "Khi một overload có vẻ bất ngờ, hãy nhìn kiểu khai báo của đối số, không phải đối tượng lúc chạy."
+    - "Ưu tiên tên khác nhau (`writeInt`, `writeLong`) hơn các overload dễ nhầm."
+examples:
+  - title: Trình biên dịch chọn overload thế nào
+    description: Kiểu khai báo, mở rộng kiểu trước boxing, varargs sau cùng, và `null` gây mơ hồ.
+    code: resolution
+  - title: Overload so với override
+    description: Phương thức lớp con có kiểu tham số hẹp hơn là overload chứ không phải override.
+    code: overloadVsOverride
+pitfalls:
+  - title: equals(MyType) thay vì equals(Object)
+    why: "Nó overload `equals`. Collection gọi `equals(Object)`, vẫn so sánh danh tính, nên tra cứu thất bại."
+    fix: "Khai báo `equals(Object o)` với `@Override`, và kiểm tra kiểu bên trong."
+    code: equalsOverload
+  - title: Cho rằng overload dùng kiểu lúc chạy
+    why: "Với `Object o = \"x\"`, `print(o)` gọi `print(Object)` dù có `print(String)`, vì overload được chọn lúc biên dịch."
+    fix: Dùng overriding (đa hình) hoặc pattern matching khi hành vi phải phụ thuộc kiểu lúc chạy.
+    code: resolution
+useCases:
+  - title: Overload tiện lợi
+    scenario: "Một API logging cung cấp `log(String)`, `log(String, Object...)` và `log(String, Throwable)`."
+    why: Bên gọi viết lời gọi đơn giản nhất cho trường hợp của mình, và mọi overload ủy quyền cho một cài đặt chung.
+  - title: Điểm mở rộng của framework
+    scenario: "Một lớp con của `OncePerRequestFilter` trong Spring override `doFilterInternal`."
+    why: Framework gọi phương thức trên kiểu cơ sở và cơ chế dispatch lúc chạy sẽ chạy phiên bản override của bạn.
+questions:
+  common:
+    - question: Khác nhau giữa overloading và overriding?
+      answer:
+        - "Overloading: cùng tên, khác danh sách tham số, thường trong cùng lớp; phân giải lúc biên dịch theo kiểu đối số."
+        - "Overriding: lớp con định nghĩa lại phương thức instance được kế thừa với cùng chữ ký; phân giải lúc chạy theo lớp của đối tượng."
+        - "Overloading đôi khi được gọi là đa hình tĩnh, overriding là đa hình động."
+    - question: Có thể overload phương thức chỉ bằng cách đổi kiểu trả về không?
+      answer:
+        - "Không. Chữ ký dùng cho overload là tên cộng kiểu tham số; hai phương thức chỉ khác kiểu trả về sẽ không biên dịch được."
+        - "Trình biên dịch không thể chọn giữa chúng khi kết quả bị bỏ qua, ví dụ `calculate();`."
+    - question: Phương thức nào chạy với `print(5)` nếu có cả `print(long)` và `print(Integer)`?
+      answer:
+        - "`print(long)`. Giai đoạn 1 của phân giải overload cho phép mở rộng kiểu nguyên thủy nhưng không cho boxing, và `int` sang `long` là mở rộng."
+        - "Boxing chỉ được xét nếu giai đoạn 1 không tìm thấy gì. Quy tắc này giữ code trước Java 5 chạy như cũ sau khi có autoboxing."
+      code: resolution
+    - question: Có thể override hoặc overload phương thức static không?
+      answer:
+        - "Overload: được, phương thức static có thể overload như mọi phương thức."
+        - "Override: không. Phương thức static cùng chữ ký ở lớp con che phương thức của lớp cha, và phiên bản được gọi phụ thuộc kiểu khai báo."
+  deep:
+    - question: "Lớp con khai báo `greet(Dog)` trong khi lớp cha có `greet(Animal)`. `Animal a = new Dog(); a.greet(new Dog())` gọi gì?"
+      answer:
+        - "`greet(Animal)` của lớp cha. Trình biên dịch chỉ xét các phương thức của `Animal`, kiểu khai báo của `a`, và tìm thấy `greet(Animal)`."
+        - "Lúc chạy, JVM tìm bản override của `greet(Animal)` trong `Dog` và không thấy, vì `greet(Dog)` là overload."
+        - "Đây là lý do Java được gọi là single dispatch: chỉ kiểu lúc chạy của đối tượng nhận lời gọi quan trọng, không phải của đối số. Mẫu visitor là cách kinh điển để có double dispatch."
+      code: overloadVsOverride
+    - question: Vì sao `print(null)` mơ hồ khi có `print(String)` và `print(Integer)`, nhưng không mơ hồ với `print(Object)` và `print(String)`?
+      answer:
+        - "`null` áp dụng được cho mọi kiểu tham chiếu, nên cả ba phương thức đều là ứng viên."
+        - "Với `Object` và `String`, `String` cụ thể hơn (là kiểu con của `Object`), nên được chọn."
+        - "`String` và `Integer` không liên quan, nên không cái nào cụ thể hơn và lời gọi không biên dịch được. Ép kiểu như `print((String) null)` sẽ giải quyết."
+      code: resolution
+    - question: Generics và type erasure ảnh hưởng thế nào tới overloading?
+      answer:
+        - "`void f(List<String> l)` và `void f(List<Integer> l)` không thể cùng tồn tại: sau erasure cả hai đều là `f(List)`, gây lỗi trùng tên."
+        - "Các overload phải khác nhau sau erasure, nên hãy dùng tên hoặc kiểu tham số khác."
+    - question: Bridge method là gì, và khi nào trình biên dịch sinh ra chúng?
+      answer:
+        - "Khi một lớp override phương thức generic với kiểu cụ thể hơn, như `compareTo(Money)` cài đặt `Comparable<Money>`, erasure để lại interface với `compareTo(Object)`."
+        - "`javac` sinh một bridge method tổng hợp `compareTo(Object)` ép kiểu rồi gọi `compareTo(Money)`, để dispatch động qua interface vẫn hoạt động."
+        - "Bridge cũng được sinh cho kiểu trả về covariant. Chúng xuất hiện trong stack trace và reflection dưới dạng phương thức synthetic."

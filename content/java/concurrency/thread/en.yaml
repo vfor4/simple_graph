@@ -1,0 +1,3 @@
+# English text. Format: content/schema/lesson.schema.json
+title: Thread
+description: A path of execution within a Java program.

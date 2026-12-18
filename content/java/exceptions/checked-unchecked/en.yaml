@@ -1,0 +1,104 @@
+# English text. Format: content/schema/lesson.schema.json
+title: Checked vs Unchecked
+description: The exception hierarchy and when the compiler forces handling.
+reminder: "Checked exceptions (subclasses of `Exception` but not of `RuntimeException`) must be caught or declared with `throws`. Unchecked exceptions (`RuntimeException` and `Error` subclasses) need neither. Checked means \"a caller can reasonably recover\"; unchecked means \"a programming error or an unrecoverable condition\"."
+explanation:
+  intro: "Everything that can be thrown extends `Throwable`. Its two branches are `Error`, for serious problems an application should not try to catch, and `Exception`, for conditions an application might handle."
+  details:
+    - "The compiler enforces the catch-or-declare rule only for checked exceptions (JLS §11.2). If a method can throw a checked exception, it must catch it or list it in its `throws` clause."
+    - "`RuntimeException` and its subclasses (`NullPointerException`, `IllegalArgumentException`, `IllegalStateException`, `IndexOutOfBoundsException`) are unchecked. They usually signal a bug or a violated precondition."
+    - "`Error` subclasses (`OutOfMemoryError`, `StackOverflowError`, `NoClassDefFoundError`) are unchecked too. The JVM may be in an inconsistent state, so recovery is usually not possible."
+    - "The checked/unchecked distinction exists only in the compiler. At runtime, the JVM throws and catches all of them the same way."
+  rules:
+    - "Catch the most specific exception you can handle, and let the rest propagate."
+    - "When wrapping an exception, always pass the original as the cause."
+    - "Never catch `Throwable` or `Error` in normal code, and never swallow an exception silently."
+    - "Do not use exceptions for normal control flow; they are slow to create and hide the logic."
+  takeaways:
+    - "Most modern frameworks (Spring, JPA) use unchecked exceptions and translate checked ones at the boundary."
+    - "Use checked exceptions for recoverable conditions that callers must consider; use unchecked for programming errors."
+  note: "A `finally` block runs after `try` and `catch` in every case except when the JVM halts or the thread is killed. A `return` in `finally` overrides any earlier return and discards a pending exception."
+examples:
+  - title: The hierarchy
+    description: What is checked and what is not.
+    code: hierarchy
+  - title: Wrapping checked exceptions
+    description: Translate at layer boundaries and keep the cause, including inside lambdas.
+    code: wrapping
+  - title: finally and return
+    description: Two classic interview puzzles.
+    code: finallyReturn
+pitfalls:
+  - title: Swallowing exceptions
+    why: An empty catch block hides the failure; the system continues in a wrong state, and there is no log to debug it.
+    fix: Handle it (retry, fallback, user message), or log it with the stack trace and rethrow.
+    code: swallow
+  - title: Losing the cause when wrapping
+    why: "`throw new ServiceException(e.getMessage())` drops the original stack trace, so the root cause is gone."
+    fix: "Pass the exception as the cause: `new ServiceException(\"msg\", e)`."
+    code: wrapping
+  - title: Swallowing InterruptedException
+    why: Catching it clears the thread's interrupt flag, so code higher up never learns the thread was asked to stop.
+    fix: "Restore the flag with `Thread.currentThread().interrupt()` and stop, or rethrow it."
+    code: interrupted
+useCases:
+  - title: Recoverable I/O
+    scenario: A file upload fails because the disk is full or a network share is unavailable.
+    why: "`IOException` is checked, so the caller is forced to decide: retry, show an error, or fall back."
+  - title: Validating input
+    scenario: A service receives a negative quantity.
+    why: "Throwing `IllegalArgumentException` signals a caller bug without forcing every caller to write a catch block."
+questions:
+  common:
+    - question: What is the difference between checked and unchecked exceptions?
+      answer:
+        - "Checked: subclasses of `Exception` except `RuntimeException`. The compiler requires them to be caught or declared."
+        - "Unchecked: `RuntimeException`, `Error` and their subclasses. No compiler requirement."
+        - "Checked models recoverable conditions outside the program's control (I/O, network). Unchecked models programming errors (null, bad arguments) or fatal JVM problems."
+      code: hierarchy
+    - question: What is the difference between `Error` and `Exception`?
+      answer:
+        - "`Error` indicates serious problems, often from the JVM (`OutOfMemoryError`, `StackOverflowError`), that applications should not try to catch."
+        - "`Exception` covers conditions an application might want to handle."
+        - "Both extend `Throwable`; `Error` is unchecked."
+    - question: Does `finally` always run? What if `try` and `finally` both return?
+      answer:
+        - "It runs whether `try` completes normally, returns, or throws. It does not run if the JVM exits (`System.exit`, crash) or the thread is killed."
+        - "If `finally` returns, its value wins and any exception from `try` is discarded."
+        - "If `try` returns a variable and `finally` changes the variable, the returned value does not change: it was already evaluated."
+      code: finallyReturn
+    - question: What is the difference between `throw` and `throws`?
+      answer:
+        - "`throw` is a statement that throws an exception object: `throw new IllegalStateException()`."
+        - "`throws` is part of a method declaration listing the checked exceptions it may throw."
+    - question: Should you use checked or unchecked exceptions in your own APIs?
+      answer:
+        - "Use checked exceptions when the caller can reasonably recover and should be forced to consider the case."
+        - "Use unchecked exceptions for programming errors and when callers usually cannot do anything but propagate."
+        - "Checked exceptions do not work well with lambdas and streams, which is one reason modern libraries prefer unchecked ones."
+  deep:
+    - question: How do checked exceptions interact with lambdas and streams?
+      answer:
+        - "Standard functional interfaces such as `Function` and `Consumer` declare no checked exceptions, so a lambda that calls a method throwing `IOException` does not compile."
+        - "Options: catch inside the lambda and wrap in an unchecked exception (`UncheckedIOException`), write your own functional interface that declares the exception, or move the I/O out of the stream."
+      code: wrapping
+    - question: What are the overriding rules for exceptions?
+      answer:
+        - "An overriding method may throw the same checked exceptions, subclasses of them, or none, but not new or broader checked exceptions."
+        - "It may throw any unchecked exceptions."
+        - "This keeps substitution safe: code that handles the parent method's exceptions handles the override's too."
+    - question: What happens to the original exception if `finally` or a `catch` block throws?
+      answer:
+        - "The new exception replaces the original, which is lost unless you attach it."
+        - "In `catch`, attach it as the cause. In `finally`, use `addSuppressed`, or better, use try-with-resources, which records suppressed exceptions automatically."
+    - question: Why is catching `InterruptedException` and ignoring it a bug?
+      answer:
+        - "Interruption is the cooperative way to ask a thread to stop. Throwing `InterruptedException` clears the thread's interrupt status."
+        - "If you swallow it, the request is lost: an executor's `shutdownNow` or a cancelled `Future` cannot stop the task."
+        - "Either rethrow it, or restore the flag with `Thread.currentThread().interrupt()` and exit the current work."
+      code: interrupted
+    - question: Are exceptions expensive? Why?
+      answer:
+        - "Creating one is relatively costly because the constructor calls `fillInStackTrace`, which walks the stack. Throwing and catching itself is cheaper, and the JIT can optimize hot throw/catch paths."
+        - "For flow control in hot paths, that cost adds up. Some libraries create exceptions without stack traces via the protected `Throwable` constructor with `writableStackTrace = false`."
+        - "HotSpot may also reuse preallocated exceptions without stack traces for frequently thrown implicit exceptions (`-XX:-OmitStackTraceInFastThrow` disables this), which is why logs sometimes show an NPE with no stack trace."

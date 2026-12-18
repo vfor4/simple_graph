@@ -1,0 +1,112 @@
+# English text. Format: content/schema/lesson.schema.json
+title: String
+description: Immutable text, the string pool and efficient building.
+reminder: "`String` is immutable: every method that seems to change it returns a new `String`. Literals are shared through the string pool, so always compare content with `equals`, never `==`. Build strings in loops with `StringBuilder`."
+explanation:
+  intro: "A `String` is an immutable sequence of UTF-16 code units. The class is `final`, and its content cannot change after construction, which is what makes pooling, hash caching and safe sharing between threads possible."
+  details:
+    - "Since Java 9 (compact strings, JEP 254), a `String` stores its characters in a `byte[]` plus a coder flag: one byte per character when all characters fit in Latin-1, two bytes (UTF-16) otherwise. Before Java 9 it used a `char[]`."
+    - "String literals and compile-time constant expressions are interned: equal literals in any class refer to the same `String` instance from the pool. `new String(\"x\")` always creates a new object, and `intern()` returns the pooled instance. Since Java 7, the pool lives in the regular heap, not in PermGen."
+    - "Because strings are immutable, `hashCode` is computed once and cached, which makes `String` a fast and safe `HashMap` key. Immutability also makes strings safe to share between threads without synchronization."
+    - "`a + b` on non-constant strings creates a new `String`. Since Java 9 (JEP 280) the compiler emits an `invokedynamic` call to `StringConcatFactory` instead of a `StringBuilder` chain, but in a loop each `+=` still copies the whole result built so far."
+  rules:
+    - Compare content with `equals` or `equalsIgnoreCase`, never with `==`.
+    - Methods such as `toUpperCase`, `replace` and `trim` return a new string; use the return value.
+    - "Use `StringBuilder` for building strings in loops; `StringBuffer` is the older, synchronized variant and is rarely needed."
+    - "Use `String.join`, `Collectors.joining` or `String.format`/`formatted` for readable assembly."
+  takeaways:
+    - Immutability gives safe sharing, pooling and cached hash codes, at the cost of creating new objects for every change.
+    - "Prefer `strip`, `isBlank`, `repeat` and `lines` (Java 11) and text blocks (Java 15) in modern code."
+    - "Keep secrets such as passwords in a `char[]` that you can wipe, not in a `String`."
+  note: "Comparing with `==` sometimes works for literals because of the pool. That makes the bug appear only with strings read from input, databases or built at runtime."
+examples:
+  - title: The string pool
+    description: Literals share one instance; `new String` does not; `intern` returns the pooled one.
+    code: pool
+  - title: Compile-time constants
+    description: Concatenation of constants is done by the compiler, so the result is pooled.
+    code: constants
+  - title: Building strings efficiently
+    description: Repeated `+=` in a loop is quadratic; `StringBuilder` is linear.
+    code: builder
+  - title: Modern String API
+    description: Java 11 methods and Java 15 text blocks.
+    code: modernApi
+pitfalls:
+  - title: Comparing strings with ==
+    why: "`==` compares references. It may pass with literals because of the pool, then fail with strings from user input or `substring`."
+    fix: "Use `equals`. To avoid a `NullPointerException`, put the constant first (`\"admin\".equals(role)`) or use `Objects.equals`."
+    code: pool
+  - title: Ignoring the return value
+    why: "Strings are immutable, so `s.toUpperCase()` alone does nothing to `s`."
+    fix: Assign the result, for example `s = s.toUpperCase()`.
+    code: immutable
+  - title: Concatenating in a loop
+    why: Each `+=` creates a new string and copies all previous characters, so building a string of n parts costs O(n²).
+    fix: Use a `StringBuilder`, `String.join` or `Collectors.joining`.
+    code: builder
+useCases:
+  - title: Map keys and identifiers
+    scenario: Caches, configuration and JSON fields are looked up by string keys.
+    why: "Immutability and the cached `hashCode` make strings safe, fast keys whose hash cannot change while in a map."
+  - title: Handling passwords
+    scenario: A login form or CLI reads a password and checks it.
+    why: "A `char[]` can be overwritten after use; a `String` stays in memory, possibly in the pool or a heap dump, until it is garbage collected. That is why `Console.readPassword` returns `char[]`."
+    code: password
+questions:
+  common:
+    - question: Why is `String` immutable in Java?
+      answer:
+        - "Pooling: literals can be shared safely only if nobody can change them."
+        - "Hash caching: the hash code is computed once, which makes `String` an efficient and safe `HashMap` key."
+        - "Security: strings are used for class names, file paths, URLs and credentials; a value checked by security code cannot be changed afterwards by the caller."
+        - "Thread safety: immutable objects can be shared between threads without synchronization."
+    - question: "What is the string pool, and how many objects does `new String(\"java\")` create?"
+      answer:
+        - "The pool is a JVM-wide table of unique `String` instances. Literals and constant expressions are taken from it, and `intern()` adds to it or returns the existing instance."
+        - "`new String(\"java\")` always creates one new object on the heap. The literal `\"java\"` is a second object in the pool, created when the literal is first resolved, unless an equal string was already pooled."
+        - "So the answer is: one or two, and one new object per execution of the expression."
+    - question: What is the difference between `String`, `StringBuilder` and `StringBuffer`?
+      answer:
+        - "`String` is immutable; each change produces a new object."
+        - "`StringBuilder` is a mutable buffer, not synchronized, and the right choice for building strings in a single thread."
+        - "`StringBuffer` has the same API but its methods are `synchronized`. It dates from Java 1.0 and is rarely needed, because a string being built is almost always confined to one thread."
+    - question: "What is the output of `\"a\" + \"b\" == \"ab\"`, and what changes if one part is a variable?"
+      answer:
+        - "`\"a\" + \"b\"` is a constant expression, folded by the compiler into the literal `\"ab\"`, so `==` is true."
+        - "A `final` local initialized with a literal is a constant variable, so `a + \"b\"` is still a constant expression and also true."
+        - "With a non-final variable, the concatenation happens at runtime and creates a new object, so `==` is false (and `intern()` would make it true)."
+      code: constants
+    - question: Why is concatenation with `+` in a loop slow, and what does the compiler do with `+`?
+      answer:
+        - "Each iteration creates a new `String` and copies every character built so far, so n iterations cost O(n²) time and create n intermediate objects."
+        - "Up to Java 8, `javac` compiled `+` to a `StringBuilder` chain per expression. Since Java 9 (JEP 280) it emits `invokedynamic` to `StringConcatFactory`, which lets the JVM choose the strategy. Neither reuses a buffer across loop iterations."
+        - "Use one `StringBuilder` outside the loop, or `String.join`/`Collectors.joining`."
+      code: builder
+  deep:
+    - question: "How is a `String` stored in memory since Java 9, and what does that mean for `length()` and `charAt`?"
+      answer:
+        - "Compact strings (JEP 254): a `byte[] value` plus a `coder` field. Strings whose characters all fit in Latin-1 use one byte per char, others use two bytes per char (UTF-16). This roughly halves memory for mostly-ASCII text."
+        - "The API is unchanged: `length()` and `charAt` still count UTF-16 code units, not Unicode characters."
+        - "So a character outside the Basic Multilingual Plane, such as an emoji, has `length()` 2. Use `codePointCount` or `codePoints()` to count real characters."
+    - question: "What was the `substring` memory leak, and does it still exist?"
+      answer:
+        - "Before Java 7 update 6, `substring` returned a new `String` that shared the original's `char[]` with an offset and count. Keeping a small substring of a huge string kept the whole array alive."
+        - "Since 7u6, `substring` copies the selected characters into a new array, so no leak, but each call costs O(length of the substring)."
+        - "The old workaround was `new String(big.substring(...))`, which is unnecessary today."
+    - question: Where does the string pool live, and can interned strings be garbage collected?
+      answer:
+        - "Since Java 7, interned strings live in the regular heap (before that, in PermGen, whose fixed size caused `OutOfMemoryError: PermGen space` with heavy `intern()` use)."
+        - "The pool is a hash table of references that the garbage collector treats weakly, so pooled strings that are no longer referenced elsewhere can be collected. Literals stay reachable while the class that uses them is loaded."
+        - "Its size can be tuned with `-XX:StringTableSize`. G1 also offers `-XX:+UseStringDeduplication`, which deduplicates the backing arrays of equal strings, not the `String` objects."
+    - question: Why should passwords be stored in a `char[]` rather than a `String`?
+      answer:
+        - "A `String` cannot be cleared. It stays in memory until garbage collected, and may be copied by the GC or interned, so it can show up in heap dumps or memory inspection."
+        - "A `char[]` can be overwritten with `Arrays.fill` right after use, which shortens the exposure window."
+        - "The JDK follows this: `Console.readPassword` and `JPasswordField.getPassword` return `char[]`. It reduces risk rather than eliminating it."
+      code: password
+    - question: How does `switch` on a `String` work under the hood?
+      answer:
+        - "The compiler switches on `s.hashCode()` first, then checks `equals` against the case labels with that hash, because different strings can share a hash code."
+        - "It then jumps to the matching case through a second switch on an index. So switching on `null` throws a `NullPointerException`, unless a `case null` is present (pattern matching for switch, Java 21)."
+        - "The strategy is a `javac` implementation detail, but the observable behavior, `equals` semantics and NPE on null without `case null`, is specified."

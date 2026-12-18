@@ -1,0 +1,118 @@
+# English text. Format: content/schema/lesson.schema.json
+title: synchronized
+description: A language feature for coordinating access to shared state.
+reminder: "`synchronized` lets only one thread at a time hold an object's monitor lock. The guarded code runs one thread at a time, and its changes are visible to the next thread that takes the same lock."
+explanation:
+  intro: Every Java object has a built-in lock called a monitor. `synchronized` makes a thread acquire that lock before running a block of code and release it afterwards.
+  details:
+    - When a thread reaches a `synchronized` block, it tries to acquire the monitor of the object in parentheses. If no other thread holds it, the thread takes the lock and continues. If another thread holds it, the thread is BLOCKED until the lock is released.
+    - The lock is released automatically when the block ends, whether it finishes normally or throws an exception. A synchronized instance method locks `this`; a static synchronized method locks the `Class` object.
+    - "Besides mutual exclusion, `synchronized` guarantees visibility: everything a thread wrote before releasing a lock is visible to the next thread that acquires the same lock."
+  rules:
+    - Threads only exclude each other when they lock the same object.
+    - "The lock is reentrant: a thread that already holds it can enter again without blocking itself."
+    - Keep the critical section short. Every other thread that needs the lock waits for it.
+    - A thread BLOCKED on a monitor cannot be interrupted while it waits.
+  takeaways:
+    - Use it to protect shared, mutable state that several threads read and write.
+    - Lock on a private final object you control.
+    - For timeouts, fairness or try-lock, consider `ReentrantLock`.
+  note: "`synchronized` protects data only if every access to that data goes through the same lock, including reads."
+examples:
+  - title: Synchronized block
+    description: Protect only the critical section with a private lock object. The animation follows this example.
+    code: block
+  - title: Synchronized methods
+    description: An instance method locks `this`; a static method locks the class.
+    code: method
+  - title: Two threads, one counter
+    description: Without synchronization this would often print less than 20000.
+    code: threads
+pitfalls:
+  - title: Locking on different objects
+    why: Each object has its own monitor. If two threads lock different instances, or a lock created inside the method, they never block each other.
+    fix: Share one lock object between all code that touches the same data, usually a private final field.
+    code: newLock
+  - title: Locking on strings or boxed values
+    why: String literals and small Integer values are shared across the JVM, so unrelated code may lock the same object and cause contention or deadlocks.
+    fix: Lock on a private final Object that no other code can reach.
+    code: stringLock
+  - title: Slow work inside the lock
+    why: Network calls, database queries or sleeping while holding the lock make every other thread wait, so throughput drops to one request at a time.
+    fix: Do the slow work outside, then lock only to read or update the shared state.
+    code: slowWork
+  - title: Forgetting to synchronize reads
+    why: Without the lock, a reader can see a stale or half-updated value because there is no visibility guarantee.
+    fix: Guard reads with the same lock, or use `volatile` or atomic classes for single values.
+useCases:
+  - title: Lazy initialization of an expensive client
+    scenario: A service creates a heavy client, such as an SDK connection, only on first use. Several request threads may reach it at the same time.
+    why: "`synchronized` with double-checked locking makes sure only one instance is created, and `volatile` publishes it safely."
+    code: lazyInit
+  - title: A small in-memory cache in a singleton bean
+    scenario: A Spring singleton keeps a `LinkedHashMap` as an LRU cache of recently used exchange rates. All request threads share the same bean.
+    why: "`LinkedHashMap` is not thread-safe. A lock keeps reads and writes consistent without adding a dependency."
+    code: cache
+  - title: Keeping two fields consistent
+    scenario: An order aggregate updates `reserved` and `available` stock together. A reader must never see one updated without the other.
+    why: Atomic classes protect one value. `synchronized` makes the update of several fields a single step for other threads.
+questions:
+  common:
+    - question: What does `synchronized` lock when used on an instance method, a static method and a block?
+      answer:
+        - "An instance method locks the monitor of `this`."
+        - "A static method locks the monitor of the `Class` object, such as `Counter.class`."
+        - "A block locks the object in parentheses."
+        - "So a static and an instance `synchronized` method of the same class do not exclude each other: they use different monitors."
+      code: method
+    - question: What is the difference between `wait()` and `sleep()`?
+      answer:
+        - "`wait()` is an `Object` method. It must be called while holding that object's monitor (otherwise `IllegalMonitorStateException`), releases the monitor while waiting, and returns after `notify`/`notifyAll`, a timeout or an interrupt, once it reacquires the monitor."
+        - "`sleep()` is a static `Thread` method. It pauses the current thread for a time and keeps every lock it holds."
+        - "Both throw `InterruptedException` when the thread is interrupted."
+      code: waitNotify
+    - question: Why must `wait()` be called in a `while` loop and not an `if`?
+      answer:
+        - "A thread can wake up without its condition being true: spurious wakeups are allowed by the `Object.wait` Javadoc."
+        - "Even after a real `notifyAll`, another thread may take the monitor first and change the state, for example consume the item that was just added."
+        - "Re-checking the condition in a loop after every wakeup is the only correct pattern."
+      code: waitNotify
+    - question: What is the difference between `synchronized` and `ReentrantLock`?
+      answer:
+        - "Both are reentrant, give mutual exclusion, and have the same memory visibility effects."
+        - "`ReentrantLock` adds `tryLock` (optionally with a timeout), `lockInterruptibly`, an optional fair ordering, and several `Condition`s per lock."
+        - "`synchronized` is released automatically, even on exceptions; a `Lock` must be released in `finally`."
+        - "Use `synchronized` by default for simple critical sections and `ReentrantLock` when you need its extra features."
+    - question: What is a deadlock, and how can `synchronized` cause one?
+      answer:
+        - "Two or more threads each hold a lock and wait for a lock held by another, so none can continue."
+        - "Typical case: thread 1 locks account A then B, thread 2 locks B then A."
+        - "Prevention: acquire locks in a single global order, keep nested locking to a minimum, or use `tryLock` with a timeout. A thread dump (`jstack`) shows deadlocked monitors."
+      code: deadlock
+  deep:
+    - question: How is `synchronized` represented in bytecode, and how is the lock released on an exception?
+      answer:
+        - "A `synchronized` block compiles to `monitorenter` and `monitorexit` instructions. The compiler also adds an exception handler that runs `monitorexit` and rethrows, so the monitor is released on any exit."
+        - "A `synchronized` method has no such instructions: the method carries the `ACC_SYNCHRONIZED` flag, and the JVM acquires and releases the monitor around the call."
+        - "That is why a `synchronized` lock can never be leaked, unlike a `Lock` without `finally`."
+    - question: What optimizations does HotSpot apply to `synchronized`, and what happened to biased locking?
+      answer:
+        - "Uncontended locks are lightweight: the JVM takes them with a CAS on the object header instead of creating an OS-level monitor. Under contention the lock is inflated to a full monitor where threads may spin briefly and then park."
+        - "The JIT can also remove locks on objects that never escape a thread (lock elision via escape analysis) and merge adjacent locks on the same object (lock coarsening)."
+        - "Biased locking, which let one thread re-enter a lock without any CAS, was disabled by default and deprecated in JDK 15 (JEP 374), and later removed. [verify: the JDK version in which biased locking code was fully removed]"
+    - question: Can a thread waiting to enter a `synchronized` block be interrupted?
+      answer:
+        - "No. A thread in the BLOCKED state waiting for a monitor ignores `interrupt()`; the interrupt flag is set but the thread keeps waiting."
+        - "Only a thread in `wait()`, `sleep()`, `join()` or an interruptible I/O call reacts with an exception."
+        - "If you need cancellable lock acquisition, use `ReentrantLock.lockInterruptibly()` or `tryLock` with a timeout."
+    - question: How does `synchronized` interact with virtual threads?
+      answer:
+        - "In JDK 21, a virtual thread that blocks while inside `synchronized` (for example on I/O or `wait()`) pins its carrier platform thread, so the carrier cannot run other virtual threads. With many pinned threads, throughput drops or the scheduler can run out of carriers."
+        - "The JDK 21 advice was to replace `synchronized` with `ReentrantLock` around blocking operations."
+        - "JDK 24 (JEP 491) reworked monitors so that virtual threads can block inside `synchronized` without pinning in most cases."
+    - question: Why should you call `notifyAll()` rather than `notify()` in most cases?
+      answer:
+        - "`notify()` wakes one arbitrary waiting thread. If threads wait on the same monitor for different conditions (producers waiting for space, consumers waiting for items), the wrong kind of thread may be woken, and the signal is lost: the program can stall."
+        - "`notifyAll()` wakes every waiting thread; each re-checks its condition in its `while` loop and goes back to waiting if needed. It is less efficient but always correct."
+        - "`notify()` is safe only when all waiters wait for the same condition and any one of them can proceed. `ReentrantLock` with separate `Condition` objects avoids the problem altogether."
+      code: waitNotify

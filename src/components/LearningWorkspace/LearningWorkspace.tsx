@@ -1,6 +1,6 @@
 import { motion } from 'motion/react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { findPath, type TreeNode } from '../../data/tree'
+import { findPath, type TreeNode } from '../../content/tree'
 import { spring } from '../../lib/motion'
 import { useMediaQuery } from '../../lib/useMediaQuery'
 import { KnowledgeTree } from '../KnowledgeTree'

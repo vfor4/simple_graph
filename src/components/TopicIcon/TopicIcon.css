@@ -11,6 +11,7 @@
   transition: width .3s, height .3s, font-size .3s, border-radius .3s;
 }
 
+.icon-root { background: #f0edff; color: #7c5ce6; }
 .icon-java { background: #fff0e8; color: #ce8452; font-size: 22px; }
 .icon-spring { background: #eaf7ed; color: #65b979; }
 .icon-jvm { background: #eeeaff; color: #8868de; }

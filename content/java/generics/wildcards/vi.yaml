@@ -1,0 +1,87 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: Wildcard và PECS
+description: "Wildcard có giới hạn: producer extends, consumer super."
+reminder: "Generics là invariant: `List<Integer>` không phải `List<Number>`. Wildcard thêm sự linh hoạt: `? extends T` cho nguồn bạn đọc ra (producer), `? super T` cho đích bạn ghi vào (consumer), và `?` khi kiểu không quan trọng. Nhớ PECS: Producer Extends, Consumer Super."
+explanation:
+  intro: "Wildcard `?` đại diện cho một tham số kiểu chưa biết. Cận cho trình biên dịch biết kiểu chưa biết đó có thể là gì, và từ đó những thao tác nào là an toàn."
+  details:
+    - "`List<? extends Number>` nhận `List<Integer>`, `List<Double>`, v.v. Bạn đọc được phần tử dưới dạng `Number`, nhưng không thêm được gì ngoài `null`, vì list thực tế có thể chứa một kiểu con khác."
+    - "`List<? super Integer>` nhận `List<Integer>`, `List<Number>` và `List<Object>`. Bạn thêm giá trị `Integer` an toàn, nhưng đọc ra chỉ được `Object`."
+    - "`List<?>` nhận mọi list. Bạn đọc được phần tử dưới dạng `Object` và gọi các phương thức không phụ thuộc kiểu, như `size()` hay `clear()`."
+    - "Wildcard thuộc về tham số phương thức của API. Kiểu trả về không nên dùng chúng, vì khi đó bên gọi phải xử lý wildcard."
+  rules:
+    - "PECS: nếu tham số cung cấp giá trị `T` cho bạn, dùng `? extends T`; nếu nó nhận giá trị `T`, dùng `? super T`; nếu cả hai, dùng `T`."
+    - "Với `Comparable` và `Comparator`, dùng `? super T`: một `Comparator<Object>` so sánh được chuỗi."
+    - "Dùng tham số kiểu `<T>` khi cùng một kiểu liên kết nhiều tham số hoặc giá trị trả về; dùng wildcard khi nó chỉ xuất hiện một lần."
+  takeaways:
+    - "Ví dụ trong JDK: `Collections.copy(List<? super T>, List<? extends T>)`, `addAll(Collection<? extends E>)`, `sort(Comparator<? super E>)`."
+    - "Chữ ký linh hoạt cho phép bên gọi truyền `List<Integer>` ở nơi bạn chỉ cần số."
+examples:
+  - title: PECS trong thực tế
+    description: Một phương thức đọc từ mọi loại số, phương thức kia ghi vào mọi list chứa được số nguyên.
+    code: pecs
+  - title: Mỗi wildcard cho phép gì
+    description: Đọc và ghi qua wildcard extends và super.
+    code: invariance
+  - title: Wildcard trong JDK
+    description: Các chữ ký thật trong `Collections`.
+    code: copy
+pitfalls:
+  - title: "Dùng List<Object> với nghĩa list bất kỳ"
+    why: "`List<Object>` chỉ nhận đúng `List<Object>`, không nhận `List<String>`, vì generics là invariant."
+    fix: "Dùng `List<?>` để nhận mọi list, hoặc wildcard có giới hạn."
+    code: invariance
+  - title: Wildcard trong kiểu trả về
+    why: "Trả về `List<? extends Number>` buộc mọi bên gọi xử lý một kiểu chưa biết và không thêm được vào kết quả."
+    fix: "Trả về kiểu cụ thể như `List<Number>` hoặc `List<T>`, và chỉ dùng wildcard cho đầu vào."
+useCases:
+  - title: Phương thức tiện ích trên collection
+    scenario: "Hàm hỗ trợ `sum` hoặc `max` cần chạy được với mọi list số."
+    why: "`Collection<? extends Number>` nhận list `Integer`, `Long` và `BigDecimal` mà không cần overload."
+    code: pecs
+  - title: Listener và comparator
+    scenario: "Một `Comparator<Object>` so sánh theo `toString()` cần sắp xếp được `List<String>`."
+    why: "`sort(Comparator<? super E>)` nhận comparator của bất kỳ kiểu cha nào."
+questions:
+  common:
+    - question: PECS nghĩa là gì?
+      answer:
+        - "Producer Extends, Consumer Super, từ sách Effective Java."
+        - "Nếu bạn đọc giá trị `T` từ tham số (nó là producer), khai báo `? extends T`. Nếu bạn ghi giá trị `T` vào (nó là consumer), khai báo `? super T`."
+        - "Ví dụ: `Collections.copy(List<? super T> dest, List<? extends T> src)`."
+      code: pecs
+    - question: Vì sao `List<Integer>` không phải kiểu con của `List<Number>`?
+      answer:
+        - "Nếu đúng như vậy, bạn có thể gán nó cho biến `List<Number>` và thêm một `Double`, làm hỏng list số nguyên."
+        - "Vì vậy generics là invariant. Mảng là covariant và phát hiện lỗi lúc chạy bằng `ArrayStoreException`, nhưng generics không làm được vì erasure."
+      code: invariance
+    - question: Vì sao không thêm được vào `List<? extends Number>`?
+      answer:
+        - "Trình biên dịch chỉ biết list chứa một kiểu con nào đó của `Number`, có thể là `Double`. Thêm `Integer` có thể sai, nên nó từ chối mọi giá trị trừ `null`."
+        - "Đọc thì an toàn vì mọi phần tử đều là `Number`."
+    - question: Khác nhau giữa `List<?>`, `List<Object>` và `List` raw?
+      answer:
+        - "`List<?>`: list của một kiểu chưa biết; an toàn kiểu, đọc được `Object` nhưng không thêm được (trừ `null`)."
+        - "`List<Object>`: list chứa được mọi thứ, nhưng chỉ `List<Object>` mới gán được cho nó."
+        - "`List` raw: không kiểm tra kiểu, chỉ có cảnh báo; tồn tại cho code cũ."
+  deep:
+    - question: Vì sao `Collections.max` có chữ ký `<T extends Object & Comparable<? super T>> T max(Collection<? extends T>)`?
+      answer:
+        - "`Comparable<? super T>` cho phép các kiểu kế thừa `compareTo` từ kiểu cha, như `java.sql.Timestamp` vốn là `Comparable<Date>` chứ không phải `Comparable<Timestamp>`."
+        - "`Collection<? extends T>` cho phép truyền collection của kiểu con."
+        - "`extends Object &` khiến erasure của `T` là `Object` thay vì `Comparable`, giữ tương thích nhị phân với phương thức trước generics vốn trả về `Object`."
+      code: copy
+    - question: Wildcard capture là gì, và xử lý thế nào?
+      answer:
+        - "Khi gặp `List<?>`, trình biên dịch coi kiểu chưa biết là một kiểu mới `CAP#1`. Bạn không thể đặt lại giá trị vừa đọc vào list, vì trình biên dịch không chứng minh được nó là `CAP#1`."
+        - "Cách sửa là một hàm generic private `<T> void helper(List<T> list)`: gọi nó sẽ bắt wildcard thành `T`, và bên trong việc đọc và ghi có cùng kiểu."
+      code: capture
+    - question: Khi nào nên dùng tham số kiểu thay vì wildcard?
+      answer:
+        - "Dùng `<T>` khi kiểu kết nối hai tham số trở lên, hoặc tham số với kiểu trả về: `<T> T first(List<T> list)`."
+        - "Dùng wildcard khi kiểu chỉ xuất hiện một lần, cho chữ ký đơn giản hơn: `void printAll(List<?> list)`."
+    - question: Wildcard ảnh hưởng thế nào tới API Comparator và stream?
+      answer:
+        - "`Stream.sorted(Comparator<? super T>)` và `Collectors.toMap(Function<? super T, ? extends K> ...)` dùng wildcard để hàm viết cho kiểu cha được dùng lại."
+        - "Đó là lý do `Comparator.comparing(Person::name)` dùng được trên `Stream<Employee>` khi `Employee extends Person`."
+        - "Suy luận kiểu đôi khi cần gợi ý trong chuỗi dài: `Comparator.<Person, String>comparing(...)` hoặc một biến có kiểu."

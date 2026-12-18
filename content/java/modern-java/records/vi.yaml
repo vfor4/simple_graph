@@ -1,0 +1,89 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: Record
+description: Lớp mang dữ liệu gọn và bất biến.
+reminder: "Record (Java 16) là lớp final có trạng thái được xác định bởi các thành phần: `record Money(BigDecimal amount, String currency) {}`. Trình biên dịch sinh trường private final, constructor chuẩn, accessor như `amount()`, cùng `equals`, `hashCode` và `toString` từ mọi thành phần."
+explanation:
+  intro: "Record được thiết kế làm vật chứa trong suốt cho dữ liệu bất biến, để lớp giá trị không còn cần hàng chục dòng code lặp lại. Chúng được preview ở Java 14 và 15 và chính thức ở Java 16 (JEP 395)."
+  details:
+    - "Record ngầm định là `final` và kế thừa `java.lang.Record`, nên không kế thừa được lớp khác, nhưng có thể cài đặt interface."
+    - "Mỗi thành phần trở thành một trường `private final` và một accessor public cùng tên. Không thể thêm trường instance khác; trường và phương thức static thì được."
+    - "Compact canonical constructor (`public Range { ... }`) kiểm tra hoặc chuẩn hóa tham số; các trường được gán sau khi nó chạy. Các constructor khác phải ủy quyền cho constructor chuẩn bằng `this(...)`."
+    - "Record bất biến nông: thành phần kiểu `List` vẫn có thể bị sửa, trừ khi bạn lưu bản sao bất biến."
+    - "Record làm việc với pattern matching: `case Point(int x, int y)` phân rã chúng trong `switch` và `instanceof` (record pattern, Java 21)."
+  rules:
+    - "Dùng record cho DTO, đối tượng giá trị, key ghép của map và kết quả nhiều giá trị của phương thức."
+    - "Kiểm tra hợp lệ trong compact constructor, và sao chép các thành phần mutable ở đó."
+    - "Không dùng record cho entity JPA: entity cần constructor không tham số, trạng thái mutable và proxy."
+  takeaways:
+    - "Record có sẵn `equals`/`hashCode` đúng, nên là key `HashMap` và phần tử `Set` an toàn."
+    - "Serialization của record dùng constructor chuẩn, nên phần kiểm tra hợp lệ cũng chạy khi deserialize."
+examples:
+  - title: Một record cơ bản
+    description: Một dòng, và mọi thứ lớp giá trị cần đều được sinh ra.
+    code: basic
+  - title: Kiểm tra hợp lệ và thành viên bổ sung
+    description: Compact constructor, constructor phụ, phương thức và static factory.
+    code: compact
+  - title: Record trong pattern matching
+    description: Sealed interface cùng các record, được phân rã trong switch vét cạn.
+    code: patterns
+pitfalls:
+  - title: Cho rằng record bất biến sâu
+    why: Trường là final, nhưng thành phần mutable như `List` hay mảng vẫn có thể bị thay đổi bởi bất kỳ ai giữ tham chiếu tới nó.
+    fix: "Sao chép trong compact constructor (`List.copyOf`) và tránh dùng mảng làm thành phần."
+    code: defensive
+  - title: Dùng record làm entity JPA
+    why: "Hibernate cần constructor không tham số, trường không final và proxy lớp con, record không cho phép điều nào trong số đó."
+    fix: Dùng record cho DTO và projection, và lớp thông thường cho entity.
+useCases:
+  - title: DTO request và response của API
+    scenario: Một REST controller nhận và trả về đối tượng JSON.
+    why: "Jackson (2.12+) ánh xạ record trực tiếp, và DTO chỉ còn vài dòng."
+  - title: Key ghép và nhiều giá trị trả về
+    scenario: "Cache giá theo `(productId, currency)` hoặc trả về `(min, max)` từ một phương thức."
+    why: "Record như `record PriceKey(long productId, String currency)` tự có `equals` và `hashCode` đúng."
+questions:
+  common:
+    - question: Record là gì, và trình biên dịch sinh ra gì cho nó?
+      answer:
+        - "Là lớp final bị giới hạn, đóng vai trò vật chứa trong suốt cho dữ liệu bất biến, khai báo các thành phần ngay ở phần đầu."
+        - "Được sinh: một trường `private final` và một accessor cho mỗi thành phần, constructor chuẩn, cùng `equals`, `hashCode` và `toString` dựa trên mọi thành phần."
+        - "Accessor đặt theo tên thành phần (`amount()`), không phải `getAmount()`."
+      code: basic
+    - question: Kiểm tra hợp lệ dữ liệu trong record thế nào?
+      answer:
+        - "Dùng compact canonical constructor: `public Range { if (from > to) throw ...; }`. Các tham số được ngầm gán vào trường sau thân constructor."
+        - "Bạn cũng có thể gán lại tham số ở đó để chuẩn hóa, ví dụ `members = List.copyOf(members)`."
+      code: compact
+    - question: Record có kế thừa lớp, cài đặt interface, hoặc có thêm trường được không?
+      answer:
+        - "Không kế thừa được lớp: nó ngầm kế thừa `java.lang.Record` và là final."
+        - "Cài đặt được interface, kể cả sealed interface."
+        - "Không khai báo được thêm trường instance, chỉ trường static; được thêm phương thức instance và phương thức static."
+    - question: Record có bất biến không?
+      answer:
+        - "Bất biến nông: các trường là final và không có setter."
+        - "Nhưng thành phần là đối tượng mutable (`List`, mảng, `Date`) vẫn có thể thay đổi. Hãy lưu bản sao bất biến để record bất biến sâu."
+      code: defensive
+  deep:
+    - question: Record so với `@Value` hay `@Data` của Lombok. Khi nào chọn cái nào?
+      answer:
+        - "Record là tính năng ngôn ngữ: không cần annotation processor, ngữ nghĩa được đảm bảo, hỗ trợ pattern matching và serialization an toàn hơn."
+        - "Lombok sinh được builder, getter có tiền tố `get`, lớp mutable (`@Data`) và kế thừa, những thứ record không hỗ trợ."
+        - "Chọn record cho kiểu giá trị bất biến; Lombok hoặc lớp thường khi cần mutable, cây kế thừa, hoặc cách đặt tên JavaBean cho framework cũ."
+    - question: Serialization của record khác gì serialization lớp thông thường?
+      answer:
+        - "Record được serialize thành các giá trị thành phần, và deserialize luôn gọi constructor chuẩn."
+        - "Vì vậy kiểm tra hợp lệ trong constructor cũng bảo vệ dữ liệu được deserialize, khác với lớp thường, nơi deserialize tạo đối tượng mà không gọi constructor và cần kiểm tra trong `readObject`."
+        - "`writeObject`, `readObject` và các phương thức tùy biến tương tự bị bỏ qua với record."
+    - question: Record làm việc với pattern matching trong Java 21 thế nào?
+      answer:
+        - "Record pattern phân rã record thành các thành phần: `if (obj instanceof Point(int x, int y))` gắn `x` và `y`."
+        - "Chúng lồng nhau được, như `case Line(Point(var x1, var y1), Point p2)`, và kết hợp với cây sealed để `switch` vét cạn mà không cần `default`."
+        - "Việc phân rã dùng các accessor của record."
+      code: patterns
+    - question: "`equals`, `hashCode` và `toString` của record được cài đặt thế nào?"
+      answer:
+        - "Chúng không được sinh thành bytecode thông thường trong từng record. Trình biên dịch sinh lời gọi `invokedynamic` được khởi động bởi `java.lang.runtime.ObjectMethods`, tạo cài đặt lúc chạy."
+        - "`equals` so sánh thành phần bằng `==` với kiểu nguyên thủy (dùng ngữ nghĩa `compare` cho số thực) và `Objects.equals` với tham chiếu; `hashCode` kết hợp hash code của các thành phần."
+        - "Bạn vẫn có thể override bất kỳ phương thức nào, ví dụ để so sánh thành phần mảng theo nội dung."

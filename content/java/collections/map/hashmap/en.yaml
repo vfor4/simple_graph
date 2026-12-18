@@ -1,0 +1,115 @@
+# English text. Format: content/schema/lesson.schema.json
+title: HashMap
+description: Buckets, hashing, resizing and tree bins.
+reminder: "`HashMap` stores entries in an array of buckets. The key's `hashCode()` picks the bucket and `equals()` finds the entry inside it, so `get` and `put` are O(1) on average. It is not thread-safe and does not keep any order."
+explanation:
+  intro: A `HashMap` is an array (the table) of buckets. Each bucket holds the entries whose hash maps to that index, as a linked list or, when it grows large, as a red-black tree.
+  details:
+    - "To find a bucket, `HashMap` takes `key.hashCode()`, mixes the high bits into the low bits (`h ^ (h >>> 16)`), and keeps the low bits with `(table.length - 1) & hash`. The table length is always a power of two, so this mask works like a fast modulo."
+    - "Inside a bucket, an entry matches when the stored hash is equal and the key is the same object or `equals()` returns true. Equal hash codes alone are not enough: different keys can collide in one bucket and still be told apart by `equals()`."
+    - "The default capacity is 16 and the default load factor is 0.75. When the number of entries exceeds `capacity × loadFactor` (the threshold), the table doubles and every entry is moved. Because the size doubles, each entry either stays at its index or moves to `index + oldCapacity`."
+    - "Since Java 8, a bucket is converted to a red-black tree (treeified) when an entry is added to a bucket that already has 8 entries, but only if the table has at least 64 buckets; otherwise the table is resized instead. A tree bin turns back into a list when it shrinks to 6 entries or fewer during a resize. This limits the worst case for lookups in one bucket to O(log n) instead of O(n)."
+    - "`HashMap` allows one `null` key (stored with hash 0) and any number of `null` values. The table itself is created lazily, on the first `put`."
+  rules:
+    - Keys must follow the `equals`/`hashCode` contract, and must not change in a way that affects either while they are in the map.
+    - Iteration order is not specified and may change after a resize. Use `LinkedHashMap` for insertion or access order, `TreeMap` for sorted order.
+    - "`HashMap` is not thread-safe. Concurrent writes can lose updates or corrupt its state; use `ConcurrentHashMap` instead."
+    - Iterators are fail-fast. Changing the map structurally while iterating, except through the iterator's own `remove`, throws `ConcurrentModificationException` on a best-effort basis.
+  takeaways:
+    - Pre-size the map when you know roughly how many entries it will hold, to avoid repeated resizing.
+    - Prefer immutable keys such as `String`, `Integer`, enums and records.
+    - Use `getOrDefault`, `putIfAbsent`, `computeIfAbsent` and `merge` instead of a get-then-put sequence.
+  note: "`get` returning `null` does not mean the key is absent: the key may map to `null`. Use `containsKey` when you need to know."
+examples:
+  - title: What happens on put
+    description: The steps behind `put`, and the Java 8 methods that read and update in one call.
+    code: putFlow
+  - title: Sizing the map up front
+    description: "`new HashMap<>(n)` sets the capacity, not the number of entries it can hold before resizing. Java 19 added `HashMap.newHashMap(n)` for that."
+    code: presize
+  - title: Grouping values by key
+    description: "`computeIfAbsent` creates the list the first time a key is seen."
+    code: groupBy
+pitfalls:
+  - title: Mutating a key after inserting it
+    why: The entry stays in the bucket chosen from the old hash code. Lookups with the changed key search a different bucket, and lookups with an equal copy of the old key fail `equals`, so the entry becomes unreachable.
+    fix: Use immutable keys. If a key must change, remove the entry first, change the key, then put it back.
+    code: mutableKey
+  - title: A poor hashCode
+    why: If many keys return the same hash code, they all land in one bucket. Lookups become a tree search at best, or a linear scan when keys are not `Comparable`.
+    fix: Compute `hashCode` from the same fields that `equals` uses, for example with `Objects.hash`, or let a record generate it.
+    code: badHash
+  - title: Sharing a HashMap between threads
+    why: "`HashMap` has no synchronization. Two threads that `put` at the same time can overwrite each other's entries, and a resize during concurrent writes can leave the map inconsistent. In Java 7 and earlier, a concurrent resize could even create a cycle in a bucket, so a later `get` looped forever."
+    fix: Use `ConcurrentHashMap` and its atomic methods such as `merge` and `compute`, or guard every access with the same lock.
+    code: concurrentPut
+  - title: Treating a null result as a missing key
+    why: "`get` returns `null` both for a missing key and for a key mapped to `null`."
+    fix: Avoid storing `null` values, or use `containsKey` or `getOrDefault`.
+    code: nullValue
+useCases:
+  - title: Counting and grouping
+    scenario: A report counts orders per customer or groups log lines by error code.
+    why: "`merge` and `computeIfAbsent` update one key in O(1) on average, and `Collectors.groupingBy` builds a `HashMap` by default."
+    code: groupBy
+  - title: A small LRU cache
+    scenario: A service keeps the 1000 most recently used currency rates in memory.
+    why: "`LinkedHashMap` is a `HashMap` that also links its entries. With access order and `removeEldestEntry` it evicts the least recently used entry. It is not thread-safe, so guard it with a lock when it is shared."
+    code: lruCache
+questions:
+  common:
+    - question: How does `HashMap` work internally?
+      answer:
+        - It is an array of buckets. `put` computes `key.hashCode()`, spreads it with `h ^ (h >>> 16)`, and takes the index as `(n - 1) & hash`, where `n` is a power of two.
+        - "If the bucket is empty, a new node is placed there. Otherwise it walks the bucket: if a node has the same hash and an equal key (`==` or `equals`), the value is replaced; if not, a new node is appended."
+        - "`get` follows the same path: find the bucket, then compare hash and key. Both operations are O(1) on average."
+        - "When the size exceeds `capacity × 0.75`, the table doubles. Since Java 8, a crowded bucket becomes a red-black tree."
+    - question: What happens when two keys have the same hash code?
+      answer:
+        - That is a collision. Both entries live in the same bucket, and `equals()` is used to tell them apart, so the map still works correctly.
+        - "Collisions only cost performance: the bucket is a linked list, so lookup inside it is linear. Since Java 8 the bucket becomes a red-black tree when an entry is added to a bucket that already has 8 entries and the table has at least 64 buckets, bringing the bucket's lookup to O(log n)."
+        - "Different hash codes can also collide, because only the low bits pick the index."
+    - question: Why must you override `hashCode` when you override `equals`?
+      answer:
+        - "The contract in `Object` says equal objects must have equal hash codes."
+        - "`HashMap` uses the hash first to pick a bucket and only then calls `equals`. If two equal keys have different hash codes, they usually land in different buckets, so `get` with an equal key returns `null` and a `HashSet` can hold duplicates."
+    - question: What are the load factor and the threshold, and what happens during a resize?
+      answer:
+        - "The load factor (default 0.75) is how full the table may get. The threshold is `capacity × loadFactor`: with the default capacity 16 it is 12."
+        - "When the size exceeds the threshold, the table doubles and every entry is redistributed. Because the new mask has one more bit, each entry either keeps its index or moves to `index + oldCapacity`, so no hash needs to be recomputed."
+        - "Resizing is O(n), which is why pre-sizing helps when the expected size is known. A higher load factor saves memory but causes more collisions; a lower one does the opposite."
+    - question: What is the difference between `HashMap`, `Hashtable`, `LinkedHashMap`, `TreeMap` and `ConcurrentHashMap`?
+      answer:
+        - "`HashMap`: not synchronized, no order, allows one `null` key and `null` values."
+        - "`Hashtable`: legacy class, every method `synchronized`, no `null` keys or values. Replaced by `ConcurrentHashMap`."
+        - "`LinkedHashMap`: a `HashMap` that also keeps a doubly linked list of entries, so it iterates in insertion order, or in access order for LRU caches."
+        - "`TreeMap`: a red-black tree sorted by key (natural order or a `Comparator`), O(log n) operations, no `null` key with natural ordering."
+        - "`ConcurrentHashMap`: thread-safe with fine-grained locking and CAS, atomic `compute`/`merge`, no `null` keys or values."
+  deep:
+    - question: Why is the table length always a power of two, and why does `HashMap` XOR the high 16 bits into the hash?
+      answer:
+        - "With a power-of-two length `n`, `hash & (n - 1)` equals `hash mod n` for non-negative values, but is a single fast AND and also works for negative hashes."
+        - "The mask keeps only the low bits, so keys whose hash codes differ only in high bits would all collide. `h ^ (h >>> 16)` folds the high bits into the low ones cheaply."
+        - "Doubling also makes resizing simple: each entry either stays at `i` or moves to `i + oldCap`, depending on one bit of its hash."
+    - question: Why does treeification need a table of at least 64 buckets, and why convert back at 6 instead of 8?
+      answer:
+        - "In a small table, a long bucket usually means the table is simply too small, so resizing (`MIN_TREEIFY_CAPACITY` = 64) spreads entries more cheaply than building a tree. Tree nodes are also about twice the size of list nodes."
+        - "The gap between 8 (`TREEIFY_THRESHOLD`) and 6 (`UNTREEIFY_THRESHOLD`) is hysteresis: it stops a bucket that hovers around one size from switching between list and tree over and over."
+        - "With a good hash and load factor 0.75, the JDK source notes that a bucket reaching 8 entries is very unlikely (about one in ten million, by a Poisson estimate), so trees are a defense against bad hash codes or deliberate collisions, not the normal case."
+    - question: A key object is put into a `HashMap`, then one of its fields changes. What happens, and why?
+      answer:
+        - The entry stays in the bucket chosen from the old hash code, and stores that old hash.
+        - "`get` with the same, now changed, object computes a new hash and usually searches another bucket, so it returns `null`. A new object equal to the original state reaches the right bucket but fails `equals`, so it also returns `null`."
+        - "The entry still counts in `size()` and appears during iteration, but you cannot look it up or remove it by key: in practice it is a memory leak."
+      code: mutableKey
+    - question: How can a `HashMap` misbehave when used by several threads without synchronization?
+      answer:
+        - "Lost updates: two threads read the same bucket and both write a new node, so one entry disappears; `size` can also become wrong."
+        - "During a resize, another thread can read a half-built table and miss entries that exist."
+        - "In Java 7 and earlier, a resize moved nodes with head insertion, which reversed bucket order. Two threads resizing at once could form a cycle, and a later `get` spun forever at 100% CPU. Java 8 keeps node order during a resize, which avoids that cycle, but the map is still not thread-safe."
+        - The fix is `ConcurrentHashMap`, or external locking around every access.
+    - question: How does a tree bin order keys that are not `Comparable`, and what does that mean for worst-case lookups?
+      answer:
+        - Tree bins are ordered by hash first. When hashes are equal, keys are compared with `compareTo` if they are of the same class and implement `Comparable`.
+        - "Otherwise the insert uses a tie-breaking order (class name, then identity hash code) just to place the node. A lookup cannot use that order, so it may have to search both subtrees."
+        - "So the O(log n) worst case holds for keys with distinct hashes or `Comparable` keys. Many non-comparable keys with exactly the same hash can still degrade toward O(n) in that bucket."

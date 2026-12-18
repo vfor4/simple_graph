@@ -1,0 +1,89 @@
+# English text. Format: content/schema/lesson.schema.json
+title: try-with-resources
+description: Closing resources automatically and suppressed exceptions.
+reminder: "Declare resources in `try (...)` and Java closes them for you, in reverse order, whether the block succeeds or throws. If closing also throws, that exception is added as a suppressed exception to the main one instead of replacing it."
+explanation:
+  intro: "Introduced in Java 7, try-with-resources works with any object that implements `AutoCloseable` (and its subinterface `Closeable`). It replaces the error-prone `try`/`finally` pattern for files, sockets, JDBC objects and locks wrapped in closeable helpers."
+  details:
+    - "Each resource declared in the parentheses is closed when the block exits, in the reverse order of declaration. A resource that is `null` is skipped."
+    - "If the body throws and `close()` also throws, the body's exception is propagated and the close exception is attached with `addSuppressed`. You can read it with `getSuppressed()`."
+    - "Any `catch` and `finally` clauses of the statement run after the resources are closed."
+    - "Since Java 9, an existing final or effectively final variable can be listed, as in `try (reader)`."
+  rules:
+    - "Use it for every object whose class implements `AutoCloseable` and that you own."
+    - "Declare each resource separately, so a failure while creating a wrapper does not leak the inner resource."
+    - "Do not close resources you did not open, such as a stream passed in by a caller."
+  takeaways:
+    - "`Files.lines`, `Files.list` and `Files.walk` return streams that hold open files: use them in try-with-resources."
+    - "Make your own classes `AutoCloseable` when they own a resource, and make `close()` idempotent."
+  note: "`Closeable.close()` is required to be idempotent and throws `IOException`; `AutoCloseable.close()` throws `Exception` and is not required to be idempotent, though implementations are encouraged to be."
+examples:
+  - title: Closing JDBC resources
+    description: Several resources, closed automatically in reverse order.
+    code: basic
+  - title: Suppressed exceptions
+    description: The body's exception wins; the close exception is attached to it.
+    code: suppressed
+  - title: The old way and its bug
+    description: An exception from `close()` in `finally` hides the real error.
+    code: oldStyle
+pitfalls:
+  - title: Not closing streams from Files
+    why: "`Files.lines(path)` keeps the file open until the stream is closed. In a loop, this runs out of file handles."
+    fix: Use the stream inside try-with-resources.
+    code: wrapperLeak
+  - title: Nesting constructors in one declaration
+    why: "`try (BufferedReader br = new BufferedReader(new FileReader(f)))` only registers the outer object. If the outer constructor throws, the inner resource is never closed."
+    fix: Declare each resource as its own variable in the parentheses.
+    code: wrapperLeak
+useCases:
+  - title: Database access
+    scenario: A repository opens a connection, a statement and a result set for each query.
+    why: All three are closed reliably even when the query fails, so the connection returns to the pool.
+    code: basic
+  - title: Locks and timers as resources
+    scenario: A metrics library offers `try (Timer.Context ctx = timer.time()) { ... }`.
+    why: Any start/stop pair can be modeled as `AutoCloseable` so that the stop step can never be forgotten.
+questions:
+  common:
+    - question: What is try-with-resources, and which objects can be used in it?
+      answer:
+        - "A `try` statement that declares resources which are closed automatically at the end of the block, added in Java 7."
+        - "Any object whose class implements `java.lang.AutoCloseable`, including every `Closeable`."
+        - "Resources are closed in reverse order of declaration, even if the block throws."
+      code: basic
+    - question: What are suppressed exceptions?
+      answer:
+        - "If the try block throws and then `close()` throws too, the second exception is added to the first with `addSuppressed` instead of replacing it."
+        - "The caller receives the original exception and can inspect the others with `getSuppressed()`."
+        - "With a plain `finally`, the exception from `close()` would replace the original one."
+      code: suppressed
+    - question: In which order do resource closing, `catch` and `finally` run?
+      answer:
+        - "First the resources are closed, in reverse order; then any `catch` block runs; then `finally`."
+        - "So inside a `catch`, the resources are already closed."
+    - question: What is the difference between `Closeable` and `AutoCloseable`?
+      answer:
+        - "`AutoCloseable` (Java 7) is the general interface; `close()` throws `Exception`."
+        - "`Closeable` (Java 5, in `java.io`) extends it; `close()` throws `IOException` and must be idempotent."
+  deep:
+    - question: How does the compiler translate try-with-resources?
+      answer:
+        - "Into a `try`/`catch`/`finally` structure: it keeps the primary exception, and in the finally part calls `close()` if the resource is not null."
+        - "If `close()` throws while a primary exception exists, it calls `primary.addSuppressed(closeException)`; otherwise the close exception propagates."
+        - "Nested resources become nested structures, which gives the reverse closing order (JLS §14.20.3)."
+    - question: "Why is `try (BufferedReader br = new BufferedReader(new FileReader(f)))` considered slightly unsafe?"
+      answer:
+        - "Only `br` is a declared resource. If `new BufferedReader(...)` throws after `FileReader` opened the file, nothing closes the `FileReader`."
+        - "For `BufferedReader` the constructor rarely fails, but with wrappers that can fail (for example `GZIPInputStream`, which reads a header), it leaks a file handle."
+        - "Declaring both separately guarantees each is closed."
+      code: wrapperLeak
+    - question: Should you close a `Stream` from a `List`?
+      answer:
+        - "Not necessary: `BaseStream` implements `AutoCloseable`, but most streams, such as those from collections, hold no resources."
+        - "Streams backed by I/O, such as `Files.lines` or `Files.walk`, must be closed, and their Javadoc says so."
+    - question: How would you make your own class usable in try-with-resources?
+      answer:
+        - "Implement `AutoCloseable` (or `Closeable` for I/O) and release the resource in `close()`."
+        - "Make `close()` idempotent and narrow its `throws` clause, ideally throwing no checked exception, so callers do not need a catch."
+        - "Optionally register a `java.lang.ref.Cleaner` as a safety net for callers who forget to close, but never rely on it."

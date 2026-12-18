@@ -1,0 +1,88 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: Interface và Abstract Class
+description: Chọn giữa một hợp đồng và một bản cài đặt dở dang.
+reminder: "Interface định nghĩa một hợp đồng mà lớp nào cũng có thể thêm vào, và một lớp có thể cài đặt nhiều interface. Abstract class là bản cài đặt dở dang có trạng thái và constructor, và một lớp chỉ kế thừa được một. Mặc định dùng interface; dùng abstract class để chia sẻ trạng thái hoặc một thuật toán cố định."
+explanation:
+  intro: Cả hai đều không thể tạo đối tượng trực tiếp và đều có thể khai báo phương thức trừu tượng. Chúng khác nhau ở những gì được phép chứa và số lượng mà một lớp có thể dùng.
+  details:
+    - "Interface có thể có phương thức trừu tượng, phương thức `default` và `static` (Java 8), phương thức `private` (Java 9), và hằng số (ngầm định `public static final`). Nó không có trường instance hay constructor. Phương thức của nó ngầm định là `public` trừ khi khai báo `private`."
+    - "Abstract class là lớp bình thường được đánh dấu `abstract`: nó có thể có trường instance, constructor, phương thức với mọi mức truy cập, phương thức `final` và phương thức trừu tượng."
+    - "Một lớp kế thừa tối đa một lớp nhưng cài đặt được bao nhiêu interface cũng được. Interface còn có thể thêm vào lớp có sẵn mà không đổi cây kế thừa, nên phù hợp hơn cho các kiểu như `Comparable` hay `AutoCloseable`."
+    - "Từ Java 17, cả hai đều có thể là `sealed` để giới hạn lớp nào được cài đặt hoặc kế thừa."
+  rules:
+    - "Dùng interface để định nghĩa một kiểu hoặc một khả năng (`Runnable`, `Comparable`, `List`)."
+    - "Dùng abstract class khi các cài đặt dùng chung trạng thái, cần constructor, hoặc phải theo một thuật toán cố định (template method)."
+    - "Default method không thể override `equals`, `hashCode` hay `toString` của `Object`."
+    - "Thêm phương thức trừu tượng vào interface đã công bố sẽ làm hỏng mọi cài đặt; thêm default method thì không (nhưng vẫn có thể xung đột)."
+  takeaways:
+    - "Thiết kế phổ biến là dùng cả hai: interface cho bên dùng và một lớp trừu tượng \"khung\" cài đặt nó, như `List` và `AbstractList`."
+    - "Functional interface (một phương thức trừu tượng) có thể cài đặt bằng lambda; abstract class thì không."
+examples:
+  - title: Interface có thể chứa gì
+    description: Phương thức trừu tượng, default, static và private, cùng hằng số.
+    code: interfaceFeatures
+  - title: Abstract class với template method
+    description: Trạng thái dùng chung, constructor và một thuật toán final với các bước trừu tượng.
+    code: templateMethod
+  - title: Interface cùng bản cài đặt khung
+    description: Bên dùng thấy interface; bên cài đặt kế thừa lớp trừu tượng.
+    code: skeletal
+pitfalls:
+  - title: Dùng abstract class khi interface phù hợp hơn
+    why: Suất kế thừa duy nhất bị dùng mất, nên lớp cài đặt không kế thừa được gì khác, và không dùng được lambda.
+    fix: Định nghĩa kiểu bằng interface; chỉ thêm lớp cơ sở trừu tượng khi có trạng thái dùng chung.
+  - title: Đưa trạng thái vào interface qua hằng số
+    why: "Trường trong interface luôn là `public static final`. Một đối tượng mutable trong đó, như `List`, là trạng thái toàn cục mà mọi cài đặt đều thay đổi được."
+    fix: Chỉ giữ hằng số thật sự trong interface, hoặc không có gì; đặt trạng thái trong lớp.
+useCases:
+  - title: Hợp đồng dạng plug-in
+    scenario: "Các kênh thông báo: email, SMS và push, mỗi kênh do một nhóm khác làm."
+    why: "Interface `NotificationSender` cho phép lớp nào cũng tham gia được, kể cả lớp đã kế thừa một lớp cơ sở của framework."
+    code: interfaceFeatures
+  - title: Quy trình dùng chung
+    scenario: Nhiều bộ import file (CSV, Excel, XML) dùng chung việc đo thời gian, đếm và xử lý lỗi, chỉ khác ở bước parse và lưu.
+    why: Abstract class giữ trạng thái dùng chung và một template method final, nên mọi bộ import chạy cùng các bước.
+    code: templateMethod
+questions:
+  common:
+    - question: Khác nhau giữa interface và abstract class trong Java hiện đại?
+      answer:
+        - "Trạng thái: abstract class có thể có trường instance và constructor; interface chỉ có hằng số."
+        - "Kế thừa: một lớp cha, nhiều interface."
+        - "Phương thức: interface có phương thức trừu tượng, `default`, `static` và `private`, mọi phương thức không private đều ngầm định `public`; abstract class dùng được mọi mức truy cập và phương thức `final`."
+        - "Mục đích: interface là hợp đồng hoặc khả năng; abstract class là bản cài đặt dở dang."
+    - question: Vì sao default method được thêm vào Java 8?
+      answer:
+        - "Để phát triển interface mà không làm hỏng các cài đặt sẵn có. Động lực chính là thêm các phương thức như `forEach`, `stream` và `removeIf` vào `Collection` và `Iterable` để dùng với lambda."
+        - "Trước Java 8, thêm phương thức vào interface sẽ làm hỏng mọi lớp cài đặt nó."
+    - question: Khi nào bạn chọn abstract class thay vì interface?
+      answer:
+        - "Khi các lớp con dùng chung trạng thái (trường) hoặc cần logic constructor chung."
+        - "Khi muốn áp đặt một thuật toán bằng phương thức `final` và để lớp con điền các bước (template method)."
+        - "Khi cần thành viên không public mà lớp con dùng được (`protected`)."
+      code: templateMethod
+    - question: Abstract class có constructor được không? Interface thì sao?
+      answer:
+        - "Abstract class có được và thường là có: lớp con gọi nó qua `super(...)` để khởi tạo các trường. Không thể gọi trực tiếp bằng `new`."
+        - "Interface thì không: nó không có trạng thái instance để khởi tạo."
+  deep:
+    - question: Interface đã có default method. Còn lý do gì để dùng abstract class?
+      answer:
+        - "Có. Default method không giữ được trạng thái; chúng chỉ gọi được các phương thức khác của interface."
+        - "Interface không có phương thức `protected` hay package-private, constructor hay phương thức `final`, nên không áp đặt được template."
+        - "Default method không cài đặt được `equals`, `hashCode` hay `toString`, vì phương thức từ lớp (kể cả `Object`) luôn thắng."
+    - question: Vì sao default method không thể override `equals`, `hashCode` hay `toString`?
+      answer:
+        - "Mọi lớp đều kế thừa các phương thức này từ `Object`, và quy tắc \"phương thức của lớp thắng default của interface\" khiến default không bao giờ được gọi."
+        - "Vì vậy JLS §9.4.1.2 quy định khai báo default như vậy là lỗi biên dịch, để tránh code gây hiểu lầm."
+    - question: Mẫu cài đặt khung (skeletal implementation) là gì, và JDK dùng nó ở đâu?
+      answer:
+        - "Interface định nghĩa kiểu, còn một abstract class cài đặt phần lớn interface dựa trên vài phương thức cơ bản."
+        - "Ví dụ: `AbstractList`, `AbstractSet`, `AbstractMap` và `AbstractCollection`. Cài đặt `get` và `size` trong `AbstractList` là có ngay một `List` chỉ đọc đầy đủ."
+        - "Bên dùng chỉ phụ thuộc vào interface, nên lớp không kế thừa được lớp khung vẫn có thể cài đặt trực tiếp interface."
+      code: skeletal
+    - question: Sealed interface thay đổi sự đánh đổi này thế nào?
+      answer:
+        - "Sealed interface liệt kê các cài đặt được phép, nên tập hợp là đóng và trình biên dịch biết rõ."
+        - "Kết hợp với record làm cài đặt, bạn có kiểu dữ liệu đại số, và switch expression có thể vét cạn mà không cần nhánh `default`."
+        - "Nhờ đó interface mô hình hóa được các cây kế thừa đóng, vốn trước đây cần abstract class với constructor private."

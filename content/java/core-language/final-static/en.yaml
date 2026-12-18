@@ -1,0 +1,96 @@
+# English text. Format: content/schema/lesson.schema.json
+title: final and static
+description: Constants, immutability and class-level members.
+reminder: "`final` means \"assigned once\" for variables, \"cannot be overridden\" for methods and \"cannot be extended\" for classes. `static` means the member belongs to the class, not to an instance. A `final` reference can still point to a mutable object."
+explanation:
+  intro: "`final` and `static` are independent modifiers. Combined as `static final` with a constant value, they declare a constant."
+  details:
+    - "A `final` variable can be assigned only once. A `final` field must be definitely assigned by the end of every constructor (or of the static initializer for static fields). For references, only the reference is fixed; the object it points to can still change."
+    - "A `final` method cannot be overridden, and a `final` class cannot be extended (`String`, `Integer`). Records are implicitly final, and so are their fields."
+    - "A `static` field has one copy per class (per class loader), shared by all instances and threads. Static methods have no `this` and cannot use instance members directly. Static nested classes have no reference to an enclosing instance."
+    - "Static initializers run once, when the class is initialized: on first active use, such as creating an instance, calling a static method, or reading a non-constant static field (JLS §12.4.1)."
+    - "`final` fields also have a memory-model guarantee (JLS §17.5): once a constructor finishes, any thread that obtains a reference to the object sees the correctly initialized values of its `final` fields, provided `this` did not escape during construction."
+  rules:
+    - "A `static final` primitive or `String` initialized with a constant expression is a compile-time constant and is inlined into the code of other classes."
+    - "`final` does not mean immutable. Use immutable types (`List.copyOf`, records) for deep immutability."
+    - "Static mutable state is shared by every thread; it needs synchronization and makes testing harder."
+    - "Local variables used in lambdas must be final or effectively final."
+  takeaways:
+    - Make fields `final` by default; it documents intent and gives safe publication.
+    - "Use `static` for constants, stateless utilities and factory methods, not for mutable state."
+    - "Make classes `final` unless they are designed for inheritance."
+  note: "A static method cannot be overridden, only hidden. Calling it through an instance reference uses the declared type, not the object's class."
+examples:
+  - title: The three uses of final
+    description: A final class, a constant, a final reference to a mutable list, and a final method.
+    code: finalKinds
+  - title: Initialization order
+    description: Static initializers run once per class; instance initializers run for every object, before the constructor body.
+    code: initOrder
+pitfalls:
+  - title: Thinking final makes an object immutable
+    why: "`final List<Item> items` stops reassignment, but `items.add(...)` still changes the list, and a getter that returns it lets callers change it too."
+    fix: "Store and return unmodifiable or copied collections, and make the element types immutable."
+    code: finalKinds
+  - title: Mutable static state in a server
+    why: "Static fields are shared across all requests and threads. Unsynchronized updates race, and the state leaks between tests."
+    fix: Keep state in instances (such as a Spring bean), and make it thread-safe; reserve `static` for constants.
+    code: staticState
+  - title: Changing a public constant without recompiling clients
+    why: "Compile-time constants are copied into the client's bytecode, so clients keep using the old value until they are recompiled."
+    fix: "For values that may change, expose a method or a non-constant field, and recompile dependents when constants change."
+    code: constantInlining
+useCases:
+  - title: Constants and utility classes
+    scenario: "Shared limits, formats or helper functions such as `Math.max` or `Collections.emptyList`."
+    why: "`static final` constants and static methods need no instance and cannot be changed by mistake."
+  - title: Thread-safe immutable objects
+    scenario: A money or configuration object is shared between request threads.
+    why: "With all fields `final` and immutable, the JMM's final-field guarantee lets you share the object without locks."
+questions:
+  common:
+    - question: What is the difference between `final`, `finally` and `finalize`?
+      answer:
+        - "`final` is a modifier: a variable assigned once, a method that cannot be overridden, a class that cannot be extended."
+        - "`finally` is the block after `try` that runs whether or not an exception is thrown (except when the JVM exits or the thread dies)."
+        - "`finalize` is an `Object` method that the garbage collector might call before reclaiming an object. It is deprecated for removal since Java 18 (JEP 421); use try-with-resources or `Cleaner` instead."
+    - question: Does `final` make an object immutable?
+      answer:
+        - "No. A `final` reference cannot point to another object, but the object's state can still change."
+        - "Immutability needs: all fields `final` and private, no setters, defensive copies of mutable inputs and outputs, and a class that cannot be subclassed (`final` or private constructors)."
+      code: finalKinds
+    - question: Can a static method access instance variables? Can it be overridden?
+      answer:
+        - "It cannot access instance members directly, because there is no `this`; it can through an object reference it receives or creates."
+        - "It cannot be overridden. A subclass static method with the same signature hides it, and the call is chosen from the declared type at compile time."
+    - question: In which order are static blocks, instance initializers and constructors executed?
+      answer:
+        - "When the class is initialized: static field initializers and static blocks, in source order, superclass first."
+        - "For each new object: the superclass constructor chain runs first; then this class's instance field initializers and instance blocks, in source order; then the rest of the constructor body."
+      code: initOrder
+    - question: What is a blank final, and where must it be assigned?
+      answer:
+        - "A `final` field or variable declared without an initializer."
+        - "An instance blank final must be assigned exactly once in every constructor path (or in an instance initializer); a static blank final in a static initializer. The compiler checks definite assignment."
+  deep:
+    - question: What special guarantee does the Java Memory Model give to `final` fields?
+      answer:
+        - "JLS §17.5: when a constructor completes, a thread that later sees a reference to the object is guaranteed to see the values written to its `final` fields, and what they reference as of that point, even without synchronization."
+        - "Non-final fields have no such guarantee if the object is published through a data race."
+        - "It only holds if `this` does not escape during construction, for example by registering a listener in the constructor."
+    - question: Why can changing a `public static final int` in a library break clients?
+      answer:
+        - "A `static final` field of primitive or `String` type initialized with a constant expression is a constant variable, and `javac` inlines its value into every class that uses it."
+        - "Clients compiled against the old library keep the old value until recompiled; the library change is not binary-compatible in that sense (JLS §13.4.9)."
+        - "Using a method, or initializing with a non-constant expression, avoids the inlining."
+      code: constantInlining
+    - question: When exactly is a class initialized, and does reading a constant trigger it?
+      answer:
+        - "On first active use: `new`, invoking a static method, assigning or reading a static field that is not a constant variable, some reflective calls, or initializing a subclass (JLS §12.4.1)."
+        - "Reading a compile-time constant does not trigger initialization, because the value is inlined. Referring to the class in an array type or `X.class` does not either."
+        - "This is what makes the lazy holder idiom work: the nested holder class is only initialized when its field is first read."
+    - question: Why are static fields a problem for memory leaks and testing?
+      answer:
+        - "A static field lives as long as its class, which in a normal application is forever. Collections stored in static fields grow without bound unless cleaned up."
+        - "In application servers, a static reference to an object from a web app's class loader can keep the whole class loader and all its classes alive after redeploy."
+        - "Tests share static state, so the order of tests can change results; dependency-injected instances avoid that."

@@ -1,0 +1,112 @@
+# English text. Format: content/schema/lesson.schema.json
+title: volatile
+description: Visibility and ordering of a single variable across threads.
+reminder: "A write to a `volatile` field is visible to every later read of that field, and the writes made before it become visible too. `volatile` does not make compound actions such as `count++` atomic."
+explanation:
+  intro: "Threads may keep values in registers or caches, and the compiler and CPU may reorder memory operations. `volatile` tells the JVM that a field is shared, so reads and writes of it must not be cached or reordered in ways that break the Java Memory Model guarantees."
+  details:
+    - "Visibility: in the Java Memory Model (JLS §17.4.5), a write to a volatile variable happens-before every subsequent read of that same variable. A thread that reads a volatile field always sees the latest write to it."
+    - "Ordering: because happens-before is transitive, everything thread A wrote before writing a volatile field is visible to thread B after B reads that field and sees the value. This is how a volatile flag can safely publish other, non-volatile data."
+    - "Atomicity: reads and writes of a volatile field are atomic, including `long` and `double`, whose plain writes may be split into two 32-bit halves (JLS §17.7). But a read-modify-write such as `count++` is still two separate accesses, and updates can be lost."
+    - "Without `volatile`, the JIT may legally hoist the read of a field out of a loop, so `while (!stop)` can spin forever even after another thread sets `stop = true`."
+  rules:
+    - Use `volatile` when one thread writes a value and others read it, or when every write is independent of the current value.
+    - "Do not use it for check-then-act or read-modify-write. Use atomic classes, `synchronized` or locks instead."
+    - "A volatile reference or array only makes the reference itself volatile, not the fields of the object or the elements of the array."
+    - "Double-checked locking is only correct when the instance field is `volatile`."
+  takeaways:
+    - "Good fits: stop/status flags, publishing an immutable object, a value read far more often than written."
+    - "For counters and accumulators, use `AtomicInteger`, `AtomicLong` or `LongAdder`."
+    - Volatile accesses are cheaper than taking a lock, but not free; they limit reordering and cache optimizations.
+  note: "`volatile` gives visibility and ordering; `synchronized` gives visibility, ordering and mutual exclusion. If you need several steps to look like one, you need mutual exclusion."
+examples:
+  - title: A stop flag
+    description: One thread writes, another reads. The classic, correct use.
+    code: stopFlag
+  - title: Publishing data through a volatile write
+    description: The happens-before chain makes the plain field visible too.
+    code: happensBefore
+  - title: Safe publication of an immutable object
+    description: Readers always see a complete object, and the newest one.
+    code: publish
+pitfalls:
+  - title: Using volatile for a counter
+    why: "`count++` reads, adds and writes. Two threads can read the same value and both write value + 1, losing an increment."
+    fix: Use `AtomicInteger.incrementAndGet()`, `LongAdder` for heavy contention, or a lock.
+    code: notAtomic
+  - title: Expecting array elements to be volatile
+    why: "Marking an array field `volatile` covers the reference only. Element reads and writes are plain accesses."
+    fix: Use `AtomicIntegerArray`, `AtomicLongArray` or `AtomicReferenceArray`, or guard the array with a lock.
+    code: volatileArray
+  - title: Check-then-act on a volatile field
+    why: "`if (instance == null) instance = new X()` can run in two threads at once; both see null and both create an instance."
+    fix: Use double-checked locking with `synchronized`, an `AtomicReference.compareAndSet`, or a holder class for lazy singletons.
+    code: dcl
+useCases:
+  - title: Graceful shutdown
+    scenario: A consumer thread polls a queue in a loop, and an admin endpoint must stop it.
+    why: A volatile `running` flag is written by the endpoint thread and reliably seen by the consumer, with no lock in the hot loop.
+    code: stopFlag
+  - title: Hot-reloadable configuration
+    scenario: A service reloads feature flags every minute, while request threads read them constantly.
+    why: Building a new immutable `Config` and assigning it to a volatile field publishes it safely; readers never lock and never see a half-built object.
+    code: publish
+questions:
+  common:
+    - question: What does `volatile` guarantee, and what does it not guarantee?
+      answer:
+        - "Visibility: a read of a volatile field sees the most recent write to it by any thread."
+        - "Ordering: writes made before a volatile write are visible to a thread that later reads that volatile and sees the written value (happens-before)."
+        - "Atomic reads and writes of the field itself, including `long` and `double`."
+        - "Not guaranteed: atomicity of compound actions like `count++` or check-then-act, and mutual exclusion."
+    - question: What is the difference between `volatile` and `synchronized`?
+      answer:
+        - "`volatile` applies to one field and gives visibility and ordering for its reads and writes. It never blocks."
+        - "`synchronized` applies to a block of code and gives mutual exclusion plus the same visibility: unlocking a monitor happens-before every later lock of that monitor."
+        - "Use `volatile` for independent single writes such as flags; use `synchronized` (or a lock or atomic class) when an update depends on the current value or involves several fields."
+    - question: Is `count++` on a volatile `int` thread-safe? Why not, and how do you fix it?
+      answer:
+        - "No. `count++` is a read, an add, and a write. Two threads can both read 5 and both write 6."
+        - "`volatile` only makes each read and each write visible; it does not make the three steps indivisible."
+        - "Fixes: `AtomicInteger.incrementAndGet()` (a CAS loop), `LongAdder` under heavy contention, or `synchronized`."
+      code: notAtomic
+    - question: Why does double-checked locking need `volatile`?
+      answer:
+        - "`instance = new Client()` involves allocating memory, running the constructor, and writing the reference. Without a happens-before edge, another thread may see the reference before the constructor's writes."
+        - "That thread skips the `synchronized` block (the reference is not null) and uses a partially constructed object."
+        - "Declaring the field `volatile` (correct since Java 5, JSR-133) makes the constructor's writes happen-before any read that sees the reference. A holder class (`static class Holder { static final Client I = new Client(); }`) is a simpler lazy alternative."
+      code: dcl
+    - question: When would you use `volatile` in real code?
+      answer:
+        - "Lifecycle flags such as `running` or `shutdownRequested`."
+        - "Publishing an immutable snapshot (configuration, routing table) that is replaced as a whole."
+        - "The instance field in double-checked locking."
+        - "Values with one writer and many readers, such as the latest price from a feed."
+  deep:
+    - question: Explain happens-before, and how a volatile write can make non-volatile fields visible.
+      answer:
+        - "Happens-before is the JMM relation that guarantees one action's effects are visible to another. Sources include program order within a thread, monitor unlock before a later lock, a volatile write before a later read of it, `Thread.start()`, and `Thread.join()`."
+        - "It is transitive. If thread A writes `data = 42` then volatile `ready = true`, and thread B reads `ready` as true, then A's write to `data` happens-before B's read of `data`, so B sees 42."
+        - "This is called piggybacking. It only works if B actually observes the value written by A's volatile write."
+      code: happensBefore
+    - question: "Without `volatile`, can `while (!stop) { }` loop forever after another thread sets `stop = true`? Why?"
+      answer:
+        - "Yes. With no happens-before relation, the JMM does not require the reading thread to ever see the write."
+        - "In practice the JIT compiler may hoist the read out of the loop, turning it into `if (!stop) while (true) { }`. JLS §17.3 gives the same example with a `done` flag checked around `Thread.sleep`."
+        - "Whether it actually hangs depends on the JIT and on what else is in the loop body, which makes the bug intermittent. `volatile` forbids the hoisting."
+    - question: How is `volatile` implemented on the hardware level?
+      answer:
+        - "The JIT emits memory barriers that stop the compiler and the CPU from reordering volatile accesses with surrounding memory operations, and it never keeps a volatile field in a register across reads."
+        - "On x86, which already preserves most orderings, a volatile read is a plain load. A volatile write is followed by a full fence (HotSpot uses a `lock`-prefixed instruction) to prevent store-load reordering. [verify: exact barrier instructions HotSpot emits on your CPU architecture]"
+        - "On weaker architectures such as ARM, both loads and stores need barriers or acquire/release instructions, so volatile costs more there."
+    - question: Is a volatile `long` read guaranteed to be atomic? And a plain `long`?
+      answer:
+        - "A volatile `long` or `double` read or write is always atomic."
+        - "For non-volatile `long` and `double`, JLS §17.7 allows a write to be split into two 32-bit writes, so a reader could see half of one value and half of another (word tearing)."
+        - "On 64-bit JVMs this almost never happens in practice, but the language does not guarantee it; references and other primitive types are always atomic."
+    - question: "When would you choose `volatile` over `AtomicReference`, `synchronized` or `VarHandle`?"
+      answer:
+        - "`volatile`: one writer, or writes that do not depend on the current value. Cheapest and simplest."
+        - "`AtomicReference`/`AtomicInteger`: when the new value depends on the old one; they add `compareAndSet` and `updateAndGet`."
+        - "`synchronized` or a `Lock`: when several fields must change together, or a sequence of steps must be exclusive."
+        - "`VarHandle` (Java 9): for library code that needs volatile or acquire/release semantics on a specific field or array element without wrapper objects."

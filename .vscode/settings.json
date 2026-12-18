@@ -1,0 +1,6 @@
+{
+  "yaml.schemas": {
+    "./content/schema/topic.schema.json": "content/**/topic.yaml",
+    "./content/schema/lesson.schema.json": ["content/**/en.yaml", "content/**/vi.yaml"]
+  }
+}

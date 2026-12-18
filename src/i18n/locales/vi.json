@@ -25,8 +25,7 @@
     "leafNote": "Không còn chủ đề con. Dùng lộ trình để quay lại.",
     "backTo": "Quay lại {{topic}}",
     "hintFocus": "Nhấn vào chủ đề để mở bài học",
-    "hintBack": "Nhấn vào lộ trình hoặc Esc để quay lại",
-    "fallbackDescription": "Một chủ đề trong cây kiến thức của bạn."
+    "hintBack": "Nhấn vào lộ trình hoặc Esc để quay lại"
   },
   "panel": {
     "breadcrumb": "Đường dẫn",
@@ -34,6 +33,12 @@
     "reminder": "Ghi nhớ nhanh",
     "comingSoon": "Sắp có",
     "emptyTopic": "Bài học chi tiết cho chủ đề này đang được chuẩn bị.",
+    "emptyQuestions": "Câu hỏi luyện tập cho chủ đề này đang được chuẩn bị.",
+    "tabs": {
+      "label": "Chế độ bài học",
+      "concept": "Khái niệm",
+      "questions": "Câu hỏi"
+    },
     "sections": {
       "animation": "Hoạt ảnh",
       "explanation": "Giải thích",
@@ -49,12 +54,6 @@
       "items_one": "{{count}} mục",
       "items_other": "{{count}} mục"
     }
-  },
-  "status": {
-    "label": "Trạng thái học",
-    "notStarted": "Chưa học",
-    "learning": "Đang học",
-    "learned": "Đã học"
   },
   "explanation": {
     "details": "Cách hoạt động",
@@ -74,6 +73,15 @@
   },
   "useCase": {
     "why": "Vì sao hữu ích"
+  },
+  "questions": {
+    "hint": "Hãy tự trả lời thành tiếng trước, rồi mở câu hỏi để so sánh.",
+    "showAll": "Hiện tất cả câu trả lời",
+    "hideAll": "Ẩn tất cả câu trả lời",
+    "groups": {
+      "common": "Hay được hỏi nhất",
+      "deep": "Chứng minh hiểu thật sự"
+    }
   },
   "animation": {
     "play": "Phát",
@@ -95,78 +103,7 @@
       "done": "Xong"
     }
   },
-  "topics": {
-    "java": {
-      "title": "Java",
-      "description": "Ngôn ngữ và hệ sinh thái đa năng để xây dựng ứng dụng đáng tin cậy."
-    },
-    "collections": {
-      "title": "Collections",
-      "description": "Các cấu trúc dữ liệu để lưu trữ và làm việc với nhóm đối tượng."
-    },
-    "list": {
-      "title": "List",
-      "description": "Tập hợp có thứ tự, cho phép phần tử trùng lặp."
-    },
-    "set": {
-      "title": "Set",
-      "description": "Tập hợp chỉ chứa các phần tử duy nhất."
-    },
-    "map": {
-      "title": "Map",
-      "description": "Tập hợp các cặp khóa và giá trị."
-    },
-    "concurrency": {
-      "title": "Concurrency",
-      "description": "Công cụ và mẫu thiết kế để chạy tác vụ song song an toàn."
-    },
-    "thread": {
-      "title": "Thread",
-      "description": "Một luồng thực thi trong chương trình Java."
-    },
-    "synchronized": {
-      "title": "synchronized",
-      "description": "Từ khóa giúp điều phối truy cập vào dữ liệu dùng chung."
-    },
-    "reentrant-lock": {
-      "title": "ReentrantLock",
-      "description": "Khóa tường minh, linh hoạt khi lấy và nhả khóa."
-    },
-    "executor-service": {
-      "title": "ExecutorService",
-      "description": "Dịch vụ quản lý việc thực thi tác vụ và thread pool."
-    },
-    "jvm": {
-      "title": "JVM",
-      "description": "Môi trường chạy bytecode Java và quản lý tài nguyên chương trình."
-    },
-    "heap": {
-      "title": "Heap",
-      "description": "Vùng nhớ dùng chung nơi các đối tượng được cấp phát."
-    },
-    "stack": {
-      "title": "Stack",
-      "description": "Vùng nhớ riêng của mỗi thread cho lời gọi hàm và biến cục bộ."
-    },
-    "garbage-collection": {
-      "title": "Garbage Collection",
-      "description": "Tự động thu hồi bộ nhớ của các đối tượng không còn dùng."
-    },
-    "spring": {
-      "title": "Spring",
-      "description": "Hệ sinh thái framework để xây dựng ứng dụng Java."
-    },
-    "spring-boot": {
-      "title": "Spring Boot",
-      "description": "Bộ công cụ giúp tạo nhanh ứng dụng Spring sẵn sàng cho production."
-    },
-    "spring-security": {
-      "title": "Spring Security",
-      "description": "Xác thực và phân quyền cho ứng dụng Spring."
-    },
-    "spring-data-jpa": {
-      "title": "Spring Data JPA",
-      "description": "Lớp trừu tượng repository để truy cập dữ liệu quan hệ."
-    }
+  "content": {
+    "verify": "Cần kiểm tra"
   }
 }

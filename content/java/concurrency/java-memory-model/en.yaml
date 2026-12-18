@@ -1,0 +1,3 @@
+# English text. Format: content/schema/lesson.schema.json
+title: Java Memory Model
+description: Happens-before and what threads are allowed to see.

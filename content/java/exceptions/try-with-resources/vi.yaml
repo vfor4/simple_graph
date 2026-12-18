@@ -1,0 +1,89 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: try-with-resources
+description: Tự động đóng tài nguyên và suppressed exception.
+reminder: "Khai báo tài nguyên trong `try (...)` và Java sẽ tự đóng chúng, theo thứ tự ngược lại, dù khối code thành công hay ném lỗi. Nếu việc đóng cũng ném lỗi, exception đó được thêm làm suppressed exception vào exception chính thay vì thay thế nó."
+explanation:
+  intro: "Có từ Java 7, try-with-resources làm việc với mọi đối tượng cài đặt `AutoCloseable` (và interface con `Closeable`). Nó thay thế mẫu `try`/`finally` dễ lỗi cho file, socket, đối tượng JDBC và lock được bọc trong lớp tiện ích có thể đóng."
+  details:
+    - "Mỗi tài nguyên khai báo trong ngoặc được đóng khi thoát khối, theo thứ tự ngược với khai báo. Tài nguyên là `null` thì được bỏ qua."
+    - "Nếu thân khối ném lỗi và `close()` cũng ném lỗi, exception của thân khối được lan ra và exception khi đóng được gắn vào bằng `addSuppressed`. Có thể đọc nó bằng `getSuppressed()`."
+    - "Các mệnh đề `catch` và `finally` của câu lệnh chạy sau khi tài nguyên đã đóng."
+    - "Từ Java 9, có thể liệt kê một biến final hoặc effectively final có sẵn, như `try (reader)`."
+  rules:
+    - "Dùng nó cho mọi đối tượng có lớp cài đặt `AutoCloseable` mà bạn sở hữu."
+    - "Khai báo từng tài nguyên riêng, để lỗi khi tạo lớp bao không làm rò rỉ tài nguyên bên trong."
+    - "Không đóng tài nguyên không phải do bạn mở, như stream do bên gọi truyền vào."
+  takeaways:
+    - "`Files.lines`, `Files.list` và `Files.walk` trả về stream đang giữ file mở: hãy dùng chúng trong try-with-resources."
+    - "Cho lớp của bạn cài đặt `AutoCloseable` khi nó sở hữu tài nguyên, và làm `close()` idempotent."
+  note: "`Closeable.close()` bắt buộc idempotent và ném `IOException`; `AutoCloseable.close()` ném `Exception` và không bắt buộc idempotent, dù được khuyến khích."
+examples:
+  - title: Đóng tài nguyên JDBC
+    description: Nhiều tài nguyên, tự động đóng theo thứ tự ngược lại.
+    code: basic
+  - title: Suppressed exception
+    description: Exception của thân khối thắng; exception khi đóng được gắn vào nó.
+    code: suppressed
+  - title: Cách cũ và lỗi của nó
+    description: Exception từ `close()` trong `finally` che mất lỗi thật.
+    code: oldStyle
+pitfalls:
+  - title: Không đóng stream từ Files
+    why: "`Files.lines(path)` giữ file mở cho tới khi stream được đóng. Trong vòng lặp, điều này làm cạn file handle."
+    fix: Dùng stream bên trong try-with-resources.
+    code: wrapperLeak
+  - title: Lồng constructor trong một khai báo
+    why: "`try (BufferedReader br = new BufferedReader(new FileReader(f)))` chỉ đăng ký đối tượng bên ngoài. Nếu constructor bên ngoài ném lỗi, tài nguyên bên trong không bao giờ được đóng."
+    fix: Khai báo mỗi tài nguyên thành một biến riêng trong ngoặc.
+    code: wrapperLeak
+useCases:
+  - title: Truy cập cơ sở dữ liệu
+    scenario: Một repository mở connection, statement và result set cho mỗi truy vấn.
+    why: Cả ba được đóng chắc chắn kể cả khi truy vấn thất bại, nên connection được trả về pool.
+    code: basic
+  - title: Lock và timer như tài nguyên
+    scenario: Một thư viện metrics cung cấp `try (Timer.Context ctx = timer.time()) { ... }`.
+    why: Mọi cặp bắt đầu/kết thúc đều có thể mô hình hóa bằng `AutoCloseable` để bước kết thúc không bao giờ bị quên.
+questions:
+  common:
+    - question: try-with-resources là gì, và đối tượng nào dùng được với nó?
+      answer:
+        - "Là câu lệnh `try` khai báo tài nguyên được tự động đóng khi kết thúc khối, có từ Java 7."
+        - "Mọi đối tượng có lớp cài đặt `java.lang.AutoCloseable`, bao gồm mọi `Closeable`."
+        - "Tài nguyên được đóng theo thứ tự ngược với khai báo, kể cả khi khối ném lỗi."
+      code: basic
+    - question: Suppressed exception là gì?
+      answer:
+        - "Nếu khối try ném lỗi rồi `close()` cũng ném lỗi, exception thứ hai được thêm vào exception đầu bằng `addSuppressed` thay vì thay thế nó."
+        - "Bên gọi nhận exception gốc và có thể xem các exception khác bằng `getSuppressed()`."
+        - "Với `finally` thông thường, exception từ `close()` sẽ thay thế exception gốc."
+      code: suppressed
+    - question: Việc đóng tài nguyên, `catch` và `finally` chạy theo thứ tự nào?
+      answer:
+        - "Đầu tiên tài nguyên được đóng, theo thứ tự ngược lại; sau đó khối `catch` chạy; rồi `finally`."
+        - "Vì vậy bên trong `catch`, tài nguyên đã được đóng."
+    - question: Khác nhau giữa `Closeable` và `AutoCloseable`?
+      answer:
+        - "`AutoCloseable` (Java 7) là interface tổng quát; `close()` ném `Exception`."
+        - "`Closeable` (Java 5, trong `java.io`) kế thừa nó; `close()` ném `IOException` và phải idempotent."
+  deep:
+    - question: Trình biên dịch chuyển try-with-resources thành gì?
+      answer:
+        - "Thành cấu trúc `try`/`catch`/`finally`: giữ exception chính, và ở phần finally gọi `close()` nếu tài nguyên khác null."
+        - "Nếu `close()` ném lỗi khi đã có exception chính, nó gọi `primary.addSuppressed(closeException)`; nếu không, exception khi đóng được lan ra."
+        - "Nhiều tài nguyên trở thành các cấu trúc lồng nhau, tạo ra thứ tự đóng ngược lại (JLS §14.20.3)."
+    - question: "Vì sao `try (BufferedReader br = new BufferedReader(new FileReader(f)))` được coi là hơi thiếu an toàn?"
+      answer:
+        - "Chỉ `br` là tài nguyên được khai báo. Nếu `new BufferedReader(...)` ném lỗi sau khi `FileReader` đã mở file, không có gì đóng `FileReader`."
+        - "Với `BufferedReader` constructor hiếm khi lỗi, nhưng với lớp bao có thể lỗi (ví dụ `GZIPInputStream`, vốn đọc header), nó làm rò rỉ file handle."
+        - "Khai báo riêng cả hai đảm bảo mỗi cái đều được đóng."
+      code: wrapperLeak
+    - question: Có cần đóng `Stream` lấy từ `List` không?
+      answer:
+        - "Không cần: `BaseStream` cài đặt `AutoCloseable`, nhưng hầu hết stream, như stream từ collection, không giữ tài nguyên."
+        - "Stream dựa trên I/O, như `Files.lines` hay `Files.walk`, phải được đóng, và Javadoc của chúng nói rõ điều đó."
+    - question: Làm thế nào để lớp của bạn dùng được trong try-with-resources?
+      answer:
+        - "Cài đặt `AutoCloseable` (hoặc `Closeable` cho I/O) và giải phóng tài nguyên trong `close()`."
+        - "Làm `close()` idempotent và thu hẹp mệnh đề `throws`, tốt nhất không ném checked exception, để bên gọi không cần catch."
+        - "Có thể đăng ký `java.lang.ref.Cleaner` làm lưới an toàn cho bên gọi quên đóng, nhưng không bao giờ dựa vào nó."

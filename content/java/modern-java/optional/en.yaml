@@ -1,0 +1,92 @@
+# English text. Format: content/schema/lesson.schema.json
+title: Optional
+description: A return type for a value that may be absent.
+reminder: "`Optional<T>` is a container that holds either one non-null value or nothing. Use it as a method return type to make \"no result\" explicit, and chain `map`, `filter`, `orElse`, `orElseGet` and `orElseThrow` instead of null checks. Do not use it for fields, parameters or collections."
+explanation:
+  intro: "Added in Java 8, `Optional` lets an API say in its signature that a result may be missing, so callers cannot forget to handle that case."
+  details:
+    - "`Optional.of(v)` requires a non-null value, `Optional.ofNullable(v)` accepts null and produces an empty Optional, and `Optional.empty()` is the empty instance."
+    - "`map` applies a function if a value is present; if the function returns null, the result is empty. `flatMap` is used when the function itself returns an `Optional`. `filter` keeps the value only if it matches."
+    - "To get the value out: `orElse(default)`, `orElseGet(supplier)`, `orElseThrow()` (Java 10, throws `NoSuchElementException`), `orElseThrow(supplier)`, or `ifPresent`/`ifPresentOrElse`."
+    - "`Optional` is a value-based class: do not compare instances with `==` or synchronize on them. It is not `Serializable`."
+    - "Primitive versions `OptionalInt`, `OptionalLong` and `OptionalDouble` avoid boxing; streams return them from `max`, `min` and `average`."
+  rules:
+    - "Return `Optional` from methods that may have no result; never return `null` from such a method."
+    - "Return an empty collection, not `Optional<List<T>>`."
+    - "Do not use `Optional` as a field, method parameter or collection element; its designers intended it for return types."
+    - "Prefer `orElseThrow()` over `get()`, which has the same behavior but a misleading name."
+  takeaways:
+    - "Chain operations instead of `isPresent()` followed by `get()`."
+    - "Use `orElseGet` when the fallback is expensive to compute."
+examples:
+  - title: Using an Optional result
+    description: Map, default values, exceptions and both branches.
+    code: usage
+  - title: orElse versus orElseGet
+    description: One always evaluates the fallback, the other only when needed.
+    code: orElseGet
+pitfalls:
+  - title: Calling get() without checking
+    why: "`get()` on an empty Optional throws `NoSuchElementException`, which is just a null pointer error with a different name."
+    fix: "Use `orElse`, `orElseThrow` with a meaningful exception, or `ifPresent`."
+    code: antiPatterns
+  - title: Expensive defaults with orElse
+    why: "The argument of `orElse` is evaluated before the call, even when the Optional has a value, so a database call or object creation runs every time."
+    fix: Use `orElseGet(() -> ...)` for anything more than a constant.
+    code: orElseGet
+  - title: Optional as a field or parameter
+    why: "It adds an allocation and indirection, is not serializable, and a caller can still pass `null` instead of an Optional."
+    fix: "Use a nullable field with a getter that returns `Optional`, and overloads or nullable parameters for optional inputs."
+    code: antiPatterns
+useCases:
+  - title: Repository lookups
+    scenario: "Spring Data `findById` returns `Optional<T>`."
+    why: "The service must decide what absence means: a 404, a default, or creating a new entity."
+    code: usage
+  - title: Safe navigation through nested data
+    scenario: Reading a user's shipping city, where address and city can both be missing.
+    why: "A chain of `map` calls replaces nested null checks and yields a default at the end."
+    code: usage
+questions:
+  common:
+    - question: What problem does `Optional` solve, and where should you use it?
+      answer:
+        - "It makes the possibility of \"no value\" explicit in a method's return type, so callers must handle it instead of risking a `NullPointerException`."
+        - "Use it for return values of methods that may not find a result."
+        - "Do not use it for fields, parameters, or collections; return empty collections instead of empty Optionals."
+    - question: What is the difference between `orElse` and `orElseGet`?
+      answer:
+        - "`orElse(value)` takes an already computed value, which is evaluated even if the Optional is present."
+        - "`orElseGet(supplier)` calls the supplier only if the Optional is empty."
+        - "So `orElse(loadFromDb())` queries the database on every call; use `orElseGet` for costly defaults."
+      code: orElseGet
+    - question: What is the difference between `Optional.of` and `Optional.ofNullable`?
+      answer:
+        - "`of(value)` throws `NullPointerException` if the value is null; use it when null would be a bug."
+        - "`ofNullable(value)` returns `Optional.empty()` for null."
+    - question: What is the difference between `map` and `flatMap` on Optional?
+      answer:
+        - "`map(f)` wraps the function's result: if `f` returns `Address`, you get `Optional<Address>` (empty if `f` returns null)."
+        - "`flatMap(f)` is for functions that already return `Optional`, avoiding `Optional<Optional<Address>>`."
+      code: usage
+  deep:
+    - question: Why should `Optional` not be used as a field or method parameter?
+      answer:
+        - "Its stated purpose (in the API notes) is a return type where there is a clear need to represent \"no result\"."
+        - "As a field it adds an object per instance and is not `Serializable`, which breaks serialization and some frameworks."
+        - "As a parameter it complicates calls (`register(Optional.empty())`) and does not prevent `null`; overloads or a nullable parameter are clearer."
+    - question: Why is `Optional` a value-based class, and what does that imply?
+      answer:
+        - "Instances are equal by content and have no meaningful identity; the JDK may reuse or replace them."
+        - "So you should not use `==`, `synchronized` or identity hash codes on them. Compare with `equals`."
+        - "It also makes `Optional` a candidate for future value classes (Project Valhalla), which could remove the allocation."
+    - question: How do Optional and streams work together?
+      answer:
+        - "Stream operations such as `findFirst`, `max` and `reduce` without identity return `Optional`."
+        - "`Optional.stream()` (Java 9) turns an Optional into a stream of zero or one element, so `flatMap(Optional::stream)` drops empty results from a stream of optionals."
+        - "`Optional.or(supplier)` (Java 9) chains fallbacks that are themselves optional."
+    - question: Is `Optional` free in terms of performance?
+      answer:
+        - "No. Each non-empty Optional is an extra object, and chained lambdas add calls, although escape analysis often removes short-lived ones."
+        - "In hot loops or for primitive values, plain null checks or `OptionalInt` may be cheaper."
+        - "For most business code, the clarity is worth the small cost."

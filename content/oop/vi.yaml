@@ -1,0 +1,115 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: OOP
+description: Đóng gói, kế thừa, đa hình và trừu tượng trong Java.
+reminder: "Đóng gói che giấu trạng thái sau các phương thức, kế thừa tái sử dụng hợp đồng của một kiểu, đa hình cho phép một lời gọi chạy đúng cài đặt lúc runtime, và trừu tượng chỉ ra đối tượng làm gì chứ không phải làm thế nào. Trong Java, chỉ phương thức instance mới đa hình: trường và phương thức static thì không."
+explanation:
+  intro: Lập trình hướng đối tượng tổ chức code quanh các đối tượng kết hợp trạng thái và hành vi. Java hỗ trợ điều này bằng lớp, interface, access modifier và cơ chế phân giải phương thức động.
+  details:
+    - "Đóng gói: các trường là `private`, và lớp cung cấp phương thức giữ các bất biến của nó, ví dụ số dư không bao giờ âm. Bên gọi phụ thuộc vào hành vi, nên cách biểu diễn bên trong có thể thay đổi thoải mái."
+    - "Kế thừa: một lớp `extends` một lớp và `implements` bao nhiêu interface cũng được. Lớp con kế thừa các thành viên truy cập được và có thể override phương thức instance. Java chỉ đơn kế thừa lớp, và đa kế thừa kiểu thông qua interface."
+    - "Đa hình: biến kiểu `Shape` có thể trỏ tới `Circle` hoặc `Square`. Với lời gọi phương thức instance, trình biên dịch kiểm tra phương thức có tồn tại trên kiểu khai báo, còn JVM chọn cài đặt theo lớp thực tế của đối tượng lúc chạy (dynamic dispatch). Ngược lại, overloading được phân giải lúc biên dịch."
+    - "Trừu tượng: interface và abstract class mô tả một kiểu làm được gì, để bên gọi lập trình theo hợp đồng. Từ Java 8 interface có thể có phương thức `default` và `static`, từ Java 9 có phương thức `private`, nhưng vẫn không có trường instance."
+  rules:
+    - "Override yêu cầu cùng tên và cùng kiểu tham số. Kiểu trả về có thể là kiểu con (covariant), quyền truy cập không được hẹp hơn, và phương thức không được ném checked exception rộng hơn."
+    - "Phương thức `static`, `private` và `final` không bị override. Phương thức static cùng chữ ký ở lớp con sẽ che (hide) phương thức của lớp cha."
+    - "Trường không bao giờ đa hình: trường cùng tên ở lớp con che trường của lớp cha, và kiểu khai báo quyết định trường nào được đọc."
+    - "Hoặc thiết kế cho kế thừa, hoặc cấm nó: lớp không dành để kế thừa nên là `final`."
+  takeaways:
+    - Lập trình theo interface và giữ các trường là private.
+    - Ưu tiên composition khi muốn tái sử dụng code nhưng kiểu con không thực sự thay thế được kiểu cha.
+    - "Đặt `@Override` trên mọi phương thức override để trình biên dịch bắt lỗi sai chữ ký."
+  note: "Nguyên lý thay thế Liskov là phép thử cho kế thừa: code viết cho lớp cha phải tiếp tục chạy đúng với bất kỳ lớp con nào, mà không cần biết đó là lớp con nào."
+examples:
+  - title: Đa hình
+    description: Một vòng lặp, nhiều cài đặt, được chọn lúc chạy.
+    code: polymorphism
+  - title: Đóng gói
+    description: Trạng thái private, với các phương thức bảo vệ bất biến.
+    code: encapsulation
+  - title: Cái gì đa hình và cái gì không
+    description: Phương thức instance được override; phương thức static và trường chỉ bị che.
+    code: hiding
+  - title: Quy tắc override
+    description: Kiểu trả về covariant, quyền truy cập và checked exception.
+    code: overrideRules
+pitfalls:
+  - title: Gọi phương thức có thể override từ constructor
+    why: Constructor của lớp cha chạy trước phần khởi tạo trường của lớp con, nên phương thức override thấy giá trị mặc định như `null` hay 0, kể cả với trường `final` (trừ khi trường giữ hằng lúc biên dịch, vốn được trình biên dịch thay thế trực tiếp).
+    fix: Chỉ gọi phương thức `private`, `static` hoặc `final` từ constructor, hoặc dùng factory method hoàn tất khởi tạo sau khi tạo đối tượng.
+    code: constructorCall
+  - title: Cho rằng trường hoặc phương thức static có tính đa hình
+    why: Chúng được phân giải theo kiểu khai báo lúc biên dịch, nên tham chiếu kiểu `Parent` tới một `Child` sẽ đọc trường của lớp cha và gọi phương thức static của lớp cha.
+    fix: Giữ trường private và cung cấp qua phương thức instance; gọi phương thức static qua tên lớp.
+    code: hiding
+  - title: Kế thừa chỉ để tái sử dụng code
+    why: Lớp con phụ thuộc vào chi tiết cài đặt của lớp cha. Ví dụ, kế thừa `ArrayList` để thêm logging buộc bạn vào cách các phương thức của nó gọi lẫn nhau.
+    fix: Giữ đối tượng kia làm trường và ủy quyền cho nó (composition).
+useCases:
+  - title: Phương thức thanh toán
+    scenario: Trang checkout hỗ trợ thẻ, chuyển khoản và ví điện tử, và mỗi quý lại có phương thức mới.
+    why: Interface `PaymentMethod` cho phép checkout gọi `pay(amount)` mà không cần rẽ nhánh theo kiểu, và mỗi phương thức mới là một lớp mới thay vì sửa code cũ (nguyên lý open/closed).
+  - title: Chiến lược dạng plug-in
+    scenario: Một báo cáo có thể xuất ra CSV, PDF hoặc Excel.
+    why: Mỗi định dạng cài đặt interface `Exporter`, và định dạng phù hợp được chọn theo cấu hình lúc chạy.
+    code: polymorphism
+questions:
+  common:
+    - question: Giải thích bốn trụ cột của OOP, mỗi trụ cột một ví dụ Java.
+      answer:
+        - "Đóng gói: trường `private` cùng các phương thức giữ bất biến, như `BankAccount.withdraw` từ chối khi số dư xuống dưới 0."
+        - "Kế thừa: `class SavingsAccount extends BankAccount` tái sử dụng và chuyên biệt hóa hành vi."
+        - "Đa hình: `List<Shape>` chứa hình tròn và hình vuông, nơi `shape.area()` chạy đúng cài đặt lúc runtime."
+        - "Trừu tượng: bên gọi phụ thuộc vào interface `Shape` hoặc `List`, không phụ thuộc cách chúng được cài đặt."
+    - question: Khác nhau giữa đa hình lúc biên dịch và đa hình lúc chạy?
+      answer:
+        - "Đa hình lúc biên dịch (tĩnh) là overloading: các phương thức cùng tên khác danh sách tham số. Trình biên dịch chọn một dựa trên kiểu tĩnh của đối số."
+        - "Đa hình lúc chạy (động) là overriding: JVM chọn cài đặt theo lớp thực tế của đối tượng nhận lời gọi, qua virtual dispatch."
+        - "Ví dụ: `Object o = \"x\"; print(o)` gọi `print(Object)` dù có `print(String)`, nhưng `o.toString()` chạy `String.toString()`."
+    - question: Có thể override phương thức static hoặc private không?
+      answer:
+        - "Không. Phương thức static cùng chữ ký ở lớp con che phương thức của lớp cha: cái nào chạy phụ thuộc vào kiểu khai báo, không phụ thuộc đối tượng."
+        - "Phương thức private không được kế thừa, nên phương thức cùng tên ở lớp con là một phương thức mới, không liên quan."
+        - "Đặt `@Override` lên một trong hai sẽ gây lỗi biên dịch, đó là cách tốt để chứng minh."
+      code: hiding
+    - question: Các quy tắc khi override một phương thức là gì?
+      answer:
+        - "Cùng tên và cùng kiểu tham số."
+        - "Kiểu trả về: giống hệt, hoặc kiểu con với kiểu tham chiếu (covariant return)."
+        - "Quyền truy cập: giống hoặc rộng hơn, không bao giờ hẹp hơn."
+        - "Checked exception: giống, hẹp hơn hoặc không có, không bao giờ thêm mới hoặc rộng hơn. Unchecked exception thì không bị giới hạn."
+        - "Phương thức ở lớp cha không được là `final` hoặc `static`."
+      code: overrideRules
+    - question: Khác nhau giữa composition và kế thừa, và khi nào nên dùng cái nào?
+      answer:
+        - "Kế thừa là quan hệ \"is-a\": lớp con là kiểu con, kế thừa cài đặt và bị ràng buộc vào nó."
+        - "Composition là quan hệ \"has-a\": lớp giữ một đối tượng khác và ủy quyền cho nó, chỉ phụ thuộc vào API công khai."
+        - "Chỉ dùng kế thừa khi lớp con thực sự thay thế được lớp cha (Liskov) và lớp cha được thiết kế để kế thừa; còn lại hãy ưu tiên composition."
+  deep:
+    - question: Điều gì xảy ra khi constructor của lớp cha gọi một phương thức mà lớp con override?
+      answer:
+        - "Phiên bản override sẽ chạy, vì dispatch dùng lớp thực tế, vốn đã là lớp con."
+        - "Nhưng các trường của lớp con chưa được khởi tạo: constructor lớp cha chạy trước phần khởi tạo trường và thân constructor của lớp con. Phương thức thấy `null`, 0 hoặc false, kể cả với trường `final`. Ngoại lệ duy nhất là trường `final` khởi tạo bằng hằng lúc biên dịch như `\"x\"`: nó là biến hằng, và trình biên dịch thay giá trị trực tiếp."
+        - "Điều này có thể gây `NullPointerException` hoặc trạng thái sai một cách âm thầm. Constructor chỉ nên gọi phương thức `private`, `final` hoặc `static`."
+      code: constructorCall
+    - question: Một lớp cài đặt hai interface có cùng một default method. Điều gì xảy ra?
+      answer:
+        - "Nếu không interface nào kế thừa interface kia, lớp sẽ không biên dịch được cho tới khi override phương thức đó. Nó có thể gọi một trong hai phiên bản bằng `Walker.super.move()`."
+        - "Quy tắc phân giải: phương thức khai báo trong lớp hoặc lớp cha luôn thắng default method; nếu không, interface cụ thể hơn (interface con so với interface cha) sẽ thắng."
+        - "Vì vậy không có vấn đề kim cương về trạng thái, do interface không có trường instance; chỉ có xung đột hành vi, và trình biên dịch buộc bạn giải quyết."
+      code: defaultConflict
+    - question: "`Parent p = new Child();` Cả hai lớp đều khai báo trường `name` và phương thức static `kind()`. `p.name` và `p.kind()` trả về gì?"
+      answer:
+        - "`p.name` trả về trường của lớp cha: trường được phân giải theo kiểu lúc biên dịch, và trường của lớp con chỉ che nó."
+        - "`p.kind()` gọi `Parent.kind()`: phương thức static được gắn lúc biên dịch theo kiểu khai báo. IDE sẽ cảnh báo vì nên viết là `Parent.kind()`."
+        - "Chỉ `p.who()`, một phương thức instance, mới chạy phiên bản của lớp con. Ép kiểu, như `((Child) p).name`, sẽ đổi trường được đọc."
+      code: hiding
+    - question: Nguyên lý thay thế Liskov là gì? Cho một ví dụ vi phạm nó.
+      answer:
+        - "Đối tượng của kiểu con phải dùng được ở mọi nơi cần kiểu cha mà không phá vỡ hợp đồng của kiểu cha: tiền điều kiện không được chặt hơn, hậu điều kiện không được lỏng hơn, bất biến phải được giữ."
+        - "Ví dụ kinh điển: `Square extends Rectangle`. Code đặt chiều rộng 5 và chiều cao 4 mong diện tích 20, nhưng hình vuông giữ các cạnh bằng nhau trả về 16."
+        - "Trong JDK, `Collections.unmodifiableList` trả về một `List` mà `add` ném `UnsupportedOperationException`. Hợp đồng `List` ghi rõ các thao tác này là tùy chọn, đây là sự đánh đổi có chủ ý chứ không phải thiết kế LSP thuần túy."
+    - question: JVM quyết định chạy phương thức override nào bằng cách nào?
+      answer:
+        - "Lúc biên dịch, `javac` chọn chữ ký phương thức theo kiểu khai báo và sinh lệnh `invokevirtual` (hoặc `invokeinterface` với kiểu interface)."
+        - "Lúc chạy, JVM tìm chữ ký đó bắt đầu từ lớp thực tế của đối tượng rồi đi ngược lên các lớp cha. HotSpot tăng tốc việc này bằng bảng phương thức ảo (vtable) cho mỗi lớp, và itable cho phương thức interface."
+        - "JIT thường loại bỏ hẳn bước tìm kiếm: nếu tại một vị trí gọi chỉ thấy một cài đặt, nó inline phương thức đó sau một phép kiểm tra kiểu rẻ (và deoptimize nếu xuất hiện lớp mới)."

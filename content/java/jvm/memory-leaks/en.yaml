@@ -1,0 +1,3 @@
+# English text. Format: content/schema/lesson.schema.json
+title: Memory Leaks
+description: How a garbage-collected program still leaks memory.

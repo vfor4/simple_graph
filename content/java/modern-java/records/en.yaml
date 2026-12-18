@@ -1,0 +1,89 @@
+# English text. Format: content/schema/lesson.schema.json
+title: Records
+description: Compact, immutable data carriers.
+reminder: "A record (Java 16) is a final class whose state is fixed by its components: `record Money(BigDecimal amount, String currency) {}`. The compiler generates private final fields, a canonical constructor, accessors like `amount()`, and `equals`, `hashCode` and `toString` from all components."
+explanation:
+  intro: "Records were designed as transparent carriers for immutable data, so that value classes no longer need dozens of lines of boilerplate. They were previewed in Java 14 and 15 and finalized in Java 16 (JEP 395)."
+  details:
+    - "A record is implicitly `final` and extends `java.lang.Record`, so it cannot extend another class, but it can implement interfaces."
+    - "Each component becomes a `private final` field and a public accessor with the same name. You cannot add other instance fields; static fields and methods are allowed."
+    - "The compact canonical constructor (`public Range { ... }`) validates or normalizes parameters; the fields are assigned after it runs. Other constructors must delegate to the canonical one with `this(...)`."
+    - "Records are shallowly immutable: a `List` component can still be modified unless you store an immutable copy."
+    - "Records work with pattern matching: `case Point(int x, int y)` deconstructs them in `switch` and `instanceof` (record patterns, Java 21)."
+  rules:
+    - "Use records for DTOs, value objects, compound map keys and method results with several values."
+    - "Validate in the compact constructor, and copy mutable components there."
+    - "Do not use records for JPA entities: entities need a no-arg constructor, mutable state and proxies."
+  takeaways:
+    - "Records give correct `equals`/`hashCode` for free, so they make safe `HashMap` keys and `Set` elements."
+    - "Serialization of records uses the canonical constructor, so its validation also runs on deserialization."
+examples:
+  - title: A basic record
+    description: One line, and everything a value class needs is generated.
+    code: basic
+  - title: Validation and extra members
+    description: Compact constructor, secondary constructor, methods and a static factory.
+    code: compact
+  - title: Records in pattern matching
+    description: Sealed interface plus records, deconstructed in an exhaustive switch.
+    code: patterns
+pitfalls:
+  - title: Assuming records are deeply immutable
+    why: The field is final, but a mutable component such as a `List` or array can still be changed by whoever holds a reference to it.
+    fix: "Copy in the compact constructor (`List.copyOf`) and avoid arrays as components."
+    code: defensive
+  - title: Using records as JPA entities
+    why: "Hibernate needs a no-arg constructor, non-final fields and subclass proxies, none of which records allow."
+    fix: Use records for DTOs and projections, and regular classes for entities.
+useCases:
+  - title: API request and response DTOs
+    scenario: A REST controller receives and returns JSON objects.
+    why: "Jackson (2.12+) maps records directly, and the DTO stays a few lines."
+  - title: Compound keys and multiple return values
+    scenario: "Caching prices by `(productId, currency)` or returning `(min, max)` from a method."
+    why: "A record like `record PriceKey(long productId, String currency)` gets correct `equals` and `hashCode` automatically."
+questions:
+  common:
+    - question: What is a record, and what does the compiler generate for it?
+      answer:
+        - "A restricted, final class that is a transparent carrier for immutable data, declared with its components in the header."
+        - "Generated: a `private final` field and an accessor per component, a canonical constructor, and `equals`, `hashCode` and `toString` based on all components."
+        - "Accessors are named after the component (`amount()`), not `getAmount()`."
+      code: basic
+    - question: How do you validate data in a record?
+      answer:
+        - "Use the compact canonical constructor: `public Range { if (from > to) throw ...; }`. The parameters are implicitly assigned to the fields after the body."
+        - "You can also reassign the parameters there to normalize them, for example `members = List.copyOf(members)`."
+      code: compact
+    - question: Can a record extend a class, implement interfaces, or have extra fields?
+      answer:
+        - "It cannot extend a class: it implicitly extends `java.lang.Record` and is final."
+        - "It can implement interfaces, including sealed ones."
+        - "It cannot declare additional instance fields, only static fields; extra instance methods and static methods are allowed."
+    - question: Are records immutable?
+      answer:
+        - "Shallowly: the fields are final and there are no setters."
+        - "But a component that is a mutable object (a `List`, an array, a `Date`) can still change. Store immutable copies to make the record deeply immutable."
+      code: defensive
+  deep:
+    - question: Records versus Lombok `@Value` or `@Data`. When would you choose each?
+      answer:
+        - "Records are a language feature: no annotation processor, guaranteed semantics, support for pattern matching and safer serialization."
+        - "Lombok can generate builders, getters with `get` prefixes, mutable classes (`@Data`) and inheritance, which records do not support."
+        - "Choose records for immutable value types; Lombok or plain classes when you need mutability, a class hierarchy, or JavaBean naming for older frameworks."
+    - question: How is record serialization different from normal class serialization?
+      answer:
+        - "A record is serialized as its component values, and deserialization always calls the canonical constructor."
+        - "So validation in the constructor also protects deserialized data, unlike normal classes, where deserialization creates objects without calling constructors and needs `readObject` checks."
+        - "`writeObject`, `readObject` and similar customization methods are ignored for records."
+    - question: How do records work with pattern matching in Java 21?
+      answer:
+        - "Record patterns deconstruct a record into its components: `if (obj instanceof Point(int x, int y))` binds `x` and `y`."
+        - "They nest, as in `case Line(Point(var x1, var y1), Point p2)`, and combine with sealed hierarchies so that a `switch` can be exhaustive without `default`."
+        - "Deconstruction uses the record's accessors."
+      code: patterns
+    - question: How are `equals`, `hashCode` and `toString` of records implemented?
+      answer:
+        - "They are not generated as ordinary bytecode in each record. The compiler emits `invokedynamic` calls bootstrapped by `java.lang.runtime.ObjectMethods`, which builds the implementation at runtime."
+        - "`equals` compares components with `==` for primitives (using `compare` semantics for floating point) and `Objects.equals` for references; `hashCode` combines the component hash codes."
+        - "You can still override any of them, for example to compare array components by content."

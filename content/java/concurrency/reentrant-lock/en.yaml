@@ -1,0 +1,3 @@
+# English text. Format: content/schema/lesson.schema.json
+title: ReentrantLock
+description: An explicit lock with flexible acquisition and release.

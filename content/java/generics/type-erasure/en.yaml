@@ -1,0 +1,94 @@
+# English text. Format: content/schema/lesson.schema.json
+title: Type Erasure
+description: What happens to generic types at runtime.
+reminder: "Generics are checked by the compiler and then erased: `List<String>` and `List<Integer>` are both plain `List` at runtime. The compiler replaces type parameters with their bounds and inserts casts. That is why you cannot write `new T()`, `new T[]` or `instanceof List<String>`."
+explanation:
+  intro: Java added generics in Java 5 without changing the JVM, so that old and new code could work together (migration compatibility). The type information mostly exists only at compile time.
+  details:
+    - "The compiler erases each type parameter to its leftmost bound (`Object` if unbounded), inserts casts where values are read, and generates bridge methods to keep overriding working (JLS §4.6)."
+    - "At runtime an `ArrayList<String>` is just an `ArrayList`. Its elements are stored as `Object` references; the cast happens at the read site."
+    - "Some generic information remains in the class file as metadata: the declared types of fields, method signatures and superclasses. Reflection can read it (`getGenericSuperclass`), which is how type tokens work. The type argument of an object created with `new ArrayList<String>()` is not kept."
+    - "Raw types (`List` without arguments) exist for compatibility. Using them disables type checks and can cause heap pollution: a variable of a parameterized type referring to an object that is not of that type."
+  rules:
+    - "You cannot instantiate a type parameter, create a generic array, or use `instanceof` with a parameterized type (except unbounded wildcards like `List<?>`, or, since Java 16, patterns the compiler can prove safe)."
+    - "Primitive types cannot be type arguments: use `List<Integer>`, not `List<int>`."
+    - "Static members cannot refer to a class's type parameter."
+    - "Two overloads that differ only in type arguments clash after erasure."
+  takeaways:
+    - "Never use raw types in new code; fix unchecked warnings or suppress them on the smallest scope with a comment."
+    - "When you need the type at runtime, pass a `Class<T>` or a type token."
+  note: "Arrays are reified (they know their element type at runtime and check stores), generics are erased. This difference is why mixing them causes warnings and `ArrayStoreException`/`ClassCastException` surprises."
+examples:
+  - title: What erasure does
+    description: Same runtime class, bounds and inserted casts.
+    code: erased
+  - title: What you cannot do, and workarounds
+    description: Type tokens restore the runtime type where it is needed.
+    code: limits
+  - title: Super type tokens
+    description: Generic types of a superclass survive in the class file.
+    code: typeToken
+pitfalls:
+  - title: Raw types and heap pollution
+    why: "Adding through a raw reference puts a wrong element into a typed collection. The `ClassCastException` appears later, at a read far from the bug."
+    fix: "Avoid raw types; use `Collections.checkedList` while debugging to fail at the insertion point."
+    code: heapPollution
+  - title: Expecting runtime type checks
+    why: "A cast to `T` or `List<String>` is unchecked: it does nothing at runtime, so wrong data flows on."
+    fix: "Check with a `Class<T>` (`type.cast(obj)`) or validate elements explicitly."
+    code: limits
+useCases:
+  - title: Deserializing generic JSON
+    scenario: "An API client reads a `List<Order>` from JSON."
+    why: "Because of erasure, `List.class` is not enough; a type token (`TypeReference`) keeps `List<Order>` for the deserializer."
+    code: typeToken
+  - title: Generic repositories
+    scenario: "A base repository creates entities and arrays of type `T`."
+    why: "Passing `Class<T>` gives the runtime type that erasure removed."
+    code: limits
+questions:
+  common:
+    - question: What is type erasure?
+      answer:
+        - "The compiler checks generic types and then removes them: type parameters become their bounds (`Object` if unbounded), and casts are inserted where values are used."
+        - "At runtime, `List<String>` and `List<Integer>` share the same class, `ArrayList`."
+        - "It was chosen so that generic code could run on existing JVMs and interoperate with pre-generics code."
+      code: erased
+    - question: Why can't you create `new T()` or `new T[10]`?
+      answer:
+        - "`T` is erased, so at runtime the JVM does not know which class to instantiate."
+        - "Arrays must know their component type at runtime to check stores, and `T` is not available."
+        - "Workarounds: pass a `Class<T>` or a `Supplier<T>`, and use `Array.newInstance(type, n)` or `List<T>` instead of arrays."
+      code: limits
+    - question: Why can't you use primitives as type arguments?
+      answer:
+        - "After erasure, type parameters become `Object` (or a bound), and primitives are not objects."
+        - "So you use wrappers (`List<Integer>`) with autoboxing, or specialized types like `IntStream`."
+    - question: What is a raw type, and why is it dangerous?
+      answer:
+        - "A generic type used without type arguments, such as `List` instead of `List<String>`."
+        - "The compiler stops checking element types and only warns, so wrong elements can be inserted, causing `ClassCastException` later."
+        - "Raw types exist only for compatibility with pre-Java-5 code."
+      code: heapPollution
+  deep:
+    - question: If generics are erased, how do frameworks like Jackson or Spring know `List<Order>`?
+      answer:
+        - "Erasure removes type arguments of objects, but declarations keep generic signatures in the class file: fields, method parameters and return types, and superclasses."
+        - "Reflection exposes them as `ParameterizedType`. An anonymous subclass `new TypeReference<List<Order>>() {}` records `List<Order>` as its superclass's type argument."
+        - "Spring's `ResolvableType` and Jackson's `TypeReference` both rely on this."
+      code: typeToken
+    - question: What is heap pollution, and how do `@SafeVarargs` and generic varargs relate to it?
+      answer:
+        - "Heap pollution is when a variable of a parameterized type refers to an object that is not of that type, for example via raw types or unchecked casts."
+        - "A generic varargs parameter `T... args` creates a `T[]` that is really an `Object[]` (or the bound's array), so the compiler warns about possible heap pollution."
+        - "`@SafeVarargs` is the method author's promise that the method does not store into or expose the array unsafely; it suppresses the warning for callers."
+    - question: Why are arrays covariant and generics invariant, and what problem does that cause?
+      answer:
+        - "`String[]` is a subtype of `Object[]`, so `Object[] a = new String[1]; a[0] = 1;` compiles and fails with `ArrayStoreException` at runtime: arrays check stores because they are reified."
+        - "Generics cannot check at runtime because of erasure, so they are invariant: `List<String>` is not a `List<Object>`, and the error is caught at compile time."
+        - "Wildcards (`List<? extends Object>`) give controlled flexibility instead."
+    - question: What are bridge methods?
+      answer:
+        - "Synthetic methods generated by the compiler so overriding still works after erasure."
+        - "If `class Money implements Comparable<Money>` defines `compareTo(Money)`, erasure gives the interface `compareTo(Object)`. The compiler adds `compareTo(Object o) { return compareTo((Money) o); }`."
+        - "They are why passing a wrong type through a raw `Comparable` fails with `ClassCastException` inside the bridge."

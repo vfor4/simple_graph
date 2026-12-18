@@ -1,0 +1,92 @@
+# English text. Format: content/schema/lesson.schema.json
+title: Lambdas and Functional Interfaces
+description: Behavior as a value.
+reminder: "A lambda is a short way to implement a functional interface, an interface with exactly one abstract method. `java.util.function` supplies the common shapes: `Supplier`, `Consumer`, `Function`, `Predicate` and their variants. Lambdas can use local variables only if they are effectively final."
+explanation:
+  intro: "Java 8 added lambdas so behavior can be passed as an argument, which is what made the Streams API, `Comparator.comparing` and `CompletableFuture` practical."
+  details:
+    - "A functional interface has exactly one abstract method (default and static methods do not count, nor do public `Object` methods such as `equals`). `@FunctionalInterface` makes the compiler check it. Examples: `Runnable`, `Callable`, `Comparator`."
+    - "The type of a lambda comes from its context (target typing): the same lambda `x -> x * 2` can be a `Function<Integer, Integer>` or an `IntUnaryOperator`, depending on where it is used."
+    - "Method references (`String::length`, `System.out::println`, `ArrayList::new`) are shorthand for lambdas that only call one method."
+    - "Lambdas are not compiled to anonymous inner classes. `javac` puts the body in a private method and emits an `invokedynamic` call; at runtime `LambdaMetafactory` creates the implementation. Non-capturing lambdas are usually created once and reused."
+    - "Inside a lambda, `this` refers to the enclosing instance. A lambda does not introduce a new scope for names, so it cannot redeclare a local variable of the enclosing method."
+  rules:
+    - "Captured local variables must be final or effectively final; fields can be read and written freely (with the usual thread-safety concerns)."
+    - "Standard functional interfaces do not declare checked exceptions."
+    - "Use primitive specializations (`IntPredicate`, `ToLongFunction`) to avoid boxing in hot code."
+  takeaways:
+    - "Prefer method references when they are clearer, and keep lambdas short: extract longer bodies into named methods."
+    - "Compose with `andThen`, `compose`, `Predicate.and/or/negate` and `Comparator.thenComparing`."
+examples:
+  - title: The core functional interfaces
+    description: The shapes in `java.util.function`, and a custom functional interface.
+    code: functionalInterfaces
+  - title: The four kinds of method references
+    description: Static, bound instance, unbound instance and constructor.
+    code: methodRefs
+  - title: Capturing variables
+    description: Why a lambda cannot change a local variable.
+    code: capture
+pitfalls:
+  - title: Mutating state from inside a lambda
+    why: "Workarounds such as a one-element array or `AtomicInteger` hide side effects and break in parallel streams."
+    fix: "Use stream operations that return results (`count`, `sum`, `collect`) instead of mutating outer state."
+    code: capture
+  - title: Assuming this means the lambda
+    why: "In an anonymous class `this` is the anonymous object; in a lambda it is the enclosing object. Code ported between the two can change meaning."
+    fix: Remember that lambdas are lexically scoped and have no identity of their own.
+    code: thisMeaning
+useCases:
+  - title: Strategies without classes
+    scenario: A discount engine applies different rules per campaign.
+    why: "Each rule is a `Function<Order, Money>` or a custom functional interface, defined inline or as a method reference."
+  - title: Callbacks and event handlers
+    scenario: "Registering a retry listener or a `CompletableFuture` continuation."
+    why: "Lambdas make the callback a one-liner at the call site."
+questions:
+  common:
+    - question: What is a functional interface? Give examples from the JDK.
+      answer:
+        - "An interface with exactly one abstract method; it may also have default and static methods."
+        - "Examples: `Runnable`, `Callable`, `Comparator`, and `Function`, `Supplier`, `Consumer`, `Predicate`, `BiFunction` from `java.util.function`."
+        - "`@FunctionalInterface` is optional but makes the compiler reject a second abstract method."
+      code: functionalInterfaces
+    - question: Why must variables used inside a lambda be effectively final?
+      answer:
+        - "The lambda captures the value, not the variable, and may run later or on another thread after the method has returned."
+        - "If the variable could change, the lambda and the method would see different values, and unsynchronized sharing would be a data race. Requiring effectively final avoids both."
+      code: capture
+    - question: What are the kinds of method references?
+      answer:
+        - "Static: `Integer::parseInt`."
+        - "Bound instance: `prefix::equals` (a particular object)."
+        - "Unbound instance: `String::trim` (the first parameter becomes the receiver)."
+        - "Constructor: `ArrayList::new`, `int[]::new`."
+      code: methodRefs
+    - question: What is the difference between a lambda and an anonymous inner class?
+      answer:
+        - "`this`: in a lambda it is the enclosing instance; in an anonymous class it is the anonymous object."
+        - "Scope: a lambda cannot shadow local variables; an anonymous class can declare fields and its own variables."
+        - "Implementation: lambdas use `invokedynamic` and do not generate a separate `.class` file at compile time; anonymous classes do (`Outer$1.class`)."
+        - "Anonymous classes can implement interfaces with several methods or extend classes; lambdas only implement functional interfaces."
+      code: thisMeaning
+  deep:
+    - question: How are lambdas implemented by the compiler and the JVM?
+      answer:
+        - "`javac` moves the lambda body into a private synthetic method (such as `lambda$main$0`) and emits an `invokedynamic` instruction at the creation site."
+        - "On first execution, the bootstrap method `LambdaMetafactory.metafactory` spins a hidden class implementing the functional interface and links the call site to a factory for it."
+        - "Non-capturing lambdas are typically created once and reused; capturing lambdas create a new instance holding the captured values. This is an implementation detail, so do not rely on lambda identity."
+    - question: How does target typing work, and what happens with overloaded methods that accept different functional interfaces?
+      answer:
+        - "A lambda has no type of its own; the compiler infers it from the expected type in assignment, method arguments, return or cast context."
+        - "With overloads like `submit(Runnable)` and `submit(Callable<T>)`, the compiler chooses by shape: `() -> 42` returns a value, so it matches `Callable`; `() -> {}` matches `Runnable`."
+        - "When both fit, as with `() -> foo()` where `foo` returns a value, the call can be ambiguous or pick an unexpected overload; a cast or a typed variable resolves it."
+    - question: Can a lambda throw a checked exception?
+      answer:
+        - "Only if the functional interface's method declares it. `Callable.call()` declares `throws Exception`, so a `Callable` lambda can throw; `Function` and `Runnable` cannot."
+        - "Workarounds: catch and wrap inside the lambda, define a functional interface with a `throws` clause, or use a helper that adapts a throwing function."
+    - question: Is it safe to use lambdas that capture `this` in long-lived callbacks?
+      answer:
+        - "A lambda that uses an instance field or method captures `this`, so the enclosing object stays reachable as long as the lambda is."
+        - "Registering such a lambda in a static listener list or a long-lived executor can keep a large object alive: a memory leak."
+        - "Unregister listeners, or capture only the values you need in local variables before creating the lambda."

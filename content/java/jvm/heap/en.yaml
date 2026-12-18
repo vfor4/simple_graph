@@ -1,0 +1,3 @@
+# English text. Format: content/schema/lesson.schema.json
+title: Heap
+description: The shared memory area where objects are allocated.

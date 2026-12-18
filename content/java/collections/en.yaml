@@ -1,0 +1,3 @@
+# English text. Format: content/schema/lesson.schema.json
+title: Collections
+description: Data structures for storing and working with groups of objects.

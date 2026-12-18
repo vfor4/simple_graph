@@ -1,17 +1,31 @@
 import { useTranslation } from 'react-i18next'
+import { topics } from 'virtual:knowledge-content'
 import type { Language } from '../i18n'
-import { synchronizedTopic } from './topics/synchronized'
-import type { TopicModule } from './types'
+import { ANIMATIONS } from './animations'
 
-/** Topics with a full lesson. Topics missing here show only their header and quick reminder. */
-const TOPICS: Record<string, TopicModule> = {
-  synchronized: synchronizedTopic,
+function useLanguage(): Language {
+  const { i18n } = useTranslation()
+  return (i18n.resolvedLanguage ?? 'en') as Language
 }
 
+/** Title and description of any topic in the current language. */
+export function useTopicText() {
+  const language = useLanguage()
+  const text = (id: string) => topics[id]?.text[language] ?? topics[id]?.text.en
+  return {
+    title: (id: string) => text(id)?.title ?? id,
+    description: (id: string) => text(id)?.description ?? '',
+  }
+}
+
+/** Lesson of a topic in the current language: its text, its code files and its animation, if any. */
 export function useTopicContent(id: string) {
-  const { i18n } = useTranslation()
-  const topic = TOPICS[id]
-  if (!topic) return undefined
-  const language = (i18n.resolvedLanguage ?? 'en') as Language
-  return { definition: topic.definition, text: topic.text[language] ?? topic.text.en }
+  const language = useLanguage()
+  const topic = topics[id]
+  const animation = ANIMATIONS[id]
+  return {
+    code: topic?.code ?? {},
+    text: topic?.text[language] ?? topic?.text.en,
+    animation: animation && { ...animation, text: animation.text[language] ?? animation.text.en },
+  }
 }

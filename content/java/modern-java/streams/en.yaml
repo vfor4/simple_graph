@@ -1,0 +1,102 @@
+# English text. Format: content/schema/lesson.schema.json
+title: Streams
+description: Declarative pipelines over collections.
+reminder: "A stream is a one-shot pipeline: a source, zero or more lazy intermediate operations (`filter`, `map`, `sorted`), and one terminal operation (`collect`, `toList`, `count`) that triggers the work. Streams do not store data, do not modify the source, and can run in parallel."
+explanation:
+  intro: "The Streams API (Java 8, `java.util.stream`) describes what to compute over a sequence of elements instead of how to loop. It works with collections, arrays, I/O lines, ranges and generators."
+  details:
+    - "Intermediate operations return a new stream and are lazy: nothing runs until a terminal operation is called. Elements then flow through the whole pipeline one by one, which allows short-circuiting (`findFirst`, `anyMatch`, `limit`)."
+    - "Stateless operations (`filter`, `map`) handle each element independently; stateful ones (`sorted`, `distinct`) must see many or all elements first, which costs memory and limits parallelism."
+    - "A stream can be consumed only once. A second terminal operation throws `IllegalStateException`."
+    - "`collect` with `Collectors` builds results: `toList`, `toSet`, `toMap`, `groupingBy`, `partitioningBy`, `joining`, `counting`. `Stream.toList()` (Java 16) returns an unmodifiable list."
+    - "`IntStream`, `LongStream` and `DoubleStream` avoid boxing and offer `sum`, `average` and `summaryStatistics`."
+  rules:
+    - "Behavioral parameters (the lambdas) must be non-interfering (not modify the source) and should be stateless and free of side effects."
+    - "`Collectors.toMap` throws on duplicate keys unless you pass a merge function."
+    - "`peek` is for debugging; do not rely on it for logic, because it may not run for elements that are not needed."
+    - "Use `parallel()` only for large, CPU-bound, easily splittable work, and measure it."
+  takeaways:
+    - "Streams shine for transformations and aggregations; a plain loop is often clearer for complex control flow or early exits with side effects."
+    - "Close streams that hold I/O resources, such as `Files.lines`."
+  note: "Parallel streams run on the common `ForkJoinPool` by default, shared by the whole JVM. Blocking calls inside them can starve other parallel work."
+examples:
+  - title: A typical pipeline
+    description: Filter, group, sort, map and collect.
+    code: pipeline
+  - title: Laziness and short-circuiting
+    description: Elements are processed one at a time, and only as far as needed.
+    code: laziness
+  - title: Useful collectors
+    description: Merging duplicates, partitioning, statistics and flatMap.
+    code: collectors
+pitfalls:
+  - title: Reusing a stream or mutating shared state
+    why: "A stream can only be consumed once. Adding to an outer `ArrayList` from `forEach` is not thread-safe in a parallel stream."
+    fix: "Create a new stream each time, and produce results with `collect` or `toList` instead of side effects."
+    code: reuse
+  - title: Duplicate keys in toMap
+    why: "`Collectors.toMap(k, v)` throws `IllegalStateException` on the first duplicate key, often only in production data."
+    fix: "Pass a merge function, or use `groupingBy` when several values per key are expected."
+    code: collectors
+  - title: Parallel streams by default
+    why: Splitting, merging and thread coordination cost more than they save for small inputs or I/O-bound work, and ordering constraints such as `sorted` or `limit` reduce the gain.
+    fix: Use sequential streams by default; benchmark before switching to parallel.
+useCases:
+  - title: Reporting and aggregation
+    scenario: Revenue per region, count of failed jobs per type, top N customers.
+    why: "`groupingBy` with downstream collectors expresses the aggregation in a few readable lines."
+    code: pipeline
+  - title: Transforming DTOs
+    scenario: Converting a list of entities into a list of response objects.
+    why: "`stream().map(Mapper::toDto).toList()` is concise and leaves the source untouched."
+questions:
+  common:
+    - question: What is the difference between intermediate and terminal operations?
+      answer:
+        - "Intermediate operations (`filter`, `map`, `flatMap`, `sorted`, `distinct`, `limit`) return a stream and are lazy."
+        - "Terminal operations (`collect`, `toList`, `forEach`, `reduce`, `count`, `findFirst`, `anyMatch`) produce a result or side effect and trigger the processing."
+        - "Without a terminal operation, the intermediate operations never run."
+      code: laziness
+    - question: What is the difference between `map` and `flatMap`?
+      answer:
+        - "`map` transforms each element into exactly one element: `Stream<Order>` to `Stream<Customer>`."
+        - "`flatMap` transforms each element into a stream and flattens them into one: `Stream<Post>` to `Stream<Tag>` via `p.tags().stream()`."
+        - "`Optional.flatMap` follows the same idea for optional values."
+      code: collectors
+    - question: What is the difference between a stream and a collection?
+      answer:
+        - "A collection stores elements and can be iterated many times; a stream computes elements on demand and can be consumed once."
+        - "Streams are lazy and can be infinite (`Stream.iterate`, `generate`), with short-circuiting operations to finish."
+        - "Streams use internal iteration, which lets the library parallelize."
+    - question: How do you group elements and count them with streams?
+      answer:
+        - "`collect(Collectors.groupingBy(Order::customerId, Collectors.counting()))` returns a `Map<String, Long>`."
+        - "Downstream collectors like `summingInt`, `mapping` and `toSet` compute other aggregates per group."
+      code: pipeline
+    - question: What is the difference between `Collectors.toList()` and `Stream.toList()`?
+      answer:
+        - "`Stream.toList()` (Java 16) returns an unmodifiable list, and allows null elements."
+        - "`Collectors.toList()` returns a list with no guarantee about type or mutability; in practice an `ArrayList`."
+        - "Use `Collectors.toCollection(ArrayList::new)` when you need a guaranteed mutable list."
+  deep:
+    - question: How does laziness work, and in which order are operations applied to elements?
+      answer:
+        - "The pipeline is built as a chain of stages. The terminal operation pulls elements from the source and pushes each through all stages before taking the next (vertical processing), except where a stateful stage such as `sorted` must buffer everything."
+        - "This is why `filter` then `map` then `findFirst` only processes elements until the first match."
+        - "Placing cheap, selective `filter` steps early reduces work for later stages."
+      code: laziness
+    - question: When can a parallel stream be slower or wrong?
+      answer:
+        - "Slower: small inputs, sources that split badly (`LinkedList`, `Stream.iterate`), I/O or blocking work, ordered operations like `limit` or `findFirst`, and boxing."
+        - "Wrong: lambdas with side effects on shared state, non-associative reduction functions, or a `reduce` identity that is not a real identity."
+        - "Parallel streams use the common `ForkJoinPool`, so blocking tasks also hurt unrelated code in the same JVM."
+      code: reuse
+    - question: What does non-interference mean, and what happens if you modify the source during a stream?
+      answer:
+        - "The source must not be modified while the pipeline runs, unless it is a concurrent collection."
+        - "For most JDK collections, the stream's spliterator is late-binding and fail-fast, so modifying the source typically throws `ConcurrentModificationException`; otherwise the result is undefined."
+    - question: What is the difference between `reduce` and `collect`?
+      answer:
+        - "`reduce` combines elements into a single immutable value with an identity and an associative accumulator: `reduce(0, Integer::sum)`."
+        - "`collect` is a mutable reduction: it accumulates into a container such as a list or `StringBuilder`, and merges containers in parallel."
+        - "Using `reduce` to build a list creates a new list per step, which is slow; use `collect` for containers."

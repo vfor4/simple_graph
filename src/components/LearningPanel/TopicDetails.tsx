@@ -1,12 +1,12 @@
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useTopicContent } from '../../content'
-import type { TreeNode } from '../../data/tree'
-import { useTopicText } from '../../i18n/useTopicText'
+import { useTopicContent, useTopicText } from '../../content'
+import type { TreeNode } from '../../content/tree'
 import { RichText } from '../RichText/RichText'
 import { TopicIcon } from '../TopicIcon/TopicIcon'
 import { Accordion } from './Accordion'
-import { LearningStatusControl } from './LearningStatusControl'
+import { LessonTabs, type LessonTab } from './LessonTabs'
+import { QuestionsTab } from './QuestionsTab'
 import { AnimationSection } from './sections/AnimationSection'
 import { CodeExamplesSection } from './sections/CodeExamplesSection'
 import { ExplanationSection } from './sections/ExplanationSection'
@@ -22,9 +22,10 @@ export function TopicDetails({ trail, onClose, onNavigate }: Props) {
   const topic = useTopicText()
   const current = trail[trail.length - 1]
   const ancestors = trail.slice(0, -1)
-  const content = useTopicContent(current.id)
+  const { code, text, animation } = useTopicContent(current.id)
   const [openSections, setOpenSections] = useState<Set<SectionId>>(() => new Set())
   const [step, setStep] = useState(0)
+  const [tab, setTab] = useState<LessonTab>('concept')
 
   const toggle = (id: SectionId) =>
     setOpenSections((previous) => {
@@ -34,19 +35,15 @@ export function TopicDetails({ trail, onClose, onNavigate }: Props) {
       return next
     })
 
-  const definition = content?.definition
-  const text = content?.text
-  const code = definition?.code ?? {}
-  const animation = definition?.animation
   // While the animation is open, the matching line is also highlighted in Code Examples.
-  const highlight = animation?.codeId && openSections.has('animation') ? { codeId: animation.codeId, line: animation.steps[step]?.line } : undefined
+  const highlight = animation?.code && openSections.has('animation') ? { code: animation.code, line: animation.steps[step]?.line } : undefined
 
   const sections: { id: SectionId; meta?: string; body?: ReactNode }[] = [
     {
       id: 'animation',
-      meta: text?.animation && t('panel.counts.steps', { count: text.animation.steps.length }),
-      body: animation && text?.animation && (
-        <AnimationSection animation={animation} text={text.animation} code={code} step={step} onStepChange={setStep} />
+      meta: animation && t('panel.counts.steps', { count: animation.steps.length }),
+      body: animation && (
+        <AnimationSection animation={animation} text={animation.text} code={code} step={step} onStepChange={setStep} />
       ),
     },
     { id: 'explanation', body: text?.explanation && <ExplanationSection explanation={text.explanation} /> },
@@ -90,29 +87,37 @@ export function TopicDetails({ trail, onClose, onNavigate }: Props) {
           <h2 className="panel-title">{topic.title(current.id)}</h2>
         </div>
         <p className="panel-description">{topic.description(current.id)}</p>
-        <LearningStatusControl topicId={current.id} />
+        <LessonTabs value={tab} onChange={setTab} />
       </header>
 
-      <div className="panel-body">
-        <section className="quick-reminder">
-          <h3 className="quick-reminder-label">{t('panel.reminder')}</h3>
-          <p><RichText text={text?.reminder ?? topic.description(current.id)} /></p>
-        </section>
+      <div className="panel-body" role="tabpanel" id={`lesson-tabpanel-${tab}`} aria-labelledby={`lesson-tab-${tab}`}>
+        {tab === 'concept' ? (
+          <>
+            <section className="quick-reminder">
+              <h3 className="quick-reminder-label">{t('panel.reminder')}</h3>
+              <p><RichText text={text?.reminder ?? topic.description(current.id)} /></p>
+            </section>
 
-        {sections.map(({ id, meta, body }) => (
-          <Accordion
-            key={id}
-            title={t(`panel.sections.${id}`)}
-            meta={meta}
-            open={openSections.has(id)}
-            disabled={!body}
-            onToggle={() => toggle(id)}
-          >
-            {body}
-          </Accordion>
-        ))}
+            {sections.map(({ id, meta, body }) => (
+              <Accordion
+                key={id}
+                title={t(`panel.sections.${id}`)}
+                meta={meta}
+                open={openSections.has(id)}
+                disabled={!body}
+                onToggle={() => toggle(id)}
+              >
+                {body}
+              </Accordion>
+            ))}
 
-        {!content && <p className="panel-empty">{t('panel.emptyTopic')}</p>}
+            {sections.every((section) => !section.body) && <p className="panel-empty">{t('panel.emptyTopic')}</p>}
+          </>
+        ) : text?.questions ? (
+          <QuestionsTab questions={text.questions} code={code} />
+        ) : (
+          <p className="panel-empty">{t('panel.emptyQuestions')}</p>
+        )}
       </div>
     </>
   )

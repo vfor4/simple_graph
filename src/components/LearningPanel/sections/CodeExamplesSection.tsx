@@ -1,12 +1,12 @@
-import type { TopicDefinition, TopicText } from '../../../content/types'
+import type { Topic, TopicText } from '../../../content/types'
 import { CodeBlock } from '../../CodeBlock/CodeBlock'
 import './sections.css'
 
 interface Props {
   examples: NonNullable<TopicText['examples']>
-  code: TopicDefinition['code']
+  code: Topic['code']
   /** Line to highlight in one example, driven by the animation step. */
-  highlight?: { codeId: string; line?: number }
+  highlight?: { code: string; line?: number }
 }
 
 export function CodeExamplesSection({ examples, code, highlight }: Props) {
@@ -14,11 +14,11 @@ export function CodeExamplesSection({ examples, code, highlight }: Props) {
     <div className="section-stack">
       {examples.map((example) => (
         <CodeBlock
-          key={example.codeId}
-          code={code[example.codeId] ?? ''}
+          key={example.code}
+          code={code[example.code] ?? ''}
           title={example.title}
           description={example.description}
-          highlightLine={highlight?.codeId === example.codeId ? highlight.line : undefined}
+          highlightLine={highlight?.code === example.code ? highlight.line : undefined}
         />
       ))}
     </div>

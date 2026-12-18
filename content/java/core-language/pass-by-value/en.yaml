@@ -1,0 +1,84 @@
+# English text. Format: content/schema/lesson.schema.json
+title: Pass by Value
+description: Why Java always copies the value, even for object references.
+reminder: "Java is always pass-by-value. For a primitive, the value is the number itself; for an object, the value is a reference. The method gets a copy of that reference: it can change the object it points to, but reassigning the parameter never affects the caller's variable."
+explanation:
+  intro: When a method is called, each argument expression is evaluated and its value is copied into a new parameter variable (JLS §15.12.4.2). Java has no way to pass a variable itself.
+  details:
+    - "For primitives, the copy is the value, so changes to the parameter are invisible to the caller."
+    - "For objects, the variable holds a reference, and the reference is copied. Caller and method now have two references to the same object. Calling a mutating method through either one changes that shared object."
+    - "Assigning a new object to the parameter only redirects the method's copy. The caller's variable still points to the original object. That is the difference from true pass-by-reference in C++ (`void f(T& x)`), where assignment would change the caller's variable."
+  rules:
+    - "A method cannot make the caller's variable point to a different object, or change a caller's primitive."
+    - A method can change the state of a mutable object it receives.
+    - "Immutable objects such as `String` and `Integer` cannot be changed at all, so passing them is effectively safe."
+  takeaways:
+    - Return new values instead of trying to modify arguments.
+    - "Make defensive copies of mutable arguments you store, and of mutable fields you return."
+    - "Mark parameters `final` (or treat them as final) to make the rule explicit in code reviews."
+examples:
+  - title: Reassigning versus mutating
+    description: Reassignment stays local; mutation is visible to the caller.
+    code: reassign
+  - title: Why swap does not work
+    description: A swap method only swaps its own copies.
+    code: swap
+pitfalls:
+  - title: Expecting a method to replace the caller's object
+    why: "Code like `void reset(List<String> list) { list = new ArrayList<>(); }` does nothing for the caller, because only the local reference changes."
+    fix: "Return the new object (`list = reset()`), or mutate the existing one (`list.clear()`)."
+    code: reassign
+  - title: Storing a mutable argument directly
+    why: The caller still holds a reference to the same object and can change your object's internal state afterwards.
+    fix: "Copy it on the way in (`List.copyOf`, `new ArrayList<>(list)`) and expose unmodifiable views or copies on the way out."
+    code: defensiveCopy
+useCases:
+  - title: Immutable value objects
+    scenario: A domain class receives a list of team members from a controller.
+    why: "Knowing that the reference is shared tells you to copy the list, so later changes by the caller do not leak into the object."
+    code: defensiveCopy
+  - title: Methods that fill a result object
+    scenario: A parser receives a `List<Error>` and adds every problem it finds.
+    why: The method mutates the shared list, which the caller sees, without needing to return it.
+questions:
+  common:
+    - question: Is Java pass-by-value or pass-by-reference?
+      answer:
+        - "Always pass-by-value. The value of an object variable is a reference, and that reference is copied into the parameter."
+        - "So the method can mutate the object through its copy, but cannot make the caller's variable point to another object."
+        - "People say \"objects are passed by reference\" because mutations are visible, but the reference itself is passed by value."
+    - question: "A method receives a `List`, calls `add`, then assigns `list = new ArrayList<>()` and adds again. What does the caller see?"
+      answer:
+        - "The caller sees the first `add`, because it modified the shared object."
+        - "After the reassignment, the method's parameter points to a new list. The second `add` goes to that new list, which the caller never sees."
+    - question: Can you write a `swap(Integer a, Integer b)` method in Java that swaps the caller's variables?
+      answer:
+        - "No. The method only swaps its parameter copies. `Integer` is also immutable, so the objects cannot be changed either."
+        - "Alternatives: return the swapped pair, swap elements of an array or list (`Collections.swap`), or use a mutable holder."
+      code: swap
+    - question: Why does passing a `String` to a method and changing it inside not affect the caller?
+      answer:
+        - "`String` is immutable: every \"change\" such as `s = s + \"x\"` creates a new `String` and reassigns the local parameter."
+        - "Reassigning the parameter never affects the caller's variable, so the caller keeps the original string."
+  deep:
+    - question: How would you explain the difference between Java and C++ references to an interviewer?
+      answer:
+        - "In C++, `void f(Point& p)` makes `p` an alias for the caller's variable: `p = other` changes the caller's variable."
+        - "In Java, a reference is more like a pointer passed by value: `p = other` changes only the local copy, while `p.x = 5` changes the shared object."
+        - "Java also has no pointer arithmetic and no way to take the address of a variable."
+    - question: Why do you need defensive copies even though Java is pass-by-value?
+      answer:
+        - "Because the value copied is a reference, the caller and your object share the same mutable object."
+        - "If you store it directly, the caller can later change your invariants. If you return a mutable field, the receiver can change it."
+        - "Copy mutable inputs in the constructor before validating them (to avoid time-of-check/time-of-use issues), and return copies or unmodifiable views."
+      code: defensiveCopy
+    - question: How do lambdas and anonymous classes capture local variables, and why must they be effectively final?
+      answer:
+        - "A lambda captures the value of a local variable, like a parameter copy. The lambda may run later or on another thread, after the method's stack frame is gone."
+        - "If the variable could still change, the copy and the variable would disagree, so the compiler requires it to be final or effectively final (JLS §15.27.2)."
+        - "To accumulate a result, use a mutable holder such as `AtomicInteger`, or better, return values from a stream."
+    - question: Does pass-by-value mean passing a large object is expensive?
+      answer:
+        - "No. Only the reference (typically 4 or 8 bytes, depending on compressed oops) is copied, never the object."
+        - "Passing a large primitive array is equally cheap; only the reference is copied."
+        - "Primitive arguments are copied too, but they are at most 8 bytes."

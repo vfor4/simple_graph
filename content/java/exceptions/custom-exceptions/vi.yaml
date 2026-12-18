@@ -1,0 +1,87 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: Exception tự định nghĩa
+description: Thiết kế các kiểu exception có ý nghĩa.
+reminder: "Tạo exception riêng khi bên gọi cần phân biệt lỗi này với lỗi khác, hoặc khi nó mang dữ liệu hữu ích. Kế thừa `RuntimeException` cho hầu hết lỗi nghiệp vụ, đặt message rõ ràng, giữ cause khi bọc, và ưu tiên exception chuẩn khi chúng đã phù hợp."
+explanation:
+  intro: "Exception tự định nghĩa là lớp kế thừa `Exception` (checked) hoặc `RuntimeException` (unchecked). Tên và các trường của nó mô tả điều gì sai bằng ngôn ngữ nghiệp vụ của bạn."
+  details:
+    - "Exception chuẩn đã bao nhiều trường hợp: `IllegalArgumentException` cho đối số sai, `IllegalStateException` cho lời gọi ở trạng thái sai, `UnsupportedOperationException`, `NoSuchElementException`. Hãy dùng lại chúng trước khi tạo kiểu mới."
+    - "Kiểu riêng hữu ích khi bên gọi sẽ bắt riêng nó (retry khi có `PaymentDeclinedException`, trả 404 khi có `OrderNotFoundException`) hoặc khi nó mang dữ liệu có cấu trúc như id hay số tiền."
+    - "Cung cấp constructor nhận message và cause, rồi truyền cả hai cho `super`, để stack trace gốc được giữ trong phần \"Caused by\"."
+    - "Một cây phân cấp nhỏ với lớp cơ sở trừu tượng (`OrderException`) cho phép bên gọi bắt cả họ hoặc một trường hợp cụ thể."
+  rules:
+    - Đặt tên theo vấn đề và kết thúc bằng `Exception`.
+    - "Message cụ thể: kèm id và giá trị, nhưng không bao giờ chứa mật khẩu, token hay dữ liệu cá nhân."
+    - "Giữ đối tượng exception bất biến: trường final, không có setter."
+    - Không tạo một lớp exception cho mỗi message lỗi; hãy gom theo cách bên gọi phản ứng.
+  takeaways:
+    - "Trong ứng dụng nhiều tầng, chuyển exception mức thấp (SQL, HTTP client) thành exception nghiệp vụ ở ranh giới."
+    - "Ánh xạ exception nghiệp vụ sang HTTP response ở một chỗ, như `@RestControllerAdvice`."
+examples:
+  - title: Exception nghiệp vụ kèm dữ liệu
+    description: Mang các trường mà handler cần, với message chính xác.
+    code: domainException
+  - title: Giữ cause
+    description: Hai constructor mà mọi exception tự định nghĩa nên có.
+    code: withCause
+  - title: Một cây exception nhỏ
+    description: Bắt một trường hợp cụ thể hoặc cả họ.
+    code: hierarchy
+pitfalls:
+  - title: Kiểu exception không ai bắt
+    why: Hàng chục lớp exception đều được xử lý giống nhau chỉ thêm code mà không thêm thông tin.
+    fix: Chỉ tạo kiểu khi bên gọi phản ứng khác đi; nếu không, dùng exception chuẩn hoặc một kiểu cơ sở chung với message tốt.
+  - title: Lộ chi tiết nội bộ trong message
+    why: Message nằm trong log và đôi khi trong API response; SQL, stack trace hay dữ liệu người dùng trong đó là rủi ro bảo mật.
+    fix: Log chi tiết ở server; trả về message an toàn và mã lỗi cho client.
+    code: handler
+useCases:
+  - title: Ánh xạ lỗi REST
+    scenario: Một API Spring phải trả 404 khi không có đơn hàng và 422 khi không đủ tiền.
+    why: Exception nghiệp vụ do service ném được ánh xạ sang HTTP status trong một handler, giữ controller gọn gàng.
+    code: handler
+  - title: Quyết định retry
+    scenario: Một payment client phải retry khi timeout nhưng không retry khi thẻ bị từ chối.
+    why: "Các kiểu riêng (`GatewayTimeoutException`, `PaymentDeclinedException`) cho phép chính sách retry quyết định theo kiểu, không phải bằng cách phân tích message."
+questions:
+  common:
+    - question: Khi nào nên tạo exception riêng thay vì dùng exception chuẩn?
+      answer:
+        - "Khi bên gọi cần xử lý lỗi này khác với lỗi khác, và bắt một kiểu chuẩn sẽ gây mơ hồ."
+        - "Khi nó cần mang dữ liệu có cấu trúc (id, số tiền, mã lỗi)."
+        - "Ngoài ra hãy ưu tiên `IllegalArgumentException`, `IllegalStateException` và các kiểu chuẩn khác mà mọi lập trình viên đã hiểu."
+    - question: Exception tự định nghĩa nên là checked hay unchecked?
+      answer:
+        - "Checked nếu bên gọi có thể phục hồi hợp lý và bạn muốn trình biên dịch buộc họ quyết định."
+        - "Unchecked cho vi phạm quy tắc nghiệp vụ và lỗi lập trình, là lựa chọn phổ biến trong ứng dụng Spring và hợp với lambda."
+        - "Hãy nhất quán trong một codebase."
+    - question: Exception tự định nghĩa nên có những constructor nào?
+      answer:
+        - "Ít nhất một constructor nhận message, và một nhận message cùng cause kiểu `Throwable`, cả hai đều truyền cho `super`."
+        - "Có thể thêm constructor dựng message từ dữ liệu nghiệp vụ."
+      code: withCause
+    - question: Xử lý tập trung exception tự định nghĩa trong REST API Spring thế nào?
+      answer:
+        - "Bằng `@RestControllerAdvice` và các phương thức `@ExceptionHandler` ánh xạ mỗi kiểu exception sang status và body."
+        - "Spring 6 hỗ trợ `ProblemDetail` (RFC 7807, được cập nhật bởi RFC 9457) làm body lỗi chuẩn."
+      code: handler
+  deep:
+    - question: Vì sao exception chaining quan trọng, và nó hoạt động thế nào?
+      answer:
+        - "Khi chuyển đổi exception, exception gốc giữ nguyên nhân gốc thật và stack trace của nó."
+        - "Truyền nó vào `super(message, cause)` đặt `getCause()`, và stack trace in nó ra dưới dạng \"Caused by: ...\"."
+        - "Nếu không, log chỉ cho thấy nơi exception mới được tạo, không phải nơi vấn đề bắt đầu."
+      code: withCause
+    - question: Lớp exception có nên serializable không, và điều đó có quan trọng không?
+      answer:
+        - "`Throwable` cài đặt `Serializable`, nên mọi exception đều serializable và nên khai báo `serialVersionUID` để tránh cảnh báo."
+        - "Nó quan trọng khi exception đi qua ranh giới tiến trình, như trong RMI hoặc một số framework từ xa; khi đó các trường cũng phải serializable, hoặc là `transient`."
+    - question: Làm sao để exception tự định nghĩa rẻ hơn khi tạo?
+      answer:
+        - "Phần lớn chi phí là `fillInStackTrace`. Constructor protected `Throwable(String, Throwable, boolean enableSuppression, boolean writableStackTrace)` có thể tắt nó."
+        - "Điều này phù hợp với exception dùng cho luồng điều khiển thường xuyên bên trong thư viện, nhưng nó làm mất thông tin debug, nên tránh dùng cho lỗi thật."
+    - question: Bạn thiết kế chiến lược exception cho ứng dụng nhiều tầng thế nào?
+      answer:
+        - "Tầng hạ tầng chuyển exception kỹ thuật (SQL, HTTP, I/O) thành một vài exception nghiệp vụ hoặc ứng dụng, giữ cause."
+        - "Code nghiệp vụ ném exception nghiệp vụ khi vi phạm quy tắc."
+        - "Một handler ở ranh giới ánh xạ chúng sang response và log các lỗi bất ngờ một lần, kèm correlation id, thay vì log ở mọi tầng."

@@ -1,0 +1,92 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: Optional
+description: Kiểu trả về cho giá trị có thể không tồn tại.
+reminder: "`Optional<T>` là vật chứa hoặc một giá trị khác null hoặc không có gì. Dùng nó làm kiểu trả về để thể hiện rõ \"không có kết quả\", và nối chuỗi `map`, `filter`, `orElse`, `orElseGet` và `orElseThrow` thay cho kiểm tra null. Đừng dùng nó cho trường, tham số hay collection."
+explanation:
+  intro: "Được thêm ở Java 8, `Optional` cho phép API nói rõ trong chữ ký rằng kết quả có thể không có, để bên gọi không quên xử lý trường hợp đó."
+  details:
+    - "`Optional.of(v)` yêu cầu giá trị khác null, `Optional.ofNullable(v)` chấp nhận null và tạo Optional rỗng, còn `Optional.empty()` là thể hiện rỗng."
+    - "`map` áp dụng hàm nếu có giá trị; nếu hàm trả về null, kết quả là rỗng. `flatMap` dùng khi chính hàm trả về `Optional`. `filter` chỉ giữ giá trị nếu nó thỏa điều kiện."
+    - "Để lấy giá trị ra: `orElse(default)`, `orElseGet(supplier)`, `orElseThrow()` (Java 10, ném `NoSuchElementException`), `orElseThrow(supplier)`, hoặc `ifPresent`/`ifPresentOrElse`."
+    - "`Optional` là lớp value-based: không so sánh bằng `==` hay đồng bộ trên nó. Nó không `Serializable`."
+    - "Các phiên bản nguyên thủy `OptionalInt`, `OptionalLong` và `OptionalDouble` tránh boxing; stream trả về chúng từ `max`, `min` và `average`."
+  rules:
+    - "Trả về `Optional` từ phương thức có thể không có kết quả; không bao giờ trả về `null` từ phương thức như vậy."
+    - "Trả về collection rỗng, không phải `Optional<List<T>>`."
+    - "Không dùng `Optional` làm trường, tham số phương thức hay phần tử collection; những người thiết kế nó dự định nó cho kiểu trả về."
+    - "Ưu tiên `orElseThrow()` hơn `get()`, vốn có cùng hành vi nhưng tên gây hiểu lầm."
+  takeaways:
+    - "Nối chuỗi thao tác thay vì `isPresent()` rồi `get()`."
+    - "Dùng `orElseGet` khi giá trị dự phòng tốn kém để tính."
+examples:
+  - title: Dùng kết quả Optional
+    description: Ánh xạ, giá trị mặc định, exception và cả hai nhánh.
+    code: usage
+  - title: orElse và orElseGet
+    description: Một cái luôn tính giá trị dự phòng, cái kia chỉ tính khi cần.
+    code: orElseGet
+pitfalls:
+  - title: Gọi get() mà không kiểm tra
+    why: "`get()` trên Optional rỗng ném `NoSuchElementException`, thực chất chỉ là lỗi con trỏ null với tên khác."
+    fix: "Dùng `orElse`, `orElseThrow` với exception có ý nghĩa, hoặc `ifPresent`."
+    code: antiPatterns
+  - title: Giá trị mặc định tốn kém với orElse
+    why: "Đối số của `orElse` được tính trước lời gọi, kể cả khi Optional có giá trị, nên lời gọi cơ sở dữ liệu hay tạo đối tượng chạy mọi lần."
+    fix: Dùng `orElseGet(() -> ...)` cho mọi thứ không phải hằng số.
+    code: orElseGet
+  - title: Optional làm trường hoặc tham số
+    why: "Nó thêm một lần cấp phát và truy cập gián tiếp, không serializable, và bên gọi vẫn có thể truyền `null` thay vì Optional."
+    fix: "Dùng trường có thể null với getter trả về `Optional`, và dùng overload hoặc tham số có thể null cho đầu vào tùy chọn."
+    code: antiPatterns
+useCases:
+  - title: Tra cứu repository
+    scenario: "`findById` của Spring Data trả về `Optional<T>`."
+    why: "Service phải quyết định không có nghĩa là gì: trả 404, dùng mặc định, hay tạo entity mới."
+    code: usage
+  - title: Truy cập an toàn qua dữ liệu lồng nhau
+    scenario: Đọc thành phố giao hàng của người dùng, khi địa chỉ và thành phố đều có thể thiếu.
+    why: "Chuỗi lời gọi `map` thay thế các kiểm tra null lồng nhau và cho giá trị mặc định ở cuối."
+    code: usage
+questions:
+  common:
+    - question: "`Optional` giải quyết vấn đề gì, và nên dùng ở đâu?"
+      answer:
+        - "Nó thể hiện rõ khả năng \"không có giá trị\" trong kiểu trả về, để bên gọi phải xử lý thay vì gặp rủi ro `NullPointerException`."
+        - "Dùng cho giá trị trả về của phương thức có thể không tìm thấy kết quả."
+        - "Không dùng cho trường, tham số hay collection; hãy trả về collection rỗng thay vì Optional rỗng."
+    - question: Khác nhau giữa `orElse` và `orElseGet`?
+      answer:
+        - "`orElse(value)` nhận giá trị đã tính sẵn, được tính kể cả khi Optional có giá trị."
+        - "`orElseGet(supplier)` chỉ gọi supplier khi Optional rỗng."
+        - "Vì vậy `orElse(loadFromDb())` truy vấn cơ sở dữ liệu mọi lần gọi; dùng `orElseGet` cho giá trị mặc định tốn kém."
+      code: orElseGet
+    - question: Khác nhau giữa `Optional.of` và `Optional.ofNullable`?
+      answer:
+        - "`of(value)` ném `NullPointerException` nếu giá trị null; dùng khi null là lỗi."
+        - "`ofNullable(value)` trả về `Optional.empty()` khi gặp null."
+    - question: Khác nhau giữa `map` và `flatMap` trên Optional?
+      answer:
+        - "`map(f)` bọc kết quả của hàm: nếu `f` trả về `Address`, bạn nhận `Optional<Address>` (rỗng nếu `f` trả về null)."
+        - "`flatMap(f)` dành cho hàm vốn đã trả về `Optional`, tránh `Optional<Optional<Address>>`."
+      code: usage
+  deep:
+    - question: Vì sao không nên dùng `Optional` làm trường hay tham số phương thức?
+      answer:
+        - "Mục đích được nêu rõ (trong API note) là kiểu trả về khi cần thể hiện rõ \"không có kết quả\"."
+        - "Làm trường, nó thêm một đối tượng cho mỗi instance và không `Serializable`, làm hỏng serialization và một số framework."
+        - "Làm tham số, nó làm lời gọi phức tạp (`register(Optional.empty())`) và không ngăn được `null`; overload hoặc tham số có thể null rõ ràng hơn."
+    - question: Vì sao `Optional` là lớp value-based, và điều đó ngụ ý gì?
+      answer:
+        - "Các thể hiện bằng nhau theo nội dung và không có danh tính có ý nghĩa; JDK có thể dùng lại hoặc thay thế chúng."
+        - "Vì vậy không nên dùng `==`, `synchronized` hay identity hash code trên chúng. So sánh bằng `equals`."
+        - "Nó cũng khiến `Optional` là ứng viên cho value class trong tương lai (Project Valhalla), có thể loại bỏ việc cấp phát."
+    - question: Optional và stream làm việc với nhau thế nào?
+      answer:
+        - "Các thao tác stream như `findFirst`, `max` và `reduce` không có identity trả về `Optional`."
+        - "`Optional.stream()` (Java 9) biến Optional thành stream có không hoặc một phần tử, nên `flatMap(Optional::stream)` loại bỏ kết quả rỗng khỏi stream các optional."
+        - "`Optional.or(supplier)` (Java 9) nối các phương án dự phòng mà bản thân chúng cũng là optional."
+    - question: "`Optional` có miễn phí về hiệu năng không?"
+      answer:
+        - "Không. Mỗi Optional không rỗng là một đối tượng thêm, và lambda nối chuỗi thêm lời gọi, dù escape analysis thường loại bỏ các đối tượng sống ngắn."
+        - "Trong vòng lặp nóng hoặc với giá trị nguyên thủy, kiểm tra null thông thường hoặc `OptionalInt` có thể rẻ hơn."
+        - "Với phần lớn code nghiệp vụ, sự rõ ràng đáng giá hơn chi phí nhỏ."

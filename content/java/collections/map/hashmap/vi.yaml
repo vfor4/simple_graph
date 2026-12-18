@@ -1,0 +1,115 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: HashMap
+description: Bucket, hàm băm, resize và tree bin.
+reminder: "`HashMap` lưu các entry trong một mảng bucket. `hashCode()` của key chọn bucket, còn `equals()` tìm entry bên trong bucket đó, nên `get` và `put` trung bình là O(1). Nó không an toàn luồng và không giữ thứ tự nào."
+explanation:
+  intro: "`HashMap` là một mảng (table) các bucket. Mỗi bucket chứa những entry có hash rơi vào chỉ số đó, dưới dạng danh sách liên kết, hoặc cây đỏ-đen khi bucket trở nên lớn."
+  details:
+    - "Để tìm bucket, `HashMap` lấy `key.hashCode()`, trộn các bit cao vào bit thấp (`h ^ (h >>> 16)`), rồi giữ các bit thấp bằng `(table.length - 1) & hash`. Độ dài table luôn là lũy thừa của 2, nên phép mask này tương đương phép chia lấy dư nhưng nhanh hơn."
+    - "Trong một bucket, entry khớp khi hash lưu trữ bằng nhau và key là cùng một đối tượng hoặc `equals()` trả về true. Chỉ hash bằng nhau là chưa đủ: các key khác nhau có thể va chạm trong cùng bucket và vẫn được phân biệt bằng `equals()`."
+    - "Capacity mặc định là 16 và load factor mặc định là 0.75. Khi số entry vượt quá `capacity × loadFactor` (threshold), table tăng gấp đôi và mọi entry được di chuyển. Vì kích thước tăng gấp đôi, mỗi entry hoặc giữ nguyên chỉ số, hoặc chuyển sang `index + oldCapacity`."
+    - "Từ Java 8, một bucket được chuyển thành cây đỏ-đen (treeify) khi thêm entry vào bucket đã có 8 entry, nhưng chỉ khi table có ít nhất 64 bucket; nếu không, table sẽ được resize. Tree bin trở lại thành danh sách khi giảm còn 6 entry trở xuống trong lúc resize. Nhờ vậy trường hợp xấu nhất khi tra cứu trong một bucket là O(log n) thay vì O(n)."
+    - "`HashMap` cho phép một key `null` (lưu với hash 0) và nhiều value `null`. Bản thân table được tạo lười, ở lần `put` đầu tiên."
+  rules:
+    - Key phải tuân theo hợp đồng `equals`/`hashCode`, và không được thay đổi theo cách ảnh hưởng tới hai phương thức này khi đang nằm trong map.
+    - Thứ tự duyệt không được đảm bảo và có thể thay đổi sau khi resize. Dùng `LinkedHashMap` để giữ thứ tự chèn hoặc thứ tự truy cập, `TreeMap` để sắp xếp.
+    - "`HashMap` không an toàn luồng. Ghi đồng thời có thể làm mất cập nhật hoặc hỏng trạng thái; hãy dùng `ConcurrentHashMap`."
+    - Iterator là fail-fast. Thay đổi cấu trúc map trong lúc duyệt, trừ khi dùng `remove` của chính iterator, sẽ ném `ConcurrentModificationException` theo kiểu cố gắng hết mức (best-effort).
+  takeaways:
+    - Khai báo sẵn kích thước khi biết trước khoảng số entry, để tránh resize nhiều lần.
+    - Ưu tiên key bất biến như `String`, `Integer`, enum và record.
+    - Dùng `getOrDefault`, `putIfAbsent`, `computeIfAbsent` và `merge` thay cho chuỗi get rồi put.
+  note: "`get` trả về `null` không có nghĩa là key không tồn tại: key có thể ánh xạ tới `null`. Dùng `containsKey` khi cần biết chắc."
+examples:
+  - title: Điều gì xảy ra khi put
+    description: Các bước bên trong `put`, và các phương thức Java 8 vừa đọc vừa cập nhật trong một lần gọi.
+    code: putFlow
+  - title: Khai báo kích thước trước
+    description: "`new HashMap<>(n)` đặt capacity, không phải số entry chứa được trước khi resize. Java 19 thêm `HashMap.newHashMap(n)` cho việc đó."
+    code: presize
+  - title: Gom nhóm giá trị theo key
+    description: "`computeIfAbsent` tạo danh sách ở lần đầu gặp một key."
+    code: groupBy
+pitfalls:
+  - title: Thay đổi key sau khi đã put
+    why: Entry vẫn nằm trong bucket được chọn từ hash code cũ. Tra cứu bằng key đã đổi sẽ tìm ở bucket khác, còn tra bằng một bản sao bằng với key cũ thì không qua được `equals`, nên entry không thể truy cập được nữa.
+    fix: Dùng key bất biến. Nếu buộc phải đổi key, hãy xóa entry trước, đổi key, rồi put lại.
+    code: mutableKey
+  - title: hashCode kém
+    why: Nếu nhiều key trả về cùng hash code, tất cả rơi vào một bucket. Tra cứu trở thành tìm trên cây trong trường hợp tốt, hoặc duyệt tuyến tính khi key không `Comparable`.
+    fix: Tính `hashCode` từ đúng các trường mà `equals` dùng, ví dụ bằng `Objects.hash`, hoặc để record tự sinh.
+    code: badHash
+  - title: Dùng chung HashMap giữa nhiều thread
+    why: "`HashMap` không có đồng bộ hóa. Hai thread `put` cùng lúc có thể ghi đè entry của nhau, và resize trong lúc ghi đồng thời có thể làm map không nhất quán. Ở Java 7 trở về trước, resize đồng thời còn có thể tạo vòng lặp trong bucket, khiến `get` sau đó lặp vô hạn."
+    fix: Dùng `ConcurrentHashMap` cùng các phương thức nguyên tử như `merge` và `compute`, hoặc bảo vệ mọi truy cập bằng cùng một lock.
+    code: concurrentPut
+  - title: Coi kết quả null là key không tồn tại
+    why: "`get` trả về `null` cả khi key không có lẫn khi key ánh xạ tới `null`."
+    fix: Tránh lưu value `null`, hoặc dùng `containsKey` hay `getOrDefault`.
+    code: nullValue
+useCases:
+  - title: Đếm và gom nhóm
+    scenario: Một báo cáo đếm số đơn hàng theo khách hàng, hoặc gom các dòng log theo mã lỗi.
+    why: "`merge` và `computeIfAbsent` cập nhật một key với chi phí trung bình O(1), và `Collectors.groupingBy` mặc định tạo ra một `HashMap`."
+    code: groupBy
+  - title: Một LRU cache nhỏ
+    scenario: Một service giữ trong bộ nhớ 1000 tỷ giá tiền tệ được dùng gần nhất.
+    why: "`LinkedHashMap` là `HashMap` có liên kết thêm giữa các entry. Với thứ tự truy cập và `removeEldestEntry`, nó loại bỏ entry ít được dùng gần đây nhất. Nó không an toàn luồng, nên cần bảo vệ bằng lock khi dùng chung."
+    code: lruCache
+questions:
+  common:
+    - question: "`HashMap` hoạt động bên trong như thế nào?"
+      answer:
+        - "Nó là một mảng bucket. `put` tính `key.hashCode()`, trộn bằng `h ^ (h >>> 16)`, rồi lấy chỉ số bằng `(n - 1) & hash`, với `n` là lũy thừa của 2."
+        - "Nếu bucket trống, một node mới được đặt vào. Nếu không, nó duyệt bucket: node nào có cùng hash và key bằng nhau (`==` hoặc `equals`) thì value bị thay thế; nếu không có, node mới được nối vào cuối."
+        - "`get` đi theo cùng đường: tìm bucket, rồi so sánh hash và key. Cả hai thao tác trung bình là O(1)."
+        - "Khi kích thước vượt quá `capacity × 0.75`, table tăng gấp đôi. Từ Java 8, bucket quá đông sẽ thành cây đỏ-đen."
+    - question: Điều gì xảy ra khi hai key có cùng hash code?
+      answer:
+        - Đó là va chạm (collision). Cả hai entry nằm trong cùng bucket và `equals()` được dùng để phân biệt, nên map vẫn hoạt động đúng.
+        - "Va chạm chỉ ảnh hưởng hiệu năng: bucket là danh sách liên kết nên tìm trong đó là tuyến tính. Từ Java 8, bucket thành cây đỏ-đen khi thêm entry vào bucket đã có 8 entry và table có ít nhất 64 bucket, đưa việc tra cứu trong bucket về O(log n)."
+        - "Các hash code khác nhau cũng có thể va chạm, vì chỉ các bit thấp quyết định chỉ số."
+    - question: Vì sao phải override `hashCode` khi override `equals`?
+      answer:
+        - "Hợp đồng trong `Object` yêu cầu các đối tượng bằng nhau phải có hash code bằng nhau."
+        - "`HashMap` dùng hash trước để chọn bucket rồi mới gọi `equals`. Nếu hai key bằng nhau có hash code khác nhau, chúng thường rơi vào bucket khác nhau, nên `get` với key bằng nhau trả về `null` và `HashSet` có thể chứa phần tử trùng."
+    - question: Load factor và threshold là gì, và điều gì xảy ra khi resize?
+      answer:
+        - "Load factor (mặc định 0.75) là mức độ đầy cho phép của table. Threshold là `capacity × loadFactor`: với capacity mặc định 16 thì là 12."
+        - "Khi kích thước vượt threshold, table tăng gấp đôi và mọi entry được phân phối lại. Vì mask mới có thêm một bit, mỗi entry hoặc giữ chỉ số cũ hoặc chuyển sang `index + oldCapacity`, nên không cần tính lại hash."
+        - "Resize tốn O(n), đó là lý do nên khai báo trước kích thước khi biết. Load factor cao tiết kiệm bộ nhớ nhưng va chạm nhiều hơn; thấp thì ngược lại."
+    - question: Khác nhau giữa `HashMap`, `Hashtable`, `LinkedHashMap`, `TreeMap` và `ConcurrentHashMap`?
+      answer:
+        - "`HashMap`: không đồng bộ, không thứ tự, cho phép một key `null` và value `null`."
+        - "`Hashtable`: lớp cũ, mọi phương thức đều `synchronized`, không cho key hay value `null`. Đã được thay bằng `ConcurrentHashMap`."
+        - "`LinkedHashMap`: `HashMap` có thêm danh sách liên kết đôi giữa các entry, nên duyệt theo thứ tự chèn, hoặc theo thứ tự truy cập để làm LRU cache."
+        - "`TreeMap`: cây đỏ-đen sắp xếp theo key (thứ tự tự nhiên hoặc `Comparator`), thao tác O(log n), không cho key `null` khi dùng thứ tự tự nhiên."
+        - "`ConcurrentHashMap`: an toàn luồng với khóa chi tiết và CAS, có `compute`/`merge` nguyên tử, không cho key hay value `null`."
+  deep:
+    - question: Vì sao độ dài table luôn là lũy thừa của 2, và vì sao `HashMap` XOR 16 bit cao vào hash?
+      answer:
+        - "Với độ dài `n` là lũy thừa của 2, `hash & (n - 1)` bằng `hash mod n` với giá trị không âm, nhưng chỉ là một phép AND nhanh và vẫn đúng với hash âm."
+        - "Mask chỉ giữ các bit thấp, nên các key có hash code chỉ khác nhau ở bit cao sẽ va chạm hết. `h ^ (h >>> 16)` gộp bit cao vào bit thấp với chi phí rất nhỏ."
+        - "Tăng gấp đôi cũng làm resize đơn giản: mỗi entry hoặc ở lại `i` hoặc chuyển sang `i + oldCap`, tùy vào một bit của hash."
+    - question: Vì sao treeify cần table có ít nhất 64 bucket, và vì sao chuyển lại thành danh sách ở 6 thay vì 8?
+      answer:
+        - "Với table nhỏ, bucket dài thường chỉ do table quá nhỏ, nên resize (`MIN_TREEIFY_CAPACITY` = 64) phân tán entry rẻ hơn là dựng cây. Node của cây cũng lớn khoảng gấp đôi node danh sách."
+        - "Khoảng cách giữa 8 (`TREEIFY_THRESHOLD`) và 6 (`UNTREEIFY_THRESHOLD`) là độ trễ (hysteresis): tránh cho một bucket dao động quanh một kích thước bị chuyển qua lại giữa danh sách và cây liên tục."
+        - "Với hash tốt và load factor 0.75, mã nguồn JDK ghi chú rằng một bucket đạt 8 entry là cực hiếm (khoảng một phần mười triệu, theo ước lượng Poisson), nên cây là biện pháp phòng thủ trước hash code kém hoặc va chạm cố ý, không phải trường hợp bình thường."
+    - question: Một đối tượng key được put vào `HashMap`, sau đó một trường của nó thay đổi. Điều gì xảy ra, và vì sao?
+      answer:
+        - Entry vẫn nằm trong bucket được chọn từ hash code cũ, và lưu hash cũ đó.
+        - "`get` với chính đối tượng đó (đã bị đổi) tính hash mới và thường tìm ở bucket khác, nên trả về `null`. Một đối tượng mới bằng với trạng thái ban đầu thì tìm đúng bucket nhưng không qua được `equals`, nên cũng trả về `null`."
+        - "Entry vẫn được tính trong `size()` và xuất hiện khi duyệt, nhưng không thể tra cứu hay xóa theo key: trên thực tế đó là rò rỉ bộ nhớ."
+      code: mutableKey
+    - question: "`HashMap` có thể hoạt động sai thế nào khi nhiều thread dùng mà không đồng bộ?"
+      answer:
+        - "Mất cập nhật: hai thread đọc cùng bucket và cùng ghi node mới, nên một entry biến mất; `size` cũng có thể sai."
+        - "Trong lúc resize, thread khác có thể đọc table đang dựng dở và không thấy những entry đang tồn tại."
+        - "Ở Java 7 trở về trước, resize di chuyển node bằng cách chèn đầu, làm đảo thứ tự bucket. Hai thread cùng resize có thể tạo vòng lặp, và `get` sau đó quay mãi ở 100% CPU. Java 8 giữ nguyên thứ tự node khi resize nên tránh được vòng lặp này, nhưng map vẫn không an toàn luồng."
+        - Cách sửa là dùng `ConcurrentHashMap`, hoặc khóa bên ngoài quanh mọi truy cập.
+    - question: Tree bin sắp xếp các key không `Comparable` như thế nào, và điều đó ảnh hưởng gì tới tra cứu trong trường hợp xấu nhất?
+      answer:
+        - Tree bin sắp xếp theo hash trước. Khi hash bằng nhau, key được so sánh bằng `compareTo` nếu chúng cùng lớp và cài đặt `Comparable`.
+        - "Nếu không, thao tác chèn dùng một thứ tự phá thế hòa (tên lớp, rồi identity hash code) chỉ để đặt node. Thao tác tra cứu không dùng được thứ tự đó, nên có thể phải tìm cả hai nhánh cây."
+        - "Vì vậy trường hợp xấu nhất O(log n) chỉ đúng với key có hash khác nhau hoặc key `Comparable`. Nhiều key không so sánh được mà có cùng hash vẫn có thể suy giảm về O(n) trong bucket đó."

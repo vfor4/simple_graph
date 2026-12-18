@@ -1,0 +1,87 @@
+# English text. Format: content/schema/lesson.schema.json
+title: Wildcards and PECS
+description: "Bounded wildcards: producer extends, consumer super."
+reminder: "Generics are invariant: a `List<Integer>` is not a `List<Number>`. Wildcards add flexibility: `? extends T` for a source you read from (producer), `? super T` for a destination you write to (consumer), and `?` when the type does not matter. Remember PECS: Producer Extends, Consumer Super."
+explanation:
+  intro: "A wildcard `?` stands for an unknown type argument. Bounds tell the compiler what that unknown type can be, and therefore which operations are safe."
+  details:
+    - "`List<? extends Number>` accepts `List<Integer>`, `List<Double>` and so on. You can read elements as `Number`, but you cannot add anything except `null`, because the real list might hold a different subtype."
+    - "`List<? super Integer>` accepts `List<Integer>`, `List<Number>` and `List<Object>`. You can add `Integer` values safely, but reading only gives `Object`."
+    - "`List<?>` accepts any list. You can read elements as `Object` and call methods that do not depend on the type, such as `size()` or `clear()`."
+    - "Wildcards belong in method parameters of APIs. Return types should not use them, because callers would then have to deal with the wildcard."
+  rules:
+    - "PECS: if a parameter produces `T` values for you, use `? extends T`; if it consumes `T` values, use `? super T`; if it does both, use `T`."
+    - "For `Comparable` and `Comparator`, use `? super T`: a `Comparator<Object>` can compare strings."
+    - "Use a type parameter `<T>` when the same type links several parameters or the return value; use a wildcard when it appears only once."
+  takeaways:
+    - "JDK examples: `Collections.copy(List<? super T>, List<? extends T>)`, `addAll(Collection<? extends E>)`, `sort(Comparator<? super E>)`."
+    - "Flexible signatures let callers pass `List<Integer>` where you only need numbers."
+examples:
+  - title: PECS in action
+    description: One method reads from any numbers, the other writes into any list that can hold integers.
+    code: pecs
+  - title: What each wildcard allows
+    description: Reading and writing through extends and super wildcards.
+    code: invariance
+  - title: Wildcards in the JDK
+    description: Real signatures from `Collections`.
+    code: copy
+pitfalls:
+  - title: "Using List<Object> to mean any list"
+    why: "`List<Object>` only accepts exactly `List<Object>`, not `List<String>`, because generics are invariant."
+    fix: "Use `List<?>` to accept any list, or a bounded wildcard."
+    code: invariance
+  - title: Wildcards in return types
+    why: "Returning `List<? extends Number>` forces every caller to deal with an unknown type and prevents adding to the result."
+    fix: "Return a concrete type such as `List<Number>` or `List<T>`, and use wildcards only for inputs."
+useCases:
+  - title: Utility methods over collections
+    scenario: "A `sum` or `max` helper that should work for any list of numbers."
+    why: "`Collection<? extends Number>` accepts lists of `Integer`, `Long` and `BigDecimal` without overloads."
+    code: pecs
+  - title: Event listeners and comparators
+    scenario: "A `Comparator<Object>` that compares by `toString()` should sort a `List<String>`."
+    why: "`sort(Comparator<? super E>)` accepts a comparator of any supertype."
+questions:
+  common:
+    - question: What does PECS mean?
+      answer:
+        - "Producer Extends, Consumer Super, from Effective Java."
+        - "If you read `T` values from a parameter (it produces), declare it `? extends T`. If you write `T` values into it (it consumes), declare it `? super T`."
+        - "Example: `Collections.copy(List<? super T> dest, List<? extends T> src)`."
+      code: pecs
+    - question: Why is `List<Integer>` not a subtype of `List<Number>`?
+      answer:
+        - "If it were, you could assign it to a `List<Number>` variable and add a `Double`, corrupting the list of integers."
+        - "So generics are invariant. Arrays are covariant and detect this at runtime with `ArrayStoreException`, but generics cannot because of erasure."
+      code: invariance
+    - question: Why can't you add to a `List<? extends Number>`?
+      answer:
+        - "The compiler only knows the list holds some unknown subtype of `Number`, maybe `Double`. Adding an `Integer` could be wrong, so it refuses any value except `null`."
+        - "Reading is safe because whatever it holds is a `Number`."
+    - question: What is the difference between `List<?>`, `List<Object>` and the raw `List`?
+      answer:
+        - "`List<?>`: a list of some unknown type; type-safe, you can read `Object` but not add (except `null`)."
+        - "`List<Object>`: a list that can hold anything, but only a `List<Object>` can be assigned to it."
+        - "Raw `List`: no type checking at all, only warnings; exists for legacy code."
+  deep:
+    - question: Why does `Collections.max` have the signature `<T extends Object & Comparable<? super T>> T max(Collection<? extends T>)`?
+      answer:
+        - "`Comparable<? super T>` allows types that inherit `compareTo` from a supertype, such as `java.sql.Timestamp`, which is `Comparable<Date>`, not `Comparable<Timestamp>`."
+        - "`Collection<? extends T>` lets you pass a collection of a subtype."
+        - "`extends Object &` makes the erasure of `T` be `Object` instead of `Comparable`, keeping binary compatibility with the pre-generics method that returned `Object`."
+      code: copy
+    - question: What is wildcard capture, and how do you work around it?
+      answer:
+        - "When the compiler sees `List<?>`, it treats the unknown type as a fresh type `CAP#1`. You cannot put a value read from the list back into it, because the compiler cannot prove it is a `CAP#1`."
+        - "The fix is a private generic helper `<T> void helper(List<T> list)`: calling it captures the wildcard as `T`, and inside, reads and writes have the same type."
+      code: capture
+    - question: When should you use a type parameter instead of a wildcard?
+      answer:
+        - "Use `<T>` when the type connects two or more parameters, or a parameter and the return type: `<T> T first(List<T> list)`."
+        - "Use a wildcard when the type appears only once, which gives simpler signatures: `void printAll(List<?> list)`."
+    - question: How do wildcards affect Comparator and stream APIs?
+      answer:
+        - "`Stream.sorted(Comparator<? super T>)` and `Collectors.toMap(Function<? super T, ? extends K> ...)` use wildcards so that functions written for supertypes can be reused."
+        - "That is why `Comparator.comparing(Person::name)` works on a `Stream<Employee>` when `Employee extends Person`."
+        - "Type inference sometimes needs a hint in long chains: `Comparator.<Person, String>comparing(...)` or a typed variable."

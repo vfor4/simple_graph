@@ -1,0 +1,111 @@
+# English text. Format: content/schema/lesson.schema.json
+title: equals and hashCode
+description: The contract that hash-based collections rely on.
+reminder: "`equals` defines when two objects are logically the same; `hashCode` must give equal objects equal numbers. Override both together, from the same fields, or `HashMap` and `HashSet` stop finding your objects."
+explanation:
+  intro: "`Object.equals` compares identity (`this == obj`), and `Object.hashCode` returns an identity-based number. Value classes override both so that two objects with the same content count as equal."
+  details:
+    - "The `equals` contract from the `Object` Javadoc, for non-null references: reflexive (`x.equals(x)`), symmetric (`x.equals(y)` if and only if `y.equals(x)`), transitive, consistent (same result while the compared information does not change), and `x.equals(null)` is false."
+    - "The `hashCode` contract: it must return the same value on repeated calls as long as the information used by `equals` does not change; equal objects must have equal hash codes; unequal objects may share a hash code, although distinct values improve hash table performance."
+    - "Hash-based collections check the hash first and only call `equals` on entries with a matching hash. That is why a class that overrides `equals` but not `hashCode` breaks `HashMap` and `HashSet`."
+    - "`==` compares references for objects (and values for primitives). It is right for enums and identity checks, and wrong for comparing the content of strings, boxed numbers or other value objects."
+  rules:
+    - "Use the same fields in `equals` and `hashCode`. Fields not used in `equals` must not be used in `hashCode`."
+    - "`equals` takes an `Object` parameter. Declaring `equals(Money other)` overloads instead of overriding; `@Override` catches this at compile time."
+    - Prefer immutable fields for equality, so the hash code cannot change while the object is in a collection.
+    - "Use `Objects.equals` for fields that may be null, `Objects.hash` or `31 * h + ...` for the hash, and `Arrays.equals`/`Arrays.hashCode` for array fields."
+  takeaways:
+    - "Records generate correct `equals` and `hashCode` from their components; use them for value objects."
+    - Be careful with equality across a class hierarchy; it is a common source of broken symmetry.
+    - "For JPA entities, do not base `hashCode` on a generated id that is null before saving."
+  note: "Consistency between `compareTo` and `equals` is recommended but not required. When they disagree, as with `BigDecimal`, `TreeSet` and `HashSet` behave differently for the same elements."
+examples:
+  - title: A correct value class
+    description: Pattern matching with `instanceof` checks the type and null in one step.
+    code: manual
+  - title: Records do it for you
+    description: A record's `equals` and `hashCode` cover all components.
+    code: recordEquals
+  - title: == versus equals
+    description: Identity versus content, including the `Integer` cache and arrays.
+    code: identity
+pitfalls:
+  - title: Overriding equals without hashCode
+    why: Equal objects get different identity hash codes, land in different buckets, and the collection never compares them with `equals`.
+    fix: Always override both, from the same fields, or use a record.
+    code: missingHashCode
+  - title: Breaking symmetry in a subclass
+    why: A subclass that adds a field and checks `instanceof` of its own type makes `p.equals(cp)` true but `cp.equals(p)` false. Collections then behave unpredictably depending on which object is asked.
+    fix: Prefer composition (a `ColorPoint` that has a `Point`), make value classes `final`, or compare with `getClass()` when subclasses must never equal their parent.
+    code: symmetry
+  - title: Assuming compareTo and equals agree
+    why: "`BigDecimal(\"2.0\")` and `BigDecimal(\"2.00\")` are not `equals` (different scale) but `compareTo` returns 0, so a `HashSet` keeps both and a `TreeSet` keeps one."
+    fix: Normalize values first (for example `stripTrailingZeros()`), or pick the collection that matches the equality you want.
+    code: bigDecimal
+useCases:
+  - title: Value objects as map keys
+    scenario: A pricing service caches results in a `Map<Money, Rate>` or deduplicates requests in a `Set<RequestKey>`.
+    why: With correct `equals` and `hashCode`, two separately built keys with the same content find the same entry.
+    code: manual
+  - title: Removing duplicates
+    scenario: An import job receives the same customer several times and must keep one.
+    why: "`new HashSet<>(list)` or `stream().distinct()` rely on `equals` and `hashCode` to recognize duplicates."
+questions:
+  common:
+    - question: What is the contract between `equals` and `hashCode`?
+      answer:
+        - "If `a.equals(b)` is true, `a.hashCode() == b.hashCode()` must be true."
+        - "If the hash codes are equal, the objects may still be different (a collision is allowed)."
+        - "`hashCode` must stay the same across calls while the fields used by `equals` do not change."
+        - "`equals` itself must be reflexive, symmetric, transitive, consistent, and return false for null."
+    - question: What happens if you override `equals` but not `hashCode`?
+      answer:
+        - "`hashCode` falls back to `Object.hashCode`, which is identity-based, so two equal objects almost always have different hash codes."
+        - "`HashSet.add` stores both as different elements, and `HashMap.get` with an equal key returns `null`, because the lookup goes to a different bucket and never calls `equals`."
+        - Sorted and list-based collections are not affected, which makes the bug easy to miss in tests.
+      code: missingHashCode
+    - question: What is the difference between `==` and `equals`?
+      answer:
+        - "`==` compares primitive values, or for objects compares references: whether both point to the same object."
+        - "`equals` compares logical equality as defined by the class; by default it is the same as `==`."
+        - "Classic traps: `new String(\"a\") == new String(\"a\")` is false; `Integer` values from -128 to 127 are cached by `Integer.valueOf`, so `==` works for them by accident and fails for larger ones."
+      code: identity
+    - question: How do you write a good `equals` and `hashCode` by hand?
+      answer:
+        - "In `equals`: return true for `this == o`, return false if `o` is not the right type (`instanceof` or `getClass()`, both handle null), then compare the significant fields: `==` for primitives (`Double.compare` for floating point), `Objects.equals` for objects."
+        - "In `hashCode`: combine exactly the same fields, for example `Objects.hash(a, b)` or `31 * Long.hashCode(a) + b.hashCode()`."
+        - Annotate both with `@Override`. In modern Java, a record is often the simplest correct answer.
+      code: manual
+    - question: Should `equals` use `instanceof` or `getClass()`?
+      answer:
+        - "`getClass() != o.getClass()` makes objects of a subclass never equal to the parent, which keeps symmetry but breaks the Liskov substitution principle: a subclass instance with the same state is not equal."
+        - "`instanceof` lets subclasses be equal to the parent, but is only safe if subclasses do not add state to equality. Otherwise symmetry breaks."
+        - "A common answer: use `instanceof` and make the class `final` (or make `equals` final), which is what records and many JDK value classes effectively do."
+      code: symmetry
+  deep:
+    - question: Is the default `Object.hashCode()` the memory address of the object?
+      answer:
+        - "Not necessarily. Older Javadoc said it was typically derived from the address, but never required it, and newer Javadoc dropped that remark. The value is identity-based and must stay the same for the object's lifetime, even though garbage collectors move objects."
+        - "HotSpot generates the identity hash code the first time it is needed (by default, a thread-local pseudo-random number) and stores it in the object header. [verify: HotSpot's default hashCode mode, if you want to quote the exact algorithm]"
+        - "`System.identityHashCode(obj)` returns that value even when the class overrides `hashCode`."
+    - question: Why do `HashSet` and `TreeSet` give different results for `BigDecimal("2.0")` and `BigDecimal("2.00")`?
+      answer:
+        - "`BigDecimal.equals` compares value and scale, so they are not equal; `compareTo` compares only the numeric value, so it returns 0."
+        - "`HashSet` uses `hashCode`/`equals` and keeps both. `TreeSet` uses `compareTo` and keeps only one."
+        - "The `Comparable` Javadoc calls this \"inconsistent with equals\": allowed, but sorted collections then violate the general `Set` contract, which is defined in terms of `equals`."
+      code: bigDecimal
+    - question: Why do `Double.equals` and `==` disagree for `NaN` and `-0.0`?
+      answer:
+        - "`==` follows IEEE 754: `NaN == NaN` is false and `0.0 == -0.0` is true."
+        - "`Double.equals` compares the bit patterns from `doubleToLongBits`: `Double.valueOf(NaN).equals(NaN)` is true and `Double.valueOf(0.0).equals(-0.0)` is false."
+        - "This makes `equals` reflexive, which hash collections require: otherwise a `NaN` key could never be found again. When writing `equals` with double fields, use `Double.compare`, not `==`."
+    - question: Why can a field that changes after construction break a `HashSet`, even when `equals` and `hashCode` are correct?
+      answer:
+        - The element sits in the bucket computed from its hash at insertion time.
+        - "After the field changes, `contains` and `remove` compute a new hash and look in another bucket, so they fail; the element stays in the set but cannot be found or removed."
+        - "The contract only requires a stable hash code while the compared information is unchanged. Keeping keys immutable is the practical rule."
+    - question: How does `String.hashCode()` work, and why is the multiplier 31?
+      answer:
+        - "It computes `s[0]*31^(n-1) + s[1]*31^(n-2) + ... + s[n-1]` with `int` overflow, as specified in the Javadoc. The result is cached in the `String` object, because strings are immutable."
+        - "31 is an odd prime, so multiplying does not lose information as a multiplication by an even number would through shifting, and `31 * i` can be computed as `(i << 5) - i`."
+        - "Different strings can still collide, for example `\"Aa\"` and `\"BB\"` both hash to 2112."

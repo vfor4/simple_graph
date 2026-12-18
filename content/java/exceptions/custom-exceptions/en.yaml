@@ -1,0 +1,87 @@
+# English text. Format: content/schema/lesson.schema.json
+title: Custom Exceptions
+description: Designing meaningful exception types.
+reminder: "Create a custom exception when callers need to tell a failure apart from others, or when it carries useful data. Extend `RuntimeException` for most domain errors, give it a clear message, keep the cause when wrapping, and prefer standard exceptions when they already fit."
+explanation:
+  intro: "A custom exception is a class that extends `Exception` (checked) or `RuntimeException` (unchecked). Its name and fields describe what went wrong in the language of your domain."
+  details:
+    - "Standard exceptions cover many cases: `IllegalArgumentException` for bad arguments, `IllegalStateException` for calls in the wrong state, `UnsupportedOperationException`, `NoSuchElementException`. Reuse them before inventing new types."
+    - "A custom type is useful when callers will catch it specifically (retry on `PaymentDeclinedException`, return 404 on `OrderNotFoundException`) or when it carries structured data such as an id or an amount."
+    - "Provide constructors that accept a message and a cause, and pass both to `super`, so the original stack trace is kept in \"Caused by\"."
+    - "A small hierarchy with an abstract base (`OrderException`) lets callers catch the whole family or one case."
+  rules:
+    - Name it after the problem and end with `Exception`.
+    - "Make messages specific: include ids and values, but never passwords, tokens or personal data."
+    - "Keep exception objects immutable: final fields, no setters."
+    - Do not create one exception class per error message; group by how callers react.
+  takeaways:
+    - "In layered apps, translate low-level exceptions (SQL, HTTP client) into domain exceptions at the boundary."
+    - "Map domain exceptions to HTTP responses in one place, such as a `@RestControllerAdvice`."
+examples:
+  - title: A domain exception with data
+    description: Carries the fields a handler needs, with a precise message.
+    code: domainException
+  - title: Keeping the cause
+    description: The two constructors every custom exception should have.
+    code: withCause
+  - title: A small exception hierarchy
+    description: Catch a specific case or the whole family.
+    code: hierarchy
+pitfalls:
+  - title: Exception types nobody catches
+    why: Dozens of exception classes that are all handled the same way add code without adding information.
+    fix: Create a type only when a caller reacts to it differently; otherwise use a standard exception or a shared base type with a good message.
+  - title: Leaking internals in messages
+    why: Messages end up in logs and sometimes in API responses; SQL, stack traces or user data in them are a security risk.
+    fix: Log the details server-side; return a safe message and an error code to clients.
+    code: handler
+useCases:
+  - title: REST error mapping
+    scenario: A Spring API must return 404 for a missing order and 422 for insufficient funds.
+    why: Domain exceptions thrown by services are mapped to HTTP statuses in one handler, keeping controllers clean.
+    code: handler
+  - title: Retry decisions
+    scenario: A payment client must retry timeouts but not declined cards.
+    why: "Separate types (`GatewayTimeoutException`, `PaymentDeclinedException`) let a retry policy decide by type, not by parsing messages."
+questions:
+  common:
+    - question: When should you create a custom exception instead of using a standard one?
+      answer:
+        - "When callers need to handle this failure differently from others, and catching a standard type would be ambiguous."
+        - "When it needs to carry structured data (ids, amounts, error codes)."
+        - "Otherwise prefer `IllegalArgumentException`, `IllegalStateException` and other standard types, which every developer already understands."
+    - question: Should a custom exception be checked or unchecked?
+      answer:
+        - "Checked if the caller can reasonably recover and you want the compiler to force a decision."
+        - "Unchecked for domain rule violations and programming errors, which is the common choice in Spring applications and works well with lambdas."
+        - "Be consistent within a codebase."
+    - question: What constructors should a custom exception have?
+      answer:
+        - "At least one taking a message, and one taking a message and a `Throwable` cause, both passing them to `super`."
+        - "Optionally constructors that build the message from domain data."
+      code: withCause
+    - question: How do you handle custom exceptions centrally in a Spring REST API?
+      answer:
+        - "With `@RestControllerAdvice` and `@ExceptionHandler` methods that map each exception type to a status and body."
+        - "Spring 6 supports `ProblemDetail` (RFC 7807, updated by RFC 9457) as a standard error body."
+      code: handler
+  deep:
+    - question: Why is exception chaining important, and how does it work?
+      answer:
+        - "When you translate an exception, the original holds the real root cause and its stack trace."
+        - "Passing it to `super(message, cause)` sets `getCause()`, and the stack trace prints it as \"Caused by: ...\"."
+        - "Without it, the logs only show where the new exception was created, not where the problem started."
+      code: withCause
+    - question: Should exception classes be serializable, and does it matter?
+      answer:
+        - "`Throwable` implements `Serializable`, so every exception is serializable and should declare a `serialVersionUID` to avoid warnings."
+        - "It matters when exceptions cross process boundaries, as in RMI or some remote frameworks; fields should then be serializable too, or `transient`."
+    - question: How can you make a custom exception cheaper to create?
+      answer:
+        - "Most of the cost is `fillInStackTrace`. The protected constructor `Throwable(String, Throwable, boolean enableSuppression, boolean writableStackTrace)` can disable it."
+        - "This suits exceptions used for frequent control flow inside a library, but it removes debugging information, so avoid it for real errors."
+    - question: How would you design the exception strategy for a layered application?
+      answer:
+        - "Infrastructure layers translate technical exceptions (SQL, HTTP, I/O) into a few domain or application exceptions, keeping the cause."
+        - "Domain code throws domain exceptions for rule violations."
+        - "One boundary handler maps them to responses and logs unexpected ones once, with a correlation id, instead of logging at every layer."

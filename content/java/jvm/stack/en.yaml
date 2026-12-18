@@ -1,0 +1,3 @@
+# English text. Format: content/schema/lesson.schema.json
+title: Stack
+description: Per-thread memory for method calls and local variables.

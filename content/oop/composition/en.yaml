@@ -1,0 +1,88 @@
+# English text. Format: content/schema/lesson.schema.json
+title: Composition over Inheritance
+description: Reusing behavior without fragile class hierarchies.
+reminder: "Inheritance ties a subclass to its parent's implementation (is-a). Composition holds another object as a field and delegates to it (has-a), depending only on its public API. Prefer composition unless the subclass is truly a substitutable subtype of a class designed for extension."
+explanation:
+  intro: Both reuse code. Inheritance reuses it by becoming a subtype; composition reuses it by calling another object.
+  details:
+    - "Inheritance breaks encapsulation: a subclass depends on how its superclass is implemented, including which of its own methods it calls internally (\"self-use\"). A change in a new superclass version can break the subclass without any change in it. This is the fragile base class problem."
+    - "With composition, the outer class holds a reference to an instance of the other class and forwards calls to it. The inner object's internal calls never reach the outer class, so its implementation can change freely."
+    - "Composition also works with interfaces: the wrapper can accept any implementation (`HashSet`, `TreeSet`) and add behavior around it. This is the decorator pattern, used by `Collections.unmodifiableList` and the `java.io` streams."
+    - "Composition makes behavior configurable at runtime (strategy pattern) and easy to replace with fakes in tests, which inheritance fixes at compile time."
+  rules:
+    - "Use inheritance only for a real is-a relationship that respects the Liskov substitution principle."
+    - "Extend only classes designed and documented for extension (for example `AbstractList`), or your own classes in the same package."
+    - "If a class is not designed for extension, make it `final` and offer an interface instead."
+  takeaways:
+    - "Program to interfaces, inject collaborators through the constructor."
+    - "Forwarding classes are more code, but IDEs or Lombok's `@Delegate` can generate the forwarding."
+  note: "Effective Java (Item 18) shows the counting `HashSet` example: overriding both `add` and `addAll` double-counts because `addAll` calls `add`."
+examples:
+  - title: The fragile base class problem
+    description: A subclass breaks because of how its parent is implemented.
+    code: fragileBase
+  - title: The same feature with composition
+    description: A forwarding wrapper works with any `Set` and cannot be broken by its internals.
+    code: forwarding
+  - title: Behavior through collaborators
+    description: Strategies are injected, so they can be swapped or faked.
+    code: strategy
+pitfalls:
+  - title: Extending a concrete class to add a feature
+    why: The subclass relies on undocumented self-use of the parent. When the parent's implementation changes, the subclass silently misbehaves.
+    fix: Wrap the class and delegate to it, implementing a shared interface.
+    code: fragileBase
+  - title: Deep inheritance hierarchies
+    why: "`BaseController` → `AuthController` → `AuditedAuthController` spreads behavior across levels, and every new combination needs a new class."
+    fix: Compose small collaborators (auth checker, auditor) and inject them.
+useCases:
+  - title: Decorators
+    scenario: Add caching, retries or metrics around an HTTP client.
+    why: Each wrapper implements the same interface and forwards to the next, so they can be stacked in any order.
+  - title: Strategies in services
+    scenario: Pricing rules change per campaign.
+    why: A `CheckoutService` that has a `PricingPolicy` is configured with the right rule, instead of subclassing the service per campaign.
+    code: strategy
+questions:
+  common:
+    - question: What does "favor composition over inheritance" mean?
+      answer:
+        - "Reuse behavior by holding another object and delegating to it, instead of extending its class."
+        - "Composition depends only on the public API, so it is not affected by the other class's implementation details."
+        - "It also allows choosing and changing collaborators at runtime and in tests."
+    - question: What is the fragile base class problem?
+      answer:
+        - "A subclass depends on the implementation of its superclass, such as which methods call which."
+        - "When the superclass changes in a later version, the subclass can break without being modified."
+        - "Example: a `HashSet` subclass that counts additions in both `add` and `addAll` double-counts, because the inherited `addAll` calls `add`."
+      code: fragileBase
+    - question: When is inheritance the right choice?
+      answer:
+        - "When the subclass truly is a subtype (is-a) and satisfies the Liskov substitution principle."
+        - "When the parent class is designed and documented for extension, such as `AbstractList`, or both classes are under your control."
+        - "Example: `ArrayIndexOutOfBoundsException extends IndexOutOfBoundsException`."
+    - question: How is the decorator pattern related to composition?
+      answer:
+        - "A decorator implements an interface and wraps another instance of it, adding behavior before or after forwarding."
+        - "`new BufferedReader(new InputStreamReader(socketStream))` and `Collections.synchronizedList(list)` are JDK examples."
+  deep:
+    - question: Why does Effective Java say to "design and document for inheritance or else prohibit it"?
+      answer:
+        - "A class meant for extension must document its self-use: which overridable methods each method calls (the `@implSpec` tag in JDK docs)."
+        - "Constructors must not call overridable methods, and the class must be tested by writing subclasses."
+        - "Without that effort, subclasses depend on accidental behavior, so the safe default is `final` or private constructors."
+    - question: Does composition have downsides?
+      answer:
+        - "Forwarding code: every interface method must be delegated, which is verbose."
+        - "Identity: the wrapper is a different object, so code using `==` or the wrapped object's own callbacks (the \"self problem\") bypasses the wrapper."
+        - "Wrappers do not fit callback frameworks that pass `this` of the inner object around."
+    - question: How do Liskov substitution and inheritance relate, with a real JDK example?
+      answer:
+        - "`java.util.Stack extends Vector` is a known design mistake: a stack is not a vector, yet it inherits `add(int, E)` and `remove(int)`, which break stack behavior."
+        - "`Properties extends Hashtable<Object,Object>` allows non-string entries that its own methods do not handle."
+        - "Both would have been better as compositions; `ArrayDeque` is the recommended stack today."
+    - question: How does composition help testing compared with inheritance?
+      answer:
+        - "Collaborators injected through the constructor can be replaced with fakes or mocks, so a unit test covers one class."
+        - "With inheritance, the parent's behavior always comes along and cannot be replaced without another subclass."
+      code: strategy

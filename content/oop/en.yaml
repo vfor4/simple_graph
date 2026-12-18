@@ -1,0 +1,115 @@
+# English text. Format: content/schema/lesson.schema.json
+title: OOP
+description: Encapsulation, inheritance, polymorphism and abstraction in Java.
+reminder: "Encapsulation hides state behind methods, inheritance reuses a type's contract, polymorphism lets one call run the right implementation at runtime, and abstraction exposes what an object does, not how. In Java, only instance methods are polymorphic: fields and static methods are not."
+explanation:
+  intro: Object-oriented programming organizes code around objects that combine state and behavior. Java supports it with classes, interfaces, access modifiers and dynamic method dispatch.
+  details:
+    - "Encapsulation: fields are `private`, and the class exposes methods that keep its invariants, for example a balance that can never go negative. Callers depend on behavior, so the internal representation can change freely."
+    - "Inheritance: a class `extends` one class and `implements` any number of interfaces. A subclass inherits accessible members and may override instance methods. Java has single inheritance of classes, and multiple inheritance of types through interfaces."
+    - "Polymorphism: a variable of type `Shape` can refer to a `Circle` or a `Square`. For an instance method call, the compiler checks that the method exists on the declared type, and the JVM picks the implementation from the object's runtime class (dynamic dispatch). Overloading, by contrast, is resolved at compile time."
+    - "Abstraction: interfaces and abstract classes describe what a type can do, so callers program against the contract. Since Java 8 interfaces can have `default` and `static` methods, and since Java 9 `private` methods, but still no instance fields."
+  rules:
+    - "Overriding requires the same name and parameter types. The return type may be a subtype (covariant), access cannot be weaker, and the method cannot throw broader checked exceptions."
+    - "`static`, `private` and `final` methods are not overridden. A static method with the same signature in a subclass hides the parent's one."
+    - "Fields are never polymorphic: a field with the same name in a subclass hides the parent's field, and the declared type decides which one is read."
+    - "Design for inheritance or prohibit it: a class that is not meant to be extended should be `final`."
+  takeaways:
+    - Program to interfaces and keep fields private.
+    - Prefer composition when you want to reuse code but the subtype is not truly substitutable for the parent.
+    - "Use `@Override` on every overriding method so the compiler catches signature mistakes."
+  note: "The Liskov substitution principle is the test for inheritance: code written for the parent must keep working with any subclass, without knowing which one it got."
+examples:
+  - title: Polymorphism
+    description: One loop, several implementations, chosen at runtime.
+    code: polymorphism
+  - title: Encapsulation
+    description: Private state, with methods that protect the invariant.
+    code: encapsulation
+  - title: What is and is not polymorphic
+    description: Instance methods are overridden; static methods and fields are only hidden.
+    code: hiding
+  - title: Overriding rules
+    description: Covariant returns, access and checked exceptions.
+    code: overrideRules
+pitfalls:
+  - title: Calling an overridable method from a constructor
+    why: The superclass constructor runs before the subclass's field initializers, so the overriding method sees default values such as `null` or 0, even for `final` fields (unless they hold a compile-time constant, which the compiler inlines).
+    fix: Only call `private`, `static` or `final` methods from constructors, or use a factory method that finishes initialization after construction.
+    code: constructorCall
+  - title: Expecting fields or static methods to be polymorphic
+    why: They are resolved from the declared type at compile time, so a `Parent` reference to a `Child` reads the parent's field and calls the parent's static method.
+    fix: Keep fields private and expose them through instance methods; call static methods through the class name.
+    code: hiding
+  - title: Inheriting only to reuse code
+    why: A subclass depends on the parent's implementation details. Extending `ArrayList` to add logging, for example, ties you to how its methods call each other.
+    fix: Hold the other object as a field and delegate to it (composition).
+useCases:
+  - title: Payment methods
+    scenario: Checkout supports cards, bank transfers and wallets, and new methods are added every quarter.
+    why: A `PaymentMethod` interface lets checkout call `pay(amount)` without branching on the type, and each new method is a new class instead of a change to existing code (open/closed principle).
+  - title: Plug-in strategies
+    scenario: A report can be exported as CSV, PDF or Excel.
+    why: Each format implements an `Exporter` interface, and the right one is chosen by configuration at runtime.
+    code: polymorphism
+questions:
+  common:
+    - question: Explain the four pillars of OOP with a Java example of each.
+      answer:
+        - "Encapsulation: `private` fields with methods that enforce invariants, such as `BankAccount.withdraw` refusing to go below zero."
+        - "Inheritance: `class SavingsAccount extends BankAccount` reuses and specializes behavior."
+        - "Polymorphism: `List<Shape>` holding circles and squares, where `shape.area()` runs the right implementation at runtime."
+        - "Abstraction: callers depend on the `Shape` or `List` interface, not on how it is implemented."
+    - question: What is the difference between compile-time and runtime polymorphism?
+      answer:
+        - "Compile-time (static) polymorphism is overloading: methods with the same name and different parameter lists. The compiler picks one from the static types of the arguments."
+        - "Runtime (dynamic) polymorphism is overriding: the JVM chooses the implementation from the runtime class of the receiver object, through virtual dispatch."
+        - "Example: `Object o = \"x\"; print(o)` calls `print(Object)` even if `print(String)` exists, but `o.toString()` runs `String.toString()`."
+    - question: Can you override a static or a private method?
+      answer:
+        - "No. A static method with the same signature in a subclass hides the parent's method: which one runs depends on the declared type, not on the object."
+        - "A private method is not inherited, so a method with the same name in the subclass is a new, unrelated method."
+        - "`@Override` on either produces a compile error, which is a good way to prove it."
+      code: hiding
+    - question: What are the rules for overriding a method?
+      answer:
+        - "Same name and same parameter types."
+        - "Return type: the same, or a subtype for reference types (covariant return)."
+        - "Access: the same or wider, never narrower."
+        - "Checked exceptions: the same, narrower or none, never new or broader ones. Unchecked exceptions are unrestricted."
+        - "The method cannot be `final` or `static` in the parent."
+      code: overrideRules
+    - question: What is the difference between composition and inheritance, and when do you prefer each?
+      answer:
+        - "Inheritance is an \"is-a\" relationship: the subclass is a subtype, inherits the implementation and is coupled to it."
+        - "Composition is a \"has-a\" relationship: the class holds another object and delegates to it, depending only on its public API."
+        - "Prefer inheritance only when the subclass is truly substitutable for the parent (Liskov) and the parent was designed for extension; otherwise prefer composition."
+  deep:
+    - question: What happens when a superclass constructor calls a method that the subclass overrides?
+      answer:
+        - "The overriding version runs, because dispatch uses the runtime class, which is already the subclass."
+        - "But the subclass's fields have not been initialized yet: the superclass constructor runs before the subclass's field initializers and constructor body. The method sees `null`, 0 or false, even for `final` fields. The one exception is a `final` field initialized with a compile-time constant such as `\"x\"`: it is a constant variable, and the compiler inlines its value."
+        - "This can cause a `NullPointerException` or silently wrong state. Constructors should only call `private`, `final` or `static` methods."
+      code: constructorCall
+    - question: A class implements two interfaces that have the same default method. What happens?
+      answer:
+        - "If neither interface extends the other, the class does not compile until it overrides the method. It can call one of the versions with `Walker.super.move()`."
+        - "Resolution rules: a method declared in the class or a superclass always wins over defaults; otherwise, the most specific interface (a subinterface over its parent) wins."
+        - "So there is no diamond problem with state, because interfaces have no instance fields; only behavior conflicts, and the compiler forces you to resolve them."
+      code: defaultConflict
+    - question: "`Parent p = new Child();` Both classes declare a field `name` and a static method `kind()`. What do `p.name` and `p.kind()` return?"
+      answer:
+        - "`p.name` returns the parent's field: fields are resolved by the compile-time type, and the child's field only hides it."
+        - "`p.kind()` calls `Parent.kind()`: static methods are bound at compile time from the declared type. IDEs warn because it should be written `Parent.kind()`."
+        - "Only `p.who()`, an instance method, runs the child's version. Casting, as in `((Child) p).name`, changes which field is read."
+      code: hiding
+    - question: What is the Liskov substitution principle? Give an example that violates it.
+      answer:
+        - "Objects of a subtype must be usable wherever the parent type is expected, without breaking the parent's contract: preconditions cannot be stronger, postconditions cannot be weaker, invariants must hold."
+        - "Classic example: `Square extends Rectangle`. Code that sets width 5 and height 4 expects area 20, but a square that keeps sides equal returns 16."
+        - "In the JDK, `Collections.unmodifiableList` returns a `List` whose `add` throws `UnsupportedOperationException`. The `List` contract documents these operations as optional, which is a deliberate trade-off rather than a pure LSP design."
+    - question: How does the JVM decide which overridden method to run?
+      answer:
+        - "At compile time, `javac` picks the method signature from the declared type and emits `invokevirtual` (or `invokeinterface` for interface types)."
+        - "At runtime, the JVM looks up that signature starting from the object's actual class and walking up to its superclasses. HotSpot speeds this up with a virtual method table (vtable) per class, and an itable for interface methods."
+        - "The JIT often removes the lookup entirely: if only one implementation has been seen at a call site, it inlines that method behind a cheap type check (and deoptimizes if a new class appears)."

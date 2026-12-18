@@ -1,0 +1,92 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: Lambda và Functional Interface
+description: Truyền hành vi như một giá trị.
+reminder: "Lambda là cách viết ngắn để cài đặt functional interface, tức interface có đúng một phương thức trừu tượng. `java.util.function` cung cấp các dạng phổ biến: `Supplier`, `Consumer`, `Function`, `Predicate` và các biến thể. Lambda chỉ dùng được biến cục bộ nếu chúng effectively final."
+explanation:
+  intro: "Java 8 thêm lambda để hành vi có thể truyền như đối số, điều đã giúp Streams API, `Comparator.comparing` và `CompletableFuture` trở nên thực dụng."
+  details:
+    - "Functional interface có đúng một phương thức trừu tượng (không tính default và static, cũng không tính các phương thức public của `Object` như `equals`). `@FunctionalInterface` khiến trình biên dịch kiểm tra điều này. Ví dụ: `Runnable`, `Callable`, `Comparator`."
+    - "Kiểu của lambda đến từ ngữ cảnh (target typing): cùng lambda `x -> x * 2` có thể là `Function<Integer, Integer>` hoặc `IntUnaryOperator`, tùy nơi nó được dùng."
+    - "Method reference (`String::length`, `System.out::println`, `ArrayList::new`) là cách viết tắt cho lambda chỉ gọi một phương thức."
+    - "Lambda không được biên dịch thành anonymous inner class. `javac` đặt thân lambda vào một phương thức private và sinh lời gọi `invokedynamic`; lúc chạy `LambdaMetafactory` tạo cài đặt. Lambda không bắt biến thường chỉ được tạo một lần và dùng lại."
+    - "Bên trong lambda, `this` trỏ tới đối tượng bao ngoài. Lambda không tạo phạm vi tên mới, nên không khai báo lại được biến cục bộ của phương thức bao ngoài."
+  rules:
+    - "Biến cục bộ được bắt phải final hoặc effectively final; trường thì đọc và ghi thoải mái (với các lưu ý an toàn luồng thông thường)."
+    - "Functional interface chuẩn không khai báo checked exception."
+    - "Dùng các bản chuyên biệt cho kiểu nguyên thủy (`IntPredicate`, `ToLongFunction`) để tránh boxing trong code nóng."
+  takeaways:
+    - "Ưu tiên method reference khi rõ ràng hơn, và giữ lambda ngắn: tách thân dài thành phương thức có tên."
+    - "Kết hợp bằng `andThen`, `compose`, `Predicate.and/or/negate` và `Comparator.thenComparing`."
+examples:
+  - title: Các functional interface cốt lõi
+    description: Các dạng trong `java.util.function`, và một functional interface tự định nghĩa.
+    code: functionalInterfaces
+  - title: Bốn loại method reference
+    description: Static, instance gắn đối tượng, instance không gắn đối tượng và constructor.
+    code: methodRefs
+  - title: Bắt biến
+    description: Vì sao lambda không thay đổi được biến cục bộ.
+    code: capture
+pitfalls:
+  - title: Thay đổi trạng thái từ bên trong lambda
+    why: "Các mẹo như mảng một phần tử hoặc `AtomicInteger` che giấu tác dụng phụ và hỏng khi dùng parallel stream."
+    fix: "Dùng các thao tác stream trả về kết quả (`count`, `sum`, `collect`) thay vì thay đổi trạng thái bên ngoài."
+    code: capture
+  - title: Cho rằng this là chính lambda
+    why: "Trong anonymous class, `this` là đối tượng ẩn danh; trong lambda, nó là đối tượng bao ngoài. Code chuyển qua lại giữa hai dạng có thể đổi nghĩa."
+    fix: Nhớ rằng lambda có phạm vi theo từ vựng và không có danh tính riêng.
+    code: thisMeaning
+useCases:
+  - title: Strategy không cần lớp
+    scenario: Một bộ tính khuyến mãi áp dụng quy tắc khác nhau cho từng chiến dịch.
+    why: "Mỗi quy tắc là một `Function<Order, Money>` hoặc functional interface tự định nghĩa, viết tại chỗ hoặc bằng method reference."
+  - title: Callback và xử lý sự kiện
+    scenario: "Đăng ký một retry listener hoặc bước tiếp theo của `CompletableFuture`."
+    why: "Lambda biến callback thành một dòng ngay tại chỗ gọi."
+questions:
+  common:
+    - question: Functional interface là gì? Cho ví dụ trong JDK.
+      answer:
+        - "Là interface có đúng một phương thức trừu tượng; nó có thể có thêm default và static method."
+        - "Ví dụ: `Runnable`, `Callable`, `Comparator`, cùng `Function`, `Supplier`, `Consumer`, `Predicate`, `BiFunction` trong `java.util.function`."
+        - "`@FunctionalInterface` không bắt buộc nhưng khiến trình biên dịch từ chối phương thức trừu tượng thứ hai."
+      code: functionalInterfaces
+    - question: Vì sao biến dùng trong lambda phải effectively final?
+      answer:
+        - "Lambda bắt giá trị chứ không phải biến, và có thể chạy sau đó hoặc trên thread khác khi phương thức đã trả về."
+        - "Nếu biến có thể thay đổi, lambda và phương thức sẽ thấy giá trị khác nhau, và chia sẻ không đồng bộ sẽ là data race. Yêu cầu effectively final tránh được cả hai."
+      code: capture
+    - question: Có những loại method reference nào?
+      answer:
+        - "Static: `Integer::parseInt`."
+        - "Instance gắn đối tượng: `prefix::equals` (một đối tượng cụ thể)."
+        - "Instance không gắn đối tượng: `String::trim` (tham số đầu tiên trở thành đối tượng nhận lời gọi)."
+        - "Constructor: `ArrayList::new`, `int[]::new`."
+      code: methodRefs
+    - question: Khác nhau giữa lambda và anonymous inner class?
+      answer:
+        - "`this`: trong lambda là đối tượng bao ngoài; trong anonymous class là đối tượng ẩn danh."
+        - "Phạm vi: lambda không che được biến cục bộ; anonymous class có thể khai báo trường và biến riêng."
+        - "Cài đặt: lambda dùng `invokedynamic` và không sinh file `.class` riêng lúc biên dịch; anonymous class thì có (`Outer$1.class`)."
+        - "Anonymous class cài đặt được interface nhiều phương thức hoặc kế thừa lớp; lambda chỉ cài đặt functional interface."
+      code: thisMeaning
+  deep:
+    - question: Lambda được trình biên dịch và JVM cài đặt thế nào?
+      answer:
+        - "`javac` chuyển thân lambda vào một phương thức synthetic private (như `lambda$main$0`) và sinh lệnh `invokedynamic` tại nơi tạo lambda."
+        - "Ở lần chạy đầu, bootstrap method `LambdaMetafactory.metafactory` tạo một hidden class cài đặt functional interface và liên kết vị trí gọi với factory của nó."
+        - "Lambda không bắt biến thường được tạo một lần và dùng lại; lambda có bắt biến tạo đối tượng mới giữ các giá trị đã bắt. Đây là chi tiết cài đặt, nên đừng dựa vào danh tính của lambda."
+    - question: Target typing hoạt động thế nào, và chuyện gì xảy ra với các overload nhận functional interface khác nhau?
+      answer:
+        - "Lambda không có kiểu riêng; trình biên dịch suy ra từ kiểu mong đợi trong ngữ cảnh gán, đối số phương thức, return hoặc ép kiểu."
+        - "Với các overload như `submit(Runnable)` và `submit(Callable<T>)`, trình biên dịch chọn theo hình dạng: `() -> 42` trả về giá trị nên khớp `Callable`; `() -> {}` khớp `Runnable`."
+        - "Khi cả hai đều khớp, như `() -> foo()` với `foo` có trả về giá trị, lời gọi có thể mơ hồ hoặc chọn overload ngoài ý muốn; ép kiểu hoặc biến có kiểu sẽ giải quyết."
+    - question: Lambda có ném được checked exception không?
+      answer:
+        - "Chỉ khi phương thức của functional interface khai báo nó. `Callable.call()` khai báo `throws Exception`, nên lambda `Callable` ném được; `Function` và `Runnable` thì không."
+        - "Cách xử lý: bắt và bọc bên trong lambda, định nghĩa functional interface có mệnh đề `throws`, hoặc dùng hàm hỗ trợ chuyển đổi hàm có ném lỗi."
+    - question: Dùng lambda bắt `this` trong callback sống lâu có an toàn không?
+      answer:
+        - "Lambda dùng trường hoặc phương thức instance sẽ bắt `this`, nên đối tượng bao ngoài còn được tham chiếu chừng nào lambda còn sống."
+        - "Đăng ký lambda như vậy vào danh sách listener static hoặc executor sống lâu có thể giữ một đối tượng lớn: rò rỉ bộ nhớ."
+        - "Hãy hủy đăng ký listener, hoặc chỉ bắt các giá trị cần thiết vào biến cục bộ trước khi tạo lambda."

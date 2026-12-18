@@ -1,0 +1,94 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: Type Erasure
+description: Điều gì xảy ra với kiểu generic lúc chạy.
+reminder: "Generics được trình biên dịch kiểm tra rồi xóa đi: `List<String>` và `List<Integer>` lúc chạy đều chỉ là `List`. Trình biên dịch thay tham số kiểu bằng cận của nó và chèn phép ép kiểu. Đó là lý do bạn không thể viết `new T()`, `new T[]` hay `instanceof List<String>`."
+explanation:
+  intro: Java thêm generics ở Java 5 mà không thay đổi JVM, để code cũ và mới chạy cùng nhau (tương thích chuyển đổi). Thông tin kiểu hầu như chỉ tồn tại lúc biên dịch.
+  details:
+    - "Trình biên dịch xóa mỗi tham số kiểu thành cận trái nhất của nó (`Object` nếu không có cận), chèn phép ép kiểu ở chỗ đọc giá trị, và sinh bridge method để overriding vẫn hoạt động (JLS §4.6)."
+    - "Lúc chạy, một `ArrayList<String>` chỉ là `ArrayList`. Các phần tử được lưu dưới dạng tham chiếu `Object`; phép ép kiểu diễn ra ở chỗ đọc."
+    - "Một số thông tin generic vẫn còn trong file class dưới dạng metadata: kiểu khai báo của trường, chữ ký phương thức và lớp cha. Reflection đọc được chúng (`getGenericSuperclass`), đó là cách type token hoạt động. Tham số kiểu của đối tượng tạo bằng `new ArrayList<String>()` thì không được giữ."
+    - "Raw type (`List` không có tham số) tồn tại để tương thích. Dùng chúng sẽ tắt kiểm tra kiểu và có thể gây heap pollution: biến có kiểu tham số hóa trỏ tới đối tượng không thuộc kiểu đó."
+  rules:
+    - "Không thể tạo đối tượng từ tham số kiểu, tạo mảng generic, hay dùng `instanceof` với kiểu tham số hóa (trừ wildcard không giới hạn như `List<?>`, hoặc từ Java 16, các pattern mà trình biên dịch chứng minh được là an toàn)."
+    - "Kiểu nguyên thủy không làm tham số kiểu được: dùng `List<Integer>`, không phải `List<int>`."
+    - "Thành viên static không thể tham chiếu tới tham số kiểu của lớp."
+    - "Hai overload chỉ khác nhau ở tham số kiểu sẽ trùng nhau sau erasure."
+  takeaways:
+    - "Không bao giờ dùng raw type trong code mới; sửa các cảnh báo unchecked hoặc chặn chúng ở phạm vi nhỏ nhất kèm chú thích."
+    - "Khi cần kiểu lúc chạy, hãy truyền `Class<T>` hoặc type token."
+  note: "Mảng là reified (biết kiểu phần tử lúc chạy và kiểm tra khi gán), còn generics bị xóa kiểu. Khác biệt này là lý do trộn chúng gây cảnh báo và các bất ngờ `ArrayStoreException`/`ClassCastException`."
+examples:
+  - title: Erasure làm gì
+    description: Cùng lớp lúc chạy, cận và phép ép kiểu được chèn vào.
+    code: erased
+  - title: Những gì không làm được, và cách xử lý
+    description: Type token khôi phục kiểu lúc chạy ở nơi cần.
+    code: limits
+  - title: Super type token
+    description: Kiểu generic của lớp cha được giữ lại trong file class.
+    code: typeToken
+pitfalls:
+  - title: Raw type và heap pollution
+    why: "Thêm phần tử qua tham chiếu raw đưa phần tử sai kiểu vào collection có kiểu. `ClassCastException` xuất hiện sau đó, ở chỗ đọc cách xa lỗi."
+    fix: "Tránh raw type; dùng `Collections.checkedList` khi debug để lỗi xảy ra ngay lúc thêm."
+    code: heapPollution
+  - title: Mong đợi kiểm tra kiểu lúc chạy
+    why: "Ép kiểu sang `T` hay `List<String>` là unchecked: nó không làm gì lúc chạy, nên dữ liệu sai cứ thế đi tiếp."
+    fix: "Kiểm tra bằng `Class<T>` (`type.cast(obj)`) hoặc kiểm tra từng phần tử một cách tường minh."
+    code: limits
+useCases:
+  - title: Deserialize JSON generic
+    scenario: "Một API client đọc `List<Order>` từ JSON."
+    why: "Do erasure, `List.class` là không đủ; type token (`TypeReference`) giữ `List<Order>` cho bộ deserialize."
+    code: typeToken
+  - title: Repository generic
+    scenario: "Một repository cơ sở tạo entity và mảng kiểu `T`."
+    why: "Truyền `Class<T>` cung cấp kiểu lúc chạy mà erasure đã xóa."
+    code: limits
+questions:
+  common:
+    - question: Type erasure là gì?
+      answer:
+        - "Trình biên dịch kiểm tra kiểu generic rồi xóa chúng: tham số kiểu thành cận của nó (`Object` nếu không có cận), và phép ép kiểu được chèn ở chỗ dùng giá trị."
+        - "Lúc chạy, `List<String>` và `List<Integer>` dùng chung một lớp, `ArrayList`."
+        - "Cách này được chọn để code generic chạy được trên JVM có sẵn và tương thích với code trước generics."
+      code: erased
+    - question: Vì sao không thể tạo `new T()` hay `new T[10]`?
+      answer:
+        - "`T` bị xóa, nên lúc chạy JVM không biết tạo đối tượng của lớp nào."
+        - "Mảng phải biết kiểu phần tử lúc chạy để kiểm tra khi gán, và `T` không có sẵn."
+        - "Cách xử lý: truyền `Class<T>` hoặc `Supplier<T>`, và dùng `Array.newInstance(type, n)` hoặc `List<T>` thay vì mảng."
+      code: limits
+    - question: Vì sao không dùng kiểu nguyên thủy làm tham số kiểu được?
+      answer:
+        - "Sau erasure, tham số kiểu thành `Object` (hoặc cận), và kiểu nguyên thủy không phải đối tượng."
+        - "Vì vậy dùng wrapper (`List<Integer>`) với autoboxing, hoặc kiểu chuyên biệt như `IntStream`."
+    - question: Raw type là gì, và vì sao nguy hiểm?
+      answer:
+        - "Là kiểu generic dùng không kèm tham số kiểu, như `List` thay vì `List<String>`."
+        - "Trình biên dịch ngừng kiểm tra kiểu phần tử và chỉ cảnh báo, nên phần tử sai kiểu có thể bị thêm vào, gây `ClassCastException` về sau."
+        - "Raw type chỉ tồn tại để tương thích với code trước Java 5."
+      code: heapPollution
+  deep:
+    - question: Nếu generics bị xóa, các framework như Jackson hay Spring biết `List<Order>` bằng cách nào?
+      answer:
+        - "Erasure xóa tham số kiểu của đối tượng, nhưng các khai báo vẫn giữ chữ ký generic trong file class: trường, tham số và kiểu trả về của phương thức, và lớp cha."
+        - "Reflection cung cấp chúng dưới dạng `ParameterizedType`. Lớp con ẩn danh `new TypeReference<List<Order>>() {}` ghi lại `List<Order>` làm tham số kiểu của lớp cha."
+        - "`ResolvableType` của Spring và `TypeReference` của Jackson đều dựa vào điều này."
+      code: typeToken
+    - question: Heap pollution là gì, và `@SafeVarargs` cùng varargs generic liên quan thế nào?
+      answer:
+        - "Heap pollution là khi biến có kiểu tham số hóa trỏ tới đối tượng không thuộc kiểu đó, ví dụ qua raw type hoặc ép kiểu unchecked."
+        - "Tham số varargs generic `T... args` tạo ra `T[]` thực chất là `Object[]` (hoặc mảng của cận), nên trình biên dịch cảnh báo khả năng heap pollution."
+        - "`@SafeVarargs` là lời hứa của tác giả phương thức rằng phương thức không lưu vào hoặc làm lộ mảng một cách không an toàn; nó chặn cảnh báo cho bên gọi."
+    - question: Vì sao mảng là covariant còn generics là invariant, và điều đó gây vấn đề gì?
+      answer:
+        - "`String[]` là kiểu con của `Object[]`, nên `Object[] a = new String[1]; a[0] = 1;` biên dịch được và lỗi `ArrayStoreException` lúc chạy: mảng kiểm tra khi gán vì chúng là reified."
+        - "Generics không kiểm tra được lúc chạy do erasure, nên chúng invariant: `List<String>` không phải `List<Object>`, và lỗi bị bắt lúc biên dịch."
+        - "Wildcard (`List<? extends Object>`) cho sự linh hoạt có kiểm soát thay thế."
+    - question: Bridge method là gì?
+      answer:
+        - "Là phương thức tổng hợp do trình biên dịch sinh ra để overriding vẫn hoạt động sau erasure."
+        - "Nếu `class Money implements Comparable<Money>` định nghĩa `compareTo(Money)`, erasure khiến interface có `compareTo(Object)`. Trình biên dịch thêm `compareTo(Object o) { return compareTo((Money) o); }`."
+        - "Chúng là lý do truyền sai kiểu qua `Comparable` raw sẽ lỗi `ClassCastException` bên trong bridge."

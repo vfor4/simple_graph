@@ -1,0 +1,92 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: Wrapper và Autoboxing
+description: Lớp bao kiểu nguyên thủy, bộ đệm và các bẫy boxing.
+reminder: "Mỗi kiểu nguyên thủy có một lớp wrapper (`int` → `Integer`). Autoboxing tự động chuyển đổi giữa chúng qua `valueOf` và `intValue`. Wrapper có thể là `null`, được so sánh theo tham chiếu khi dùng `==`, và một số giá trị nhỏ được cache."
+explanation:
+  intro: "Generics và collection chỉ làm việc với đối tượng, nên Java có các lớp wrapper: `Byte`, `Short`, `Integer`, `Long`, `Float`, `Double`, `Character` và `Boolean`. Từ Java 5, trình biên dịch tự chèn các phép chuyển đổi."
+  details:
+    - "Boxing được biên dịch thành `Integer.valueOf(i)`; unboxing thành `x.intValue()`. Unboxing một tham chiếu `null` sẽ ném `NullPointerException`."
+    - "`Integer.valueOf` trả về thể hiện được cache cho -128 tới 127 (bắt buộc theo JLS §5.1.7). Cận trên của cache `Integer` có thể tăng bằng `-XX:AutoBoxCacheMax`. `Byte`, `Short`, `Long` và `Character` (0 tới 127) cũng cache giá trị nhỏ, `Boolean` có hai hằng, còn `Float`/`Double` không có cache."
+    - "Wrapper là bất biến. `count++` trên `Integer` sẽ unbox, cộng, rồi box một đối tượng mới, sau đó gán vào biến."
+    - "Phân giải overload ưu tiên phương thức không cần boxing (JLS §15.12.2): lời gọi trước tiên tìm phương thức khớp không cần boxing hay varargs, rồi mới tới boxing, rồi varargs."
+  rules:
+    - "So sánh giá trị wrapper bằng `equals` hoặc bằng cách unbox, không bao giờ dùng `==`."
+    - "Cẩn thận với `null` ở mọi nơi wrapper bị unbox: tra cứu map, cột cơ sở dữ liệu, trường JSON."
+    - "Ưu tiên kiểu nguyên thủy cho biến cục bộ, bộ đếm và tính toán; chỉ dùng wrapper khi cần đối tượng hoặc `null`."
+    - "Dùng `Integer.valueOf` hoặc autoboxing; constructor của wrapper đã bị deprecated để gỡ bỏ."
+  takeaways:
+    - "Stream chuyên biệt (`IntStream`, `LongStream`) và collection nguyên thủy tránh boxing trong code nóng."
+    - "`Integer.compare` và `Integer.parseInt` làm việc trực tiếp với kiểu nguyên thủy."
+  note: "Trường wrapper trong entity hay DTO (`Integer age`) có thể biểu diễn \"không biết\" bằng `null`; trường nguyên thủy thì không."
+examples:
+  - title: Bộ đệm Integer
+    description: Vì sao `==` đúng với 127 và sai với 128.
+    code: cache
+  - title: Unboxing null
+    description: Hai cách một dòng code trông vô hại lại ném `NullPointerException`.
+    code: unboxingNpe
+pitfalls:
+  - title: So sánh wrapper bằng ==
+    why: "`==` trên hai đối tượng `Integer` so sánh tham chiếu. Nó tình cờ đúng với giá trị được cache trong khoảng -128 tới 127, nên test với số nhỏ thì qua còn production với id lớn thì lỗi."
+    fix: "Dùng `equals`, `Objects.equals`, hoặc so sánh giá trị đã unbox."
+    code: cache
+  - title: NullPointerException do unboxing
+    why: "Mọi chỗ chuyển wrapper `null` thành kiểu nguyên thủy đều ném lỗi: phép gán, phép tính, điều kiện, và toán tử điều kiện khi toán hạng kia là kiểu nguyên thủy."
+    fix: "Dùng `getOrDefault`, kiểm tra null, hoặc giữ giá trị nguyên thủy xuyên suốt."
+    code: unboxingNpe
+  - title: Boxing ngoài ý muốn trong vòng lặp
+    why: "Biến cộng dồn kiểu `Long` tạo đối tượng mới gần như mỗi vòng lặp, tăng cấp phát và áp lực GC."
+    fix: Dùng kiểu nguyên thủy cho bộ đếm và biến cộng dồn.
+    code: loopBoxing
+useCases:
+  - title: Collection chứa số
+    scenario: "Lưu id người dùng trong `List<Long>` hoặc số đếm trong `Map<String, Integer>`."
+    why: "Generics cần đối tượng, nên bắt buộc dùng wrapper; autoboxing giữ code dễ đọc."
+  - title: Giá trị tùy chọn trong cơ sở dữ liệu
+    scenario: Một entity có cột `discount` cho phép null.
+    why: "Trường `Integer` có thể là `null` để biểu thị \"không có giá trị\"; `int` sẽ âm thầm thành 0."
+questions:
+  common:
+    - question: "Vì sao `Integer a = 127, b = 127; a == b` cho true, nhưng với 128 lại cho false?"
+      answer:
+        - "Autoboxing gọi `Integer.valueOf`, vốn trả về thể hiện được cache cho -128 tới 127, nên hai biến tham chiếu cùng một đối tượng."
+        - "128 nằm ngoài cache mặc định, nên hai đối tượng khác nhau được tạo và `==` so sánh tham chiếu."
+        - "Khoảng cache -128 tới 127 được JLS §5.1.7 đảm bảo; cận trên có thể tăng bằng `-XX:AutoBoxCacheMax`."
+      code: cache
+    - question: Autoboxing là gì, và được cài đặt thế nào?
+      answer:
+        - "Là chuyển đổi tự động giữa kiểu nguyên thủy và wrapper, có từ Java 5."
+        - "Trình biên dịch chèn lời gọi: boxing thành `Integer.valueOf(x)`, unboxing thành `x.intValue()`. Không có gì xảy ra lúc chạy mà bạn không thể tự viết."
+    - question: Autoboxing có thể gây `NullPointerException` ở đâu?
+      answer:
+        - "Gán wrapper `null` cho biến nguyên thủy, ví dụ `int n = map.get(key)` với key không tồn tại."
+        - "Phép tính hoặc so sánh với wrapper `null` (`total + price`, `if (count > 0)`)."
+        - "Toán tử điều kiện: trong `flag ? nullableInteger : 0`, kiểu kết quả là `int`, nên toán hạng `Integer` bị unbox kể cả khi nó được chọn."
+      code: unboxingNpe
+    - question: "`List<Integer> list`: `list.remove(1)` xóa cái gì?"
+      answer:
+        - "Phần tử ở chỉ số 1. `remove(int)` khớp mà không cần boxing, và phân giải overload ưu tiên nó hơn `remove(Object)`."
+        - "Để xóa giá trị 1, gọi `list.remove(Integer.valueOf(1))` hoặc `list.remove((Object) 1)`."
+      code: removeOverload
+  deep:
+    - question: Giải thích ba giai đoạn phân giải overload và boxing ảnh hưởng thế nào tới phương thức được chọn.
+      answer:
+        - "Giai đoạn 1: tìm phương thức áp dụng được mà không cần boxing/unboxing hay varargs. Giai đoạn 2: cho phép boxing và unboxing. Giai đoạn 3: cho phép varargs (JLS §15.12.2)."
+        - "Giai đoạn đầu tiên tìm được phương thức áp dụng được sẽ thắng, rồi chọn phương thức cụ thể nhất."
+        - "Vì vậy với `f(long)` và `f(Integer)`, gọi `f(5)` chọn `f(long)`: mở rộng kiểu không cần boxing. Điều này giữ cho code trước Java 5 chạy như cũ."
+    - question: Boxing tốn chi phí hiệu năng thế nào, và tránh ra sao?
+      answer:
+        - "Mỗi giá trị được box ngoài cache là một đối tượng trên heap (thường 16 byte cho `Integer` với compressed oops, so với 4 byte cho `int`), và đọc nó cần thêm một lần truy cập gián tiếp."
+        - "Trong vòng lặp nóng, điều này tăng cấp phát và công việc của GC. Escape analysis đôi khi loại bỏ cấp phát, nhưng không thể dựa vào nó."
+        - "Dùng kiểu nguyên thủy, `IntStream`/`LongStream`, mảng, hoặc thư viện collection nguyên thủy."
+      code: loopBoxing
+    - question: "Vì sao `new Integer(5)` bị deprecated, và điều đó quan trọng thế nào với các phiên bản Java sau?"
+      answer:
+        - "Constructor luôn tạo đối tượng mới, bỏ qua cache. Chúng bị deprecated ở Java 9 và đánh dấu để gỡ bỏ ở Java 16 (JEP 390)."
+        - "JEP 390 cũng thêm cảnh báo khi đồng bộ trên lớp value-based, trong đó có các wrapper."
+        - "Project Valhalla dự định biến wrapper thành value class không có danh tính, nên code dựa vào `==` hoặc đồng bộ trên wrapper sẽ hỏng. [verify: trạng thái và phiên bản mục tiêu của Valhalla]"
+    - question: "`Long l = 1L; l.equals(1)` trả về gì, và vì sao?"
+      answer:
+        - "false. `1` được box thành `Integer`, và `Long.equals` chỉ trả về true với một `Long` khác có cùng giá trị."
+        - "Wrapper khác kiểu không bao giờ bằng nhau, điều này cũng gây lỗi ở `Map<Long, ...>.get(1)`: key `int` được box thành `Integer` và không tìm thấy gì."
+        - "Dùng literal `1L` hoặc `Long.valueOf` một cách tường minh."

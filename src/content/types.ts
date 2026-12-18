@@ -1,21 +1,19 @@
 import type { Language } from '../i18n'
 
-/** Language-neutral part of a topic: code snippets and the animation script. */
-export interface TopicDefinition {
-  /** Snippet id → Java source. Code is shared by every language. */
-  code: Record<string, string>
-  animation?: {
-    /** Key into the scene registry in components/StepAnimation/scenes. */
-    scene: string
-    /** Snippet shown next to the animation; `line` (1-based) is highlighted per step. */
-    codeId?: string
-    steps: { line?: number }[]
-  }
+/** Mirrors the folder tree under content/: the folder name is the id. */
+export interface TreeNode {
+  id: string
+  children?: TreeNode[]
 }
 
-/** Translatable part of a topic. Inline `code` in backticks is rendered as code. */
+/**
+ * One language file of a topic (content/.../<lang>.yaml). Must match content/schema/lesson.schema.json.
+ * Inline `code` in backticks is rendered as code. `code` fields name a file in the topic's code/ folder.
+ */
 export interface TopicText {
-  reminder: string
+  title: string
+  description: string
+  reminder?: string
   explanation?: {
     intro: string
     details: string[]
@@ -23,14 +21,34 @@ export interface TopicText {
     takeaways: string[]
     note?: string
   }
-  examples?: { codeId: string; title: string; description: string }[]
-  pitfalls?: { title: string; why: string; fix: string; codeId?: string }[]
-  useCases?: { title: string; scenario: string; why: string; codeId?: string }[]
-  /** One caption per step in `TopicDefinition.animation.steps`. */
-  animation?: { title: string; steps: string[] }
+  examples?: { code: string; title: string; description: string }[]
+  pitfalls?: { title: string; why: string; fix: string; code?: string }[]
+  useCases?: { title: string; scenario: string; why: string; code?: string }[]
+  /** Interview questions: the most asked ones, and deeper ones that test real understanding. */
+  questions?: { common?: Question[]; deep?: Question[] }
 }
 
-export interface TopicModule {
-  definition: TopicDefinition
+/** One interview question. `answer` holds key points, shown in order. */
+export interface Question {
+  question: string
+  answer: string[]
+  code?: string
+}
+
+/** A topic as served by virtual:knowledge-content. */
+export interface Topic {
+  /** File name in code/ without .java → Java source. Shared by every language. */
+  code: Record<string, string>
   text: Record<Language, TopicText>
+}
+
+/** Animation of a topic. Still defined in code (src/content/animations), not in content/. */
+export interface TopicAnimation {
+  /** Key into the scene registry in components/StepAnimation/scenes. */
+  scene: string
+  /** Code file shown next to the animation; `line` (1-based) is highlighted per step. */
+  code?: string
+  steps: { line?: number }[]
+  /** Per language: a title and one caption per step. */
+  text: Record<Language, { title: string; steps: string[] }>
 }

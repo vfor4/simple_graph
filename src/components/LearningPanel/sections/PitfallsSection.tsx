@@ -1,10 +1,10 @@
 import { useTranslation } from 'react-i18next'
-import type { TopicDefinition, TopicText } from '../../../content/types'
+import type { Topic, TopicText } from '../../../content/types'
 import { CodeBlock } from '../../CodeBlock/CodeBlock'
 import { RichText } from '../../RichText/RichText'
 import './sections.css'
 
-interface Props { pitfalls: NonNullable<TopicText['pitfalls']>; code: TopicDefinition['code'] }
+interface Props { pitfalls: NonNullable<TopicText['pitfalls']>; code: Topic['code'] }
 
 export function PitfallsSection({ pitfalls, code }: Props) {
   const { t } = useTranslation()
@@ -19,7 +19,7 @@ export function PitfallsSection({ pitfalls, code }: Props) {
             <dt className="is-positive">{t('pitfall.fix')}</dt>
             <dd><RichText text={pitfall.fix} /></dd>
           </dl>
-          {pitfall.codeId && code[pitfall.codeId] && <CodeBlock code={code[pitfall.codeId]} />}
+          {pitfall.code && code[pitfall.code] && <CodeBlock code={code[pitfall.code]} />}
         </li>
       ))}
     </ol>

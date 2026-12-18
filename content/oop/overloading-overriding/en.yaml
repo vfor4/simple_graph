@@ -1,0 +1,84 @@
+# English text. Format: content/schema/lesson.schema.json
+title: Overloading vs Overriding
+description: Compile-time choice versus runtime dispatch.
+reminder: "Overloading is several methods with the same name and different parameters in one class; the compiler picks one from the declared types of the arguments. Overriding is a subclass replacing an inherited instance method with the same signature; the JVM picks it from the object's runtime class."
+explanation:
+  intro: Both reuse a method name, but they are resolved at different times and follow different rules.
+  details:
+    - "Overloading: methods share a name but differ in the number, types or order of parameters. The return type alone cannot distinguish overloads. The choice is made at compile time from the static types of the arguments (JLS §15.12)."
+    - "Overload resolution runs in three phases: first without boxing or varargs, then with boxing/unboxing, then with varargs. Among the applicable methods of the first successful phase, the most specific one is chosen; if none is most specific, the call is ambiguous and does not compile."
+    - "Overriding: a subclass declares an instance method with the same signature as an inherited one. The call is compiled against the declared type, but at runtime the JVM runs the implementation of the object's actual class."
+    - "In other words: which overload is decided by argument types at compile time; which override is decided by the receiver's class at runtime. Java is single dispatch."
+  rules:
+    - "Overriding: same name and parameter types, covariant return allowed, access not narrower, no new or broader checked exceptions, not `static`, `final` or `private`."
+    - "Overloading: parameter lists must differ; return type, access and exceptions may be anything."
+    - "Always use `@Override`: it turns an accidental overload into a compile error."
+    - "Avoid overloads with the same number of parameters whose types could be confused, especially with boxing, generics or `null`."
+  takeaways:
+    - "When an overload looks surprising, look at the declared types of the arguments, not the runtime objects."
+    - "Prefer distinct names (`writeInt`, `writeLong`) over confusing overloads."
+examples:
+  - title: How the compiler picks an overload
+    description: Declared types, widening before boxing, varargs last, and an ambiguous `null`.
+    code: resolution
+  - title: Overload versus override
+    description: A subclass method with a narrower parameter type overloads instead of overriding.
+    code: overloadVsOverride
+pitfalls:
+  - title: equals(MyType) instead of equals(Object)
+    why: "It overloads `equals`. Collections call `equals(Object)`, which still compares identity, so lookups fail."
+    fix: "Declare `equals(Object o)` with `@Override`, and check the type inside."
+    code: equalsOverload
+  - title: Expecting overloads to use the runtime type
+    why: "With `Object o = \"x\"`, `print(o)` calls `print(Object)`, even though `print(String)` exists, because overloads are chosen at compile time."
+    fix: Use overriding (polymorphism) or pattern matching when behavior must depend on the runtime type.
+    code: resolution
+useCases:
+  - title: Convenience overloads
+    scenario: "A logging API offers `log(String)`, `log(String, Object...)` and `log(String, Throwable)`."
+    why: Callers write the simplest call for their case, and all overloads delegate to one implementation.
+  - title: Framework extension points
+    scenario: "A Spring `OncePerRequestFilter` subclass overrides `doFilterInternal`."
+    why: The framework calls the method on the base type and runtime dispatch runs your override.
+questions:
+  common:
+    - question: What is the difference between overloading and overriding?
+      answer:
+        - "Overloading: same name, different parameter lists, usually in the same class; resolved at compile time from argument types."
+        - "Overriding: a subclass redefines an inherited instance method with the same signature; resolved at runtime from the object's class."
+        - "Overloading is sometimes called static polymorphism, overriding dynamic polymorphism."
+    - question: Can you overload a method by changing only its return type?
+      answer:
+        - "No. The signature used for overloading is the name plus parameter types; two methods differing only in return type do not compile."
+        - "The compiler could not choose between them when the result is ignored, for example `calculate();`."
+    - question: Which method runs for `print(5)` if `print(long)` and `print(Integer)` both exist?
+      answer:
+        - "`print(long)`. Phase 1 of overload resolution allows primitive widening but not boxing, and `int` to `long` is widening."
+        - "Boxing is only considered if phase 1 finds nothing. This rule kept pre-Java-5 code behaving the same after autoboxing was added."
+      code: resolution
+    - question: Can you override a static method or overload a static method?
+      answer:
+        - "Overload: yes, static methods can be overloaded like any method."
+        - "Override: no. A static method with the same signature in a subclass hides the parent method, and the version called depends on the declared type."
+  deep:
+    - question: "A subclass declares `greet(Dog)` while the parent has `greet(Animal)`. What does `Animal a = new Dog(); a.greet(new Dog())` call?"
+      answer:
+        - "The parent's `greet(Animal)`. The compiler only looks at the methods of `Animal`, the declared type of `a`, and finds `greet(Animal)`."
+        - "At runtime, the JVM looks for an override of `greet(Animal)` in `Dog` and finds none, because `greet(Dog)` is an overload."
+        - "This is why Java is called single dispatch: only the receiver's runtime type matters, not the arguments'. The visitor pattern is the classic workaround for double dispatch."
+      code: overloadVsOverride
+    - question: Why is `print(null)` ambiguous when `print(String)` and `print(Integer)` exist, but not with `print(Object)` and `print(String)`?
+      answer:
+        - "`null` is applicable to every reference type, so all three methods are candidates."
+        - "With `Object` and `String`, `String` is more specific (a subtype of `Object`), so it is chosen."
+        - "`String` and `Integer` are unrelated, so neither is more specific and the call does not compile. A cast such as `print((String) null)` resolves it."
+      code: resolution
+    - question: How do generics and type erasure affect overloading?
+      answer:
+        - "`void f(List<String> l)` and `void f(List<Integer> l)` cannot coexist: after erasure both are `f(List)`, a name clash error."
+        - "Overloads must differ after erasure, so use different names or parameter types instead."
+    - question: What are bridge methods, and when does the compiler generate them?
+      answer:
+        - "When a class overrides a generic method with a more specific type, such as `compareTo(Money)` implementing `Comparable<Money>`, erasure leaves the interface with `compareTo(Object)`."
+        - "`javac` generates a synthetic bridge method `compareTo(Object)` that casts and calls `compareTo(Money)`, so dynamic dispatch through the interface still works."
+        - "Bridges are also generated for covariant return types. They show up in stack traces and reflection as synthetic methods."

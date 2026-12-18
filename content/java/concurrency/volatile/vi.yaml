@@ -1,0 +1,112 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: volatile
+description: Tính hiển thị và thứ tự của một biến giữa các thread.
+reminder: "Một lần ghi vào trường `volatile` được nhìn thấy bởi mọi lần đọc trường đó sau này, và các lần ghi trước nó cũng trở nên hiển thị. `volatile` không làm các thao tác phức hợp như `count++` trở thành nguyên tử."
+explanation:
+  intro: "Thread có thể giữ giá trị trong thanh ghi hoặc cache, và trình biên dịch cùng CPU có thể sắp xếp lại các thao tác bộ nhớ. `volatile` báo cho JVM rằng trường này được dùng chung, nên việc đọc và ghi nó không được cache hay sắp xếp lại theo cách phá vỡ các đảm bảo của Java Memory Model."
+  details:
+    - "Tính hiển thị: trong Java Memory Model (JLS §17.4.5), một lần ghi vào biến volatile happens-before mọi lần đọc sau đó của chính biến đó. Thread đọc trường volatile luôn thấy lần ghi mới nhất."
+    - "Thứ tự: vì happens-before có tính bắc cầu, mọi thứ thread A ghi trước khi ghi trường volatile sẽ hiển thị với thread B sau khi B đọc trường đó và thấy giá trị ấy. Đây là cách một cờ volatile công bố an toàn các dữ liệu khác không phải volatile."
+    - "Tính nguyên tử: đọc và ghi trường volatile là nguyên tử, kể cả `long` và `double`, vốn có thể bị tách thành hai nửa 32 bit khi ghi thường (JLS §17.7). Nhưng thao tác đọc-sửa-ghi như `count++` vẫn là hai lần truy cập riêng biệt, và có thể mất cập nhật."
+    - "Không có `volatile`, JIT được phép đưa lần đọc trường ra khỏi vòng lặp, nên `while (!stop)` có thể quay mãi kể cả khi thread khác đã đặt `stop = true`."
+  rules:
+    - Dùng `volatile` khi một thread ghi giá trị và các thread khác đọc, hoặc khi mỗi lần ghi không phụ thuộc vào giá trị hiện tại.
+    - "Không dùng nó cho check-then-act hay đọc-sửa-ghi. Hãy dùng lớp atomic, `synchronized` hoặc lock."
+    - "Tham chiếu hoặc mảng volatile chỉ làm bản thân tham chiếu là volatile, không phải các trường của đối tượng hay phần tử của mảng."
+    - "Double-checked locking chỉ đúng khi trường instance là `volatile`."
+  takeaways:
+    - "Phù hợp: cờ dừng/trạng thái, công bố đối tượng bất biến, giá trị được đọc nhiều hơn ghi rất nhiều."
+    - "Với bộ đếm và bộ cộng dồn, hãy dùng `AtomicInteger`, `AtomicLong` hoặc `LongAdder`."
+    - Truy cập volatile rẻ hơn lấy lock, nhưng không miễn phí; nó hạn chế việc sắp xếp lại và tối ưu cache.
+  note: "`volatile` cho tính hiển thị và thứ tự; `synchronized` cho tính hiển thị, thứ tự và loại trừ lẫn nhau. Nếu cần nhiều bước trông như một bước, bạn cần loại trừ lẫn nhau."
+examples:
+  - title: Cờ dừng
+    description: Một thread ghi, thread khác đọc. Cách dùng kinh điển và đúng.
+    code: stopFlag
+  - title: Công bố dữ liệu qua một lần ghi volatile
+    description: Chuỗi happens-before giúp trường thường cũng hiển thị.
+    code: happensBefore
+  - title: Công bố an toàn một đối tượng bất biến
+    description: Bên đọc luôn thấy đối tượng hoàn chỉnh, và là đối tượng mới nhất.
+    code: publish
+pitfalls:
+  - title: Dùng volatile cho bộ đếm
+    why: "`count++` đọc, cộng rồi ghi. Hai thread có thể đọc cùng một giá trị và cùng ghi giá trị + 1, làm mất một lần tăng."
+    fix: Dùng `AtomicInteger.incrementAndGet()`, `LongAdder` khi tranh chấp cao, hoặc lock.
+    code: notAtomic
+  - title: Cho rằng phần tử mảng là volatile
+    why: "Đánh dấu trường mảng là `volatile` chỉ áp dụng cho tham chiếu. Đọc và ghi phần tử là truy cập thường."
+    fix: Dùng `AtomicIntegerArray`, `AtomicLongArray` hoặc `AtomicReferenceArray`, hoặc bảo vệ mảng bằng lock.
+    code: volatileArray
+  - title: Check-then-act trên trường volatile
+    why: "`if (instance == null) instance = new X()` có thể chạy ở hai thread cùng lúc; cả hai thấy null và cùng tạo instance."
+    fix: Dùng double-checked locking với `synchronized`, `AtomicReference.compareAndSet`, hoặc lớp holder cho singleton khởi tạo lười.
+    code: dcl
+useCases:
+  - title: Dừng an toàn
+    scenario: Một thread consumer lấy dữ liệu từ hàng đợi trong vòng lặp, và một endpoint quản trị phải dừng được nó.
+    why: Cờ volatile `running` được thread của endpoint ghi và consumer chắc chắn thấy, không cần lock trong vòng lặp nóng.
+    code: stopFlag
+  - title: Cấu hình nạp lại nóng
+    scenario: Một service nạp lại feature flag mỗi phút, trong khi các thread xử lý request đọc chúng liên tục.
+    why: Tạo một `Config` bất biến mới và gán vào trường volatile sẽ công bố nó an toàn; bên đọc không bao giờ lock và không bao giờ thấy đối tượng dựng dở.
+    code: publish
+questions:
+  common:
+    - question: "`volatile` đảm bảo điều gì, và không đảm bảo điều gì?"
+      answer:
+        - "Tính hiển thị: đọc trường volatile thấy lần ghi gần nhất vào nó từ bất kỳ thread nào."
+        - "Thứ tự: các lần ghi trước một lần ghi volatile sẽ hiển thị với thread đọc volatile đó sau này và thấy giá trị đã ghi (happens-before)."
+        - "Đọc và ghi chính trường đó là nguyên tử, kể cả `long` và `double`."
+        - "Không đảm bảo: tính nguyên tử của thao tác phức hợp như `count++` hay check-then-act, và loại trừ lẫn nhau."
+    - question: Khác nhau giữa `volatile` và `synchronized`?
+      answer:
+        - "`volatile` áp dụng cho một trường và cho tính hiển thị, thứ tự với việc đọc ghi trường đó. Nó không bao giờ chặn thread."
+        - "`synchronized` áp dụng cho một khối code và cho loại trừ lẫn nhau cùng tính hiển thị tương tự: unlock một monitor happens-before mọi lần lock sau đó trên monitor ấy."
+        - "Dùng `volatile` cho các lần ghi đơn độc lập như cờ; dùng `synchronized` (hoặc lock hay lớp atomic) khi cập nhật phụ thuộc giá trị hiện tại hoặc liên quan nhiều trường."
+    - question: "`count++` trên `int` volatile có an toàn luồng không? Vì sao, và sửa thế nào?"
+      answer:
+        - "Không. `count++` gồm đọc, cộng và ghi. Hai thread có thể cùng đọc 5 và cùng ghi 6."
+        - "`volatile` chỉ làm mỗi lần đọc và mỗi lần ghi hiển thị; nó không làm ba bước thành không thể chia cắt."
+        - "Cách sửa: `AtomicInteger.incrementAndGet()` (vòng lặp CAS), `LongAdder` khi tranh chấp cao, hoặc `synchronized`."
+      code: notAtomic
+    - question: Vì sao double-checked locking cần `volatile`?
+      answer:
+        - "`instance = new Client()` gồm cấp phát bộ nhớ, chạy constructor và ghi tham chiếu. Không có quan hệ happens-before, thread khác có thể thấy tham chiếu trước khi thấy các lần ghi của constructor."
+        - "Thread đó bỏ qua khối `synchronized` (vì tham chiếu khác null) và dùng một đối tượng được khởi tạo dở dang."
+        - "Khai báo trường là `volatile` (đúng từ Java 5, JSR-133) khiến các lần ghi của constructor happens-before mọi lần đọc thấy tham chiếu. Lớp holder (`static class Holder { static final Client I = new Client(); }`) là cách khởi tạo lười đơn giản hơn."
+      code: dcl
+    - question: Khi nào bạn dùng `volatile` trong code thực tế?
+      answer:
+        - "Cờ vòng đời như `running` hay `shutdownRequested`."
+        - "Công bố một snapshot bất biến (cấu hình, bảng định tuyến) được thay thế toàn bộ."
+        - "Trường instance trong double-checked locking."
+        - "Giá trị có một bên ghi và nhiều bên đọc, như giá mới nhất từ một nguồn dữ liệu."
+  deep:
+    - question: Giải thích happens-before, và vì sao một lần ghi volatile có thể làm các trường không volatile trở nên hiển thị.
+      answer:
+        - "Happens-before là quan hệ trong JMM đảm bảo tác động của một hành động hiển thị với hành động khác. Nguồn gồm thứ tự chương trình trong một thread, unlock monitor trước lần lock sau, ghi volatile trước lần đọc sau của nó, `Thread.start()` và `Thread.join()`."
+        - "Nó có tính bắc cầu. Nếu thread A ghi `data = 42` rồi ghi volatile `ready = true`, và thread B đọc `ready` là true, thì lần ghi `data` của A happens-before lần đọc `data` của B, nên B thấy 42."
+        - "Điều này gọi là piggybacking. Nó chỉ đúng khi B thực sự quan sát được giá trị do lần ghi volatile của A tạo ra."
+      code: happensBefore
+    - question: "Không có `volatile`, `while (!stop) { }` có thể lặp mãi sau khi thread khác đặt `stop = true` không? Vì sao?"
+      answer:
+        - "Có. Không có quan hệ happens-before, JMM không yêu cầu thread đọc phải thấy lần ghi đó."
+        - "Thực tế, trình biên dịch JIT có thể đưa lần đọc ra ngoài vòng lặp, biến nó thành `if (!stop) while (true) { }`. JLS §17.3 đưa ra ví dụ tương tự với cờ `done` được kiểm tra quanh `Thread.sleep`."
+        - "Việc nó có treo thật hay không phụ thuộc vào JIT và nội dung vòng lặp, khiến lỗi xuất hiện thất thường. `volatile` cấm việc đưa lần đọc ra ngoài."
+    - question: "`volatile` được cài đặt ở mức phần cứng như thế nào?"
+      answer:
+        - "JIT sinh memory barrier ngăn trình biên dịch và CPU sắp xếp lại truy cập volatile với các thao tác bộ nhớ xung quanh, và không bao giờ giữ trường volatile trong thanh ghi giữa các lần đọc."
+        - "Trên x86, vốn đã giữ hầu hết các thứ tự, đọc volatile là một lệnh load thường. Ghi volatile được theo sau bởi một fence đầy đủ (HotSpot dùng lệnh có tiền tố `lock`) để ngăn sắp xếp lại store-load. [verify: lệnh barrier chính xác HotSpot sinh ra trên kiến trúc CPU của bạn]"
+        - "Trên kiến trúc yếu hơn như ARM, cả load và store đều cần barrier hoặc lệnh acquire/release, nên volatile tốn kém hơn."
+    - question: Đọc `long` volatile có đảm bảo nguyên tử không? Còn `long` thường?
+      answer:
+        - "Đọc hoặc ghi `long` hay `double` volatile luôn là nguyên tử."
+        - "Với `long` và `double` không volatile, JLS §17.7 cho phép một lần ghi bị tách thành hai lần ghi 32 bit, nên bên đọc có thể thấy nửa giá trị này và nửa giá trị kia (word tearing)."
+        - "Trên JVM 64 bit điều này hầu như không xảy ra trong thực tế, nhưng ngôn ngữ không đảm bảo; tham chiếu và các kiểu nguyên thủy khác thì luôn nguyên tử."
+    - question: "Khi nào bạn chọn `volatile` thay vì `AtomicReference`, `synchronized` hoặc `VarHandle`?"
+      answer:
+        - "`volatile`: một bên ghi, hoặc các lần ghi không phụ thuộc giá trị hiện tại. Rẻ và đơn giản nhất."
+        - "`AtomicReference`/`AtomicInteger`: khi giá trị mới phụ thuộc giá trị cũ; chúng có thêm `compareAndSet` và `updateAndGet`."
+        - "`synchronized` hoặc `Lock`: khi nhiều trường phải đổi cùng nhau, hoặc một chuỗi bước phải được thực hiện độc quyền."
+        - "`VarHandle` (Java 9): cho code thư viện cần ngữ nghĩa volatile hoặc acquire/release trên một trường hay phần tử mảng cụ thể mà không cần đối tượng bao."

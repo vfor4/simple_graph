@@ -1,0 +1,88 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: Ưu tiên Composition hơn kế thừa
+description: Tái sử dụng hành vi mà không cần cây kế thừa mong manh.
+reminder: "Kế thừa gắn lớp con vào cài đặt của lớp cha (is-a). Composition giữ một đối tượng khác làm trường và ủy quyền cho nó (has-a), chỉ phụ thuộc vào API công khai. Hãy ưu tiên composition, trừ khi lớp con thực sự là kiểu con thay thế được của một lớp được thiết kế để kế thừa."
+explanation:
+  intro: Cả hai đều tái sử dụng code. Kế thừa làm điều đó bằng cách trở thành kiểu con; composition bằng cách gọi một đối tượng khác.
+  details:
+    - "Kế thừa phá vỡ đóng gói: lớp con phụ thuộc vào cách lớp cha được cài đặt, kể cả việc lớp cha tự gọi phương thức nào của chính nó (\"self-use\"). Một thay đổi trong phiên bản mới của lớp cha có thể làm hỏng lớp con dù lớp con không đổi gì. Đây là vấn đề lớp cơ sở mong manh (fragile base class)."
+    - "Với composition, lớp bên ngoài giữ tham chiếu tới một đối tượng của lớp kia và chuyển tiếp lời gọi tới nó. Các lời gọi nội bộ của đối tượng bên trong không bao giờ tới lớp bên ngoài, nên cài đặt của nó có thể thay đổi thoải mái."
+    - "Composition còn làm việc với interface: lớp bao có thể nhận mọi cài đặt (`HashSet`, `TreeSet`) và thêm hành vi xung quanh. Đây là mẫu decorator, được dùng trong `Collections.unmodifiableList` và các stream của `java.io`."
+    - "Composition cho phép cấu hình hành vi lúc chạy (mẫu strategy) và dễ thay bằng đối tượng giả trong test, còn kế thừa cố định hành vi lúc biên dịch."
+  rules:
+    - "Chỉ dùng kế thừa cho quan hệ is-a thật sự, tuân theo nguyên lý thay thế Liskov."
+    - "Chỉ kế thừa các lớp được thiết kế và ghi tài liệu cho kế thừa (ví dụ `AbstractList`), hoặc lớp của chính bạn trong cùng package."
+    - "Nếu một lớp không được thiết kế để kế thừa, hãy đặt nó là `final` và cung cấp interface thay thế."
+  takeaways:
+    - "Lập trình theo interface, inject các cộng tác viên qua constructor."
+    - "Lớp chuyển tiếp tốn nhiều code hơn, nhưng IDE hoặc `@Delegate` của Lombok có thể sinh phần chuyển tiếp."
+  note: "Effective Java (Item 18) đưa ra ví dụ `HashSet` đếm số phần tử: override cả `add` và `addAll` sẽ đếm gấp đôi vì `addAll` gọi `add`."
+examples:
+  - title: Vấn đề lớp cơ sở mong manh
+    description: Lớp con hỏng vì cách lớp cha được cài đặt.
+    code: fragileBase
+  - title: Cùng tính năng bằng composition
+    description: Lớp bao chuyển tiếp làm việc với mọi `Set` và không bị hỏng bởi chi tiết bên trong.
+    code: forwarding
+  - title: Hành vi qua các cộng tác viên
+    description: Strategy được inject, nên có thể hoán đổi hoặc thay bằng đối tượng giả.
+    code: strategy
+pitfalls:
+  - title: Kế thừa lớp cụ thể để thêm tính năng
+    why: Lớp con dựa vào việc tự gọi không được ghi tài liệu của lớp cha. Khi cài đặt của lớp cha thay đổi, lớp con hoạt động sai mà không báo lỗi.
+    fix: Bao lớp đó lại và ủy quyền cho nó, cài đặt một interface chung.
+    code: fragileBase
+  - title: Cây kế thừa quá sâu
+    why: "`BaseController` → `AuthController` → `AuditedAuthController` rải hành vi qua nhiều tầng, và mỗi tổ hợp mới cần một lớp mới."
+    fix: Kết hợp các cộng tác viên nhỏ (kiểm tra quyền, ghi audit) và inject chúng.
+useCases:
+  - title: Decorator
+    scenario: Thêm cache, retry hoặc metrics quanh một HTTP client.
+    why: Mỗi lớp bao cài đặt cùng interface và chuyển tiếp tới lớp tiếp theo, nên có thể xếp chồng theo thứ tự bất kỳ.
+  - title: Strategy trong service
+    scenario: Quy tắc tính giá thay đổi theo từng chiến dịch.
+    why: Một `CheckoutService` có một `PricingPolicy` được cấu hình với quy tắc phù hợp, thay vì tạo lớp con của service cho mỗi chiến dịch.
+    code: strategy
+questions:
+  common:
+    - question: "\"Ưu tiên composition hơn kế thừa\" nghĩa là gì?"
+      answer:
+        - "Tái sử dụng hành vi bằng cách giữ một đối tượng khác và ủy quyền cho nó, thay vì kế thừa lớp của nó."
+        - "Composition chỉ phụ thuộc vào API công khai, nên không bị ảnh hưởng bởi chi tiết cài đặt của lớp kia."
+        - "Nó còn cho phép chọn và thay đổi cộng tác viên lúc chạy và trong test."
+    - question: Vấn đề lớp cơ sở mong manh là gì?
+      answer:
+        - "Lớp con phụ thuộc vào cài đặt của lớp cha, như phương thức nào gọi phương thức nào."
+        - "Khi lớp cha thay đổi ở phiên bản sau, lớp con có thể hỏng dù không bị sửa."
+        - "Ví dụ: lớp con của `HashSet` đếm số lần thêm ở cả `add` và `addAll` sẽ đếm gấp đôi, vì `addAll` được kế thừa gọi `add`."
+      code: fragileBase
+    - question: Khi nào kế thừa là lựa chọn đúng?
+      answer:
+        - "Khi lớp con thực sự là kiểu con (is-a) và thỏa mãn nguyên lý thay thế Liskov."
+        - "Khi lớp cha được thiết kế và ghi tài liệu cho kế thừa, như `AbstractList`, hoặc cả hai lớp đều do bạn kiểm soát."
+        - "Ví dụ: `ArrayIndexOutOfBoundsException extends IndexOutOfBoundsException`."
+    - question: Mẫu decorator liên quan tới composition thế nào?
+      answer:
+        - "Decorator cài đặt một interface và bao một đối tượng khác cùng interface, thêm hành vi trước hoặc sau khi chuyển tiếp."
+        - "`new BufferedReader(new InputStreamReader(socketStream))` và `Collections.synchronizedList(list)` là ví dụ trong JDK."
+  deep:
+    - question: Vì sao Effective Java nói "hãy thiết kế và ghi tài liệu cho kế thừa, nếu không thì cấm nó"?
+      answer:
+        - "Lớp dành cho kế thừa phải ghi rõ việc tự gọi: mỗi phương thức gọi những phương thức có thể override nào (thẻ `@implSpec` trong tài liệu JDK)."
+        - "Constructor không được gọi phương thức có thể override, và lớp phải được kiểm thử bằng cách viết lớp con."
+        - "Không có công sức đó, lớp con phụ thuộc vào hành vi tình cờ, nên mặc định an toàn là `final` hoặc constructor private."
+    - question: Composition có nhược điểm gì không?
+      answer:
+        - "Code chuyển tiếp: mọi phương thức của interface phải được ủy quyền, khá dài dòng."
+        - "Danh tính: lớp bao là một đối tượng khác, nên code dùng `==` hoặc các callback của chính đối tượng bên trong (\"self problem\") sẽ bỏ qua lớp bao."
+        - "Lớp bao không hợp với framework callback truyền `this` của đối tượng bên trong đi khắp nơi."
+    - question: Nguyên lý Liskov và kế thừa liên quan thế nào, với ví dụ thật trong JDK?
+      answer:
+        - "`java.util.Stack extends Vector` là lỗi thiết kế nổi tiếng: stack không phải vector, nhưng lại kế thừa `add(int, E)` và `remove(int)`, phá vỡ hành vi stack."
+        - "`Properties extends Hashtable<Object,Object>` cho phép phần tử không phải chuỗi mà chính các phương thức của nó không xử lý được."
+        - "Cả hai lẽ ra nên dùng composition; ngày nay `ArrayDeque` là stack được khuyến nghị."
+    - question: Composition giúp test tốt hơn kế thừa thế nào?
+      answer:
+        - "Cộng tác viên được inject qua constructor có thể thay bằng fake hoặc mock, nên unit test chỉ bao một lớp."
+        - "Với kế thừa, hành vi của lớp cha luôn đi kèm và không thay được nếu không tạo thêm lớp con."
+      code: strategy

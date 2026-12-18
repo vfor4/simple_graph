@@ -1,10 +1,10 @@
 import { useTranslation } from 'react-i18next'
-import type { TopicDefinition, TopicText } from '../../../content/types'
+import type { Topic, TopicText } from '../../../content/types'
 import { CodeBlock } from '../../CodeBlock/CodeBlock'
 import { RichText } from '../../RichText/RichText'
 import './sections.css'
 
-interface Props { useCases: NonNullable<TopicText['useCases']>; code: TopicDefinition['code'] }
+interface Props { useCases: NonNullable<TopicText['useCases']>; code: Topic['code'] }
 
 export function UseCasesSection({ useCases, code }: Props) {
   const { t } = useTranslation()
@@ -18,7 +18,7 @@ export function UseCasesSection({ useCases, code }: Props) {
             <dt className="is-positive">{t('useCase.why')}</dt>
             <dd><RichText text={useCase.why} /></dd>
           </dl>
-          {useCase.codeId && code[useCase.codeId] && <CodeBlock code={code[useCase.codeId]} />}
+          {useCase.code && code[useCase.code] && <CodeBlock code={code[useCase.code]} />}
         </li>
       ))}
     </ol>

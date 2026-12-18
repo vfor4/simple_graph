@@ -1,0 +1,88 @@
+# English text. Format: content/schema/lesson.schema.json
+title: Interface vs Abstract Class
+description: Choosing between a contract and a partial implementation.
+reminder: "An interface defines a contract that any class can add, and a class can implement many of them. An abstract class is a partial implementation with state and constructors, and a class can extend only one. Default to interfaces; use an abstract class to share state or a fixed algorithm."
+explanation:
+  intro: Both cannot be instantiated and both can declare abstract methods. They differ in what they may contain and in how many a class can use.
+  details:
+    - "An interface can have abstract methods, `default` and `static` methods (Java 8), `private` methods (Java 9), and constants (implicitly `public static final`). It cannot have instance fields or constructors. Its methods are implicitly `public` unless declared `private`."
+    - "An abstract class is a normal class marked `abstract`: it can have instance fields, constructors, methods of any access level, `final` methods and abstract methods."
+    - "A class extends at most one class but can implement any number of interfaces. Interfaces also can be added to existing classes without changing their hierarchy, which makes them better for types like `Comparable` or `AutoCloseable`."
+    - "Since Java 17, both can be `sealed` to restrict which classes may implement or extend them."
+  rules:
+    - "Use an interface to define a type or a capability (`Runnable`, `Comparable`, `List`)."
+    - "Use an abstract class when implementations share state, need a constructor, or must follow a fixed algorithm (template method)."
+    - "A default method cannot override `equals`, `hashCode` or `toString` from `Object`."
+    - "Adding an abstract method to a published interface breaks all implementations; adding a default method does not (but can still conflict)."
+  takeaways:
+    - "A common design is both: an interface for clients and an abstract \"skeletal\" class implementing it, like `List` and `AbstractList`."
+    - "Functional interfaces (one abstract method) can be implemented with lambdas; abstract classes cannot."
+examples:
+  - title: What an interface can contain
+    description: Abstract, default, static and private methods, plus constants.
+    code: interfaceFeatures
+  - title: Abstract class with a template method
+    description: Shared state, a constructor and a final algorithm with abstract steps.
+    code: templateMethod
+  - title: Interface plus skeletal implementation
+    description: Clients see the interface; implementers extend the abstract class.
+    code: skeletal
+pitfalls:
+  - title: Using an abstract class where an interface fits
+    why: The single-inheritance slot is spent, so implementing classes cannot extend anything else, and lambdas cannot be used.
+    fix: Define the type as an interface; add an abstract base class only if there is shared state.
+  - title: Putting state into interfaces through constants
+    why: "Fields in interfaces are always `public static final`. A mutable object in one, such as a `List`, is global shared state that every implementation can change."
+    fix: Keep only true constants in interfaces, or none at all; put state in classes.
+useCases:
+  - title: Plug-in contracts
+    scenario: "Notification channels: email, SMS and push, each from a different team."
+    why: "A `NotificationSender` interface lets any class participate, including ones that already extend a framework base class."
+    code: interfaceFeatures
+  - title: Shared workflow
+    scenario: Several file importers (CSV, Excel, XML) share timing, counting and error handling, and differ only in parsing and saving.
+    why: An abstract class holds the shared state and a final template method, so every importer runs the same steps.
+    code: templateMethod
+questions:
+  common:
+    - question: What is the difference between an interface and an abstract class in modern Java?
+      answer:
+        - "State: abstract classes can have instance fields and constructors; interfaces only constants."
+        - "Inheritance: one superclass, many interfaces."
+        - "Methods: interfaces have abstract, `default`, `static` and `private` methods, all non-private ones implicitly `public`; abstract classes can use any access level and `final` methods."
+        - "Purpose: an interface is a contract or capability; an abstract class is a partial implementation."
+    - question: Why were default methods added in Java 8?
+      answer:
+        - "To evolve interfaces without breaking existing implementations. The main driver was adding methods such as `forEach`, `stream` and `removeIf` to `Collection` and `Iterable` for lambdas."
+        - "Before Java 8, adding a method to an interface broke every class that implemented it."
+    - question: When would you choose an abstract class over an interface?
+      answer:
+        - "When subclasses share state (fields) or need common constructor logic."
+        - "When you want to enforce an algorithm with `final` methods and let subclasses fill in steps (template method)."
+        - "When you need non-public members that subclasses can use (`protected`)."
+      code: templateMethod
+    - question: Can an abstract class have a constructor? Can an interface?
+      answer:
+        - "An abstract class can and usually does: subclasses call it through `super(...)` to initialize its fields. It cannot be called with `new` directly."
+        - "An interface cannot: it has no instance state to initialize."
+  deep:
+    - question: Interfaces now have default methods. Is there still a reason to use abstract classes?
+      answer:
+        - "Yes. Default methods cannot hold state; they can only call other interface methods."
+        - "Interfaces cannot have `protected` or package-private methods, constructors or `final` methods, so they cannot enforce a template."
+        - "Default methods cannot implement `equals`, `hashCode` or `toString`, because a method from a class (including `Object`) always wins."
+    - question: Why can't a default method override `equals`, `hashCode` or `toString`?
+      answer:
+        - "Every class inherits these from `Object`, and the rule \"class methods win over interface defaults\" means the default would never be called."
+        - "So JLS §9.4.1.2 makes declaring such a default a compile-time error, to avoid misleading code."
+    - question: What is the skeletal implementation pattern, and where is it used in the JDK?
+      answer:
+        - "An interface defines the type, and an abstract class implements most of it on top of a few primitive methods."
+        - "Examples: `AbstractList`, `AbstractSet`, `AbstractMap` and `AbstractCollection`. Implementing `get` and `size` in `AbstractList` gives you a full read-only `List`."
+        - "Clients depend only on the interface, so classes that cannot extend the skeleton can still implement the interface directly."
+      code: skeletal
+    - question: How do sealed interfaces change the trade-off?
+      answer:
+        - "A sealed interface lists its permitted implementations, so the set is closed and known to the compiler."
+        - "With records as implementations, you get algebraic data types, and switch expressions can be exhaustive without a `default` branch."
+        - "This lets interfaces model closed hierarchies that used to need abstract classes with private constructors."

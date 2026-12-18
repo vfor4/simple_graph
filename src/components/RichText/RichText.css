@@ -5,3 +5,18 @@
   color: #5c46c2;
   font: 500 .92em 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
+
+.verify-mark {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  margin-inline: 2px;
+  padding: 1px 7px;
+  border: 1px dashed #e8b65c;
+  border-radius: 6px;
+  background: #fff8e8;
+  font-size: .9em;
+  color: #8a6420;
+}
+
+.verify-mark-label { font-size: .78em; font-weight: 700; letter-spacing: .6px; text-transform: uppercase; color: #c98a1c; }

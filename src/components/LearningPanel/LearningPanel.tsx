@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from 'motion/react'
-import type { TreeNode } from '../../data/tree'
-import { useTopicText } from '../../i18n/useTopicText'
+import type { TreeNode } from '../../content/tree'
+import { useTopicText } from '../../content'
 import { spring } from '../../lib/motion'
 import { TopicDetails } from './TopicDetails'
 import './LearningPanel.css'

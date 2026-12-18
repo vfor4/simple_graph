@@ -1,0 +1,92 @@
+# English text. Format: content/schema/lesson.schema.json
+title: Wrappers and Autoboxing
+description: Primitive wrappers, caching and boxing traps.
+reminder: "Each primitive has a wrapper class (`int` → `Integer`). Autoboxing converts between them automatically through `valueOf` and `intValue`. Wrappers can be `null`, are compared by reference with `==`, and some small values are cached."
+explanation:
+  intro: "Generics and collections work only with objects, so Java has wrapper classes: `Byte`, `Short`, `Integer`, `Long`, `Float`, `Double`, `Character` and `Boolean`. Since Java 5 the compiler inserts the conversions for you."
+  details:
+    - "Boxing compiles to `Integer.valueOf(i)`; unboxing compiles to `x.intValue()`. Unboxing a `null` reference throws `NullPointerException`."
+    - "`Integer.valueOf` returns cached instances for -128 to 127 (required by JLS §5.1.7). The upper bound of the `Integer` cache can be raised with `-XX:AutoBoxCacheMax`. `Byte`, `Short`, `Long` and `Character` (0 to 127) also cache small values, `Boolean` has two constants, and `Float`/`Double` have no cache."
+    - "Wrappers are immutable. `count++` on an `Integer` unboxes, adds, and boxes a new object, which is then assigned to the variable."
+    - "Overload resolution prefers methods that need no boxing (JLS §15.12.2): a call first tries matches without boxing or varargs, then with boxing, then with varargs."
+  rules:
+    - "Compare wrapper values with `equals` or by unboxing, never with `==`."
+    - "Watch for `null` wherever a wrapper is unboxed: map lookups, database columns, JSON fields."
+    - "Prefer primitives for local variables, counters and arithmetic; use wrappers only where an object or `null` is needed."
+    - "Use `Integer.valueOf` or autoboxing; the wrapper constructors are deprecated for removal."
+  takeaways:
+    - "Specialized streams (`IntStream`, `LongStream`) and primitive collections avoid boxing in hot code."
+    - "`Integer.compare` and `Integer.parseInt` work on primitives directly."
+  note: "A wrapper field in an entity or DTO (`Integer age`) can represent \"unknown\" as `null`; a primitive field cannot."
+examples:
+  - title: The Integer cache
+    description: Why `==` works for 127 and fails for 128.
+    code: cache
+  - title: Unboxing null
+    description: Two ways an innocent-looking line throws `NullPointerException`.
+    code: unboxingNpe
+pitfalls:
+  - title: Comparing wrappers with ==
+    why: "`==` on two `Integer` objects compares references. It happens to work for cached values in -128 to 127, so tests with small numbers pass and production with large ids fails."
+    fix: "Use `equals`, `Objects.equals`, or compare unboxed values."
+    code: cache
+  - title: NullPointerException from unboxing
+    why: "Any place that converts a `null` wrapper to a primitive throws: assignments, arithmetic, conditions, and the conditional operator when the other operand is a primitive."
+    fix: "Use `getOrDefault`, check for null, or keep values primitive end to end."
+    code: unboxingNpe
+  - title: Accidental boxing in loops
+    why: "A `Long` accumulator creates a new object on almost every iteration, adding allocation and GC pressure."
+    fix: Use primitive types for counters and accumulators.
+    code: loopBoxing
+useCases:
+  - title: Collections of numbers
+    scenario: "Storing user ids in a `List<Long>` or counts in a `Map<String, Integer>`."
+    why: "Generics need objects, so wrappers are required; autoboxing keeps the code readable."
+  - title: Optional database values
+    scenario: An entity has a nullable `discount` column.
+    why: "An `Integer` field can be `null` to mean \"no value\"; an `int` would silently become 0."
+questions:
+  common:
+    - question: "Why does `Integer a = 127, b = 127; a == b` give true, but the same with 128 gives false?"
+      answer:
+        - "Autoboxing calls `Integer.valueOf`, which returns cached instances for -128 to 127, so both variables reference the same object."
+        - "128 is outside the default cache, so two different objects are created and `==` compares references."
+        - "The cache range is guaranteed by JLS §5.1.7 for -128 to 127; the upper bound can be raised with `-XX:AutoBoxCacheMax`."
+      code: cache
+    - question: What is autoboxing, and how is it implemented?
+      answer:
+        - "Automatic conversion between primitives and their wrappers, added in Java 5."
+        - "The compiler inserts calls: boxing becomes `Integer.valueOf(x)`, unboxing becomes `x.intValue()`. Nothing happens at runtime that you could not write yourself."
+    - question: Where can autoboxing cause a `NullPointerException`?
+      answer:
+        - "Assigning a `null` wrapper to a primitive, for example `int n = map.get(key)` for a missing key."
+        - "Arithmetic or comparison with a `null` wrapper (`total + price`, `if (count > 0)`)."
+        - "The conditional operator: in `flag ? nullableInteger : 0`, the result type is `int`, so the `Integer` operand is unboxed even when it is the one chosen."
+      code: unboxingNpe
+    - question: "`List<Integer> list`: what does `list.remove(1)` remove?"
+      answer:
+        - "The element at index 1. `remove(int)` matches without boxing, and overload resolution prefers it over `remove(Object)`."
+        - "To remove the value 1, call `list.remove(Integer.valueOf(1))` or `list.remove((Object) 1)`."
+      code: removeOverload
+  deep:
+    - question: Explain the three phases of overload resolution and how boxing affects which method is chosen.
+      answer:
+        - "Phase 1: find applicable methods by strict or loose invocation without boxing/unboxing or varargs. Phase 2: allow boxing and unboxing. Phase 3: allow varargs (JLS §15.12.2)."
+        - "The first phase that finds any applicable method wins, then the most specific one is chosen."
+        - "So with `f(long)` and `f(Integer)`, calling `f(5)` picks `f(long)`: widening needs no boxing. This keeps pre-Java-5 code behaving the same."
+    - question: What is the performance cost of boxing, and how do you avoid it?
+      answer:
+        - "Each boxed value outside the cache is a heap object (typically 16 bytes for an `Integer` with compressed oops, versus 4 bytes for an `int`), and reading it is an extra indirection."
+        - "In hot loops this adds allocation and GC work. Escape analysis sometimes removes the allocation, but you cannot rely on it."
+        - "Use primitives, `IntStream`/`LongStream`, arrays, or primitive collection libraries."
+      code: loopBoxing
+    - question: "Why is `new Integer(5)` deprecated, and why does it matter for future Java versions?"
+      answer:
+        - "The constructors always create a new object, defeating the cache and identity-free use. They were deprecated in Java 9 and marked for removal in Java 16 (JEP 390)."
+        - "JEP 390 also introduced warnings for synchronizing on value-based classes, which include the wrappers."
+        - "Project Valhalla plans to make wrappers value classes without identity, so code relying on `==` or synchronizing on wrappers will break. [verify: Valhalla's status and target release]"
+    - question: What does `Long l = 1L; l.equals(1)` return, and why?
+      answer:
+        - "false. `1` is boxed to an `Integer`, and `Long.equals` returns true only for another `Long` with the same value."
+        - "Mixed wrapper types are never equal, which also bites in `Map<Long, ...>.get(1)`: an `int` key is boxed to `Integer` and finds nothing."
+        - "Use `1L` literals or `Long.valueOf` explicitly."

@@ -1,14 +1,14 @@
 import { useTranslation } from 'react-i18next'
-import type { TopicDefinition, TopicText } from '../../../content/types'
+import type { Topic, TopicAnimation } from '../../../content/types'
 import { CodeBlock } from '../../CodeBlock/CodeBlock'
 import { StepAnimation } from '../../StepAnimation/StepAnimation'
 import { SCENES } from '../../StepAnimation/scenes'
 import './sections.css'
 
 interface Props {
-  animation: NonNullable<TopicDefinition['animation']>
-  text: NonNullable<TopicText['animation']>
-  code: TopicDefinition['code']
+  animation: Omit<TopicAnimation, 'text'>
+  text: TopicAnimation['text'][keyof TopicAnimation['text']]
+  code: Topic['code']
   step: number
   onStepChange: (step: number) => void
 }
@@ -16,7 +16,7 @@ interface Props {
 export function AnimationSection({ animation, text, code, step, onStepChange }: Props) {
   const { t } = useTranslation()
   const Scene = SCENES[animation.scene]
-  const linkedCode = animation.codeId ? code[animation.codeId] : undefined
+  const linkedCode = animation.code ? code[animation.code] : undefined
   if (!Scene) return null
   return (
     <div className="section-stack">

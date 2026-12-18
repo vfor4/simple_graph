@@ -1,0 +1,112 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: String
+description: Chuỗi bất biến, string pool và cách nối chuỗi hiệu quả.
+reminder: "`String` là bất biến: mọi phương thức trông như thay đổi chuỗi đều trả về một `String` mới. Literal được dùng chung qua string pool, nên luôn so sánh nội dung bằng `equals`, không bao giờ dùng `==`. Hãy dựng chuỗi trong vòng lặp bằng `StringBuilder`."
+explanation:
+  intro: "`String` là một dãy bất biến các đơn vị mã UTF-16. Lớp này là `final`, và nội dung không thể thay đổi sau khi tạo; chính điều đó cho phép dùng pool, cache hash và chia sẻ an toàn giữa các thread."
+  details:
+    - "Từ Java 9 (compact strings, JEP 254), `String` lưu ký tự trong một `byte[]` cùng cờ coder: một byte mỗi ký tự khi mọi ký tự nằm trong Latin-1, hai byte (UTF-16) nếu không. Trước Java 9 nó dùng `char[]`."
+    - "Literal và biểu thức hằng lúc biên dịch được intern: các literal bằng nhau ở bất kỳ lớp nào đều trỏ tới cùng một thể hiện `String` trong pool. `new String(\"x\")` luôn tạo đối tượng mới, còn `intern()` trả về thể hiện trong pool. Từ Java 7, pool nằm trong heap thông thường, không còn ở PermGen."
+    - "Vì chuỗi bất biến, `hashCode` chỉ tính một lần và được cache, giúp `String` là key `HashMap` nhanh và an toàn. Tính bất biến cũng giúp chia sẻ chuỗi giữa các thread mà không cần đồng bộ."
+    - "`a + b` với chuỗi không phải hằng sẽ tạo `String` mới. Từ Java 9 (JEP 280), trình biên dịch sinh lời gọi `invokedynamic` tới `StringConcatFactory` thay vì chuỗi `StringBuilder`, nhưng trong vòng lặp mỗi `+=` vẫn sao chép toàn bộ kết quả đã dựng."
+  rules:
+    - So sánh nội dung bằng `equals` hoặc `equalsIgnoreCase`, không bao giờ dùng `==`.
+    - Các phương thức như `toUpperCase`, `replace` và `trim` trả về chuỗi mới; hãy dùng giá trị trả về.
+    - "Dùng `StringBuilder` để dựng chuỗi trong vòng lặp; `StringBuffer` là phiên bản cũ có đồng bộ và hiếm khi cần."
+    - "Dùng `String.join`, `Collectors.joining` hoặc `String.format`/`formatted` để ghép chuỗi dễ đọc."
+  takeaways:
+    - Tính bất biến mang lại chia sẻ an toàn, pool và hash code được cache, đổi lại mỗi thay đổi tạo ra đối tượng mới.
+    - "Trong code hiện đại, ưu tiên `strip`, `isBlank`, `repeat` và `lines` (Java 11) cùng text block (Java 15)."
+    - "Giữ bí mật như mật khẩu trong `char[]` có thể xóa được, không dùng `String`."
+  note: "So sánh bằng `==` đôi khi đúng với literal nhờ pool. Vì vậy lỗi chỉ xuất hiện với chuỗi đọc từ input, cơ sở dữ liệu hoặc được dựng lúc chạy."
+examples:
+  - title: String pool
+    description: Literal dùng chung một thể hiện; `new String` thì không; `intern` trả về thể hiện trong pool.
+    code: pool
+  - title: Hằng lúc biên dịch
+    description: Nối các hằng được trình biên dịch thực hiện, nên kết quả nằm trong pool.
+    code: constants
+  - title: Dựng chuỗi hiệu quả
+    description: "`+=` lặp lại trong vòng lặp có độ phức tạp bậc hai; `StringBuilder` là tuyến tính."
+    code: builder
+  - title: API String hiện đại
+    description: Các phương thức Java 11 và text block của Java 15.
+    code: modernApi
+pitfalls:
+  - title: So sánh chuỗi bằng ==
+    why: "`==` so sánh tham chiếu. Nó có thể đúng với literal nhờ pool, rồi sai với chuỗi từ input người dùng hoặc `substring`."
+    fix: "Dùng `equals`. Để tránh `NullPointerException`, đặt hằng ở trước (`\"admin\".equals(role)`) hoặc dùng `Objects.equals`."
+    code: pool
+  - title: Bỏ qua giá trị trả về
+    why: "Chuỗi là bất biến, nên chỉ gọi `s.toUpperCase()` không làm thay đổi `s`."
+    fix: Gán lại kết quả, ví dụ `s = s.toUpperCase()`.
+    code: immutable
+  - title: Nối chuỗi trong vòng lặp
+    why: Mỗi `+=` tạo chuỗi mới và sao chép mọi ký tự trước đó, nên dựng chuỗi từ n phần tốn O(n²).
+    fix: Dùng `StringBuilder`, `String.join` hoặc `Collectors.joining`.
+    code: builder
+useCases:
+  - title: Key của map và định danh
+    scenario: Cache, cấu hình và trường JSON được tra cứu bằng key dạng chuỗi.
+    why: "Tính bất biến và `hashCode` được cache giúp chuỗi là key an toàn, nhanh, với hash không thể đổi khi đang nằm trong map."
+  - title: Xử lý mật khẩu
+    scenario: Một form đăng nhập hoặc CLI đọc mật khẩu và kiểm tra nó.
+    why: "`char[]` có thể ghi đè sau khi dùng; `String` nằm lại trong bộ nhớ, có thể trong pool hay heap dump, cho đến khi được thu gom. Đó là lý do `Console.readPassword` trả về `char[]`."
+    code: password
+questions:
+  common:
+    - question: Vì sao `String` trong Java là bất biến?
+      answer:
+        - "Pool: literal chỉ có thể dùng chung an toàn khi không ai thay đổi được chúng."
+        - "Cache hash: hash code chỉ tính một lần, giúp `String` là key `HashMap` hiệu quả và an toàn."
+        - "Bảo mật: chuỗi được dùng cho tên lớp, đường dẫn file, URL và thông tin đăng nhập; giá trị đã được code bảo mật kiểm tra thì người gọi không thể đổi sau đó."
+        - "An toàn luồng: đối tượng bất biến có thể chia sẻ giữa các thread mà không cần đồng bộ."
+    - question: "String pool là gì, và `new String(\"java\")` tạo ra bao nhiêu đối tượng?"
+      answer:
+        - "Pool là bảng toàn JVM chứa các thể hiện `String` duy nhất. Literal và biểu thức hằng được lấy từ đó, còn `intern()` thêm vào pool hoặc trả về thể hiện đã có."
+        - "`new String(\"java\")` luôn tạo một đối tượng mới trên heap. Literal `\"java\"` là đối tượng thứ hai trong pool, được tạo khi literal được phân giải lần đầu, trừ khi chuỗi bằng nó đã có sẵn trong pool."
+        - "Vậy câu trả lời là: một hoặc hai, và mỗi lần thực thi biểu thức tạo thêm một đối tượng mới."
+    - question: Khác nhau giữa `String`, `StringBuilder` và `StringBuffer`?
+      answer:
+        - "`String` là bất biến; mỗi thay đổi sinh ra đối tượng mới."
+        - "`StringBuilder` là bộ đệm có thể thay đổi, không đồng bộ, là lựa chọn đúng để dựng chuỗi trong một thread."
+        - "`StringBuffer` có cùng API nhưng các phương thức là `synchronized`. Nó có từ Java 1.0 và hiếm khi cần, vì chuỗi đang dựng gần như luôn chỉ thuộc một thread."
+    - question: "Kết quả của `\"a\" + \"b\" == \"ab\"` là gì, và thay đổi thế nào nếu một phần là biến?"
+      answer:
+        - "`\"a\" + \"b\"` là biểu thức hằng, được trình biên dịch gộp thành literal `\"ab\"`, nên `==` là true."
+        - "Biến cục bộ `final` khởi tạo bằng literal là biến hằng, nên `a + \"b\"` vẫn là biểu thức hằng và cũng là true."
+        - "Với biến không final, phép nối diễn ra lúc chạy và tạo đối tượng mới, nên `==` là false (và `intern()` sẽ khiến nó thành true)."
+      code: constants
+    - question: Vì sao nối bằng `+` trong vòng lặp chậm, và trình biên dịch làm gì với `+`?
+      answer:
+        - "Mỗi vòng lặp tạo `String` mới và sao chép mọi ký tự đã dựng, nên n vòng lặp tốn O(n²) thời gian và tạo n đối tượng trung gian."
+        - "Đến Java 8, `javac` biên dịch `+` thành chuỗi `StringBuilder` cho mỗi biểu thức. Từ Java 9 (JEP 280) nó sinh `invokedynamic` tới `StringConcatFactory`, cho phép JVM chọn chiến lược. Cả hai đều không tái sử dụng bộ đệm giữa các vòng lặp."
+        - "Hãy dùng một `StringBuilder` bên ngoài vòng lặp, hoặc `String.join`/`Collectors.joining`."
+      code: builder
+  deep:
+    - question: "Từ Java 9, `String` được lưu trong bộ nhớ thế nào, và điều đó ảnh hưởng gì tới `length()` và `charAt`?"
+      answer:
+        - "Compact strings (JEP 254): một `byte[] value` cùng trường `coder`. Chuỗi có mọi ký tự nằm trong Latin-1 dùng một byte mỗi ký tự, chuỗi khác dùng hai byte (UTF-16). Điều này giảm gần một nửa bộ nhớ với văn bản chủ yếu là ASCII."
+        - "API không đổi: `length()` và `charAt` vẫn đếm đơn vị mã UTF-16, không phải ký tự Unicode."
+        - "Vì vậy một ký tự nằm ngoài Basic Multilingual Plane, như emoji, có `length()` là 2. Dùng `codePointCount` hoặc `codePoints()` để đếm ký tự thật."
+    - question: "Rò rỉ bộ nhớ do `substring` là gì, và nó còn tồn tại không?"
+      answer:
+        - "Trước Java 7 update 6, `substring` trả về `String` mới dùng chung `char[]` của chuỗi gốc với offset và count. Giữ một substring nhỏ của chuỗi rất lớn sẽ giữ cả mảng sống."
+        - "Từ 7u6, `substring` sao chép các ký tự được chọn sang mảng mới, nên không còn rò rỉ, nhưng mỗi lần gọi tốn O(độ dài substring)."
+        - "Cách xử lý cũ là `new String(big.substring(...))`, ngày nay không còn cần."
+    - question: String pool nằm ở đâu, và chuỗi đã intern có bị garbage collect không?
+      answer:
+        - "Từ Java 7, chuỗi được intern nằm trong heap thông thường (trước đó ở PermGen, vốn có kích thước cố định nên gây `OutOfMemoryError: PermGen space` khi dùng `intern()` nhiều)."
+        - "Pool là bảng băm chứa tham chiếu mà garbage collector xử lý như tham chiếu yếu, nên chuỗi trong pool không còn được tham chiếu ở nơi khác vẫn có thể bị thu gom. Literal vẫn còn được tham chiếu khi lớp dùng chúng còn được nạp."
+        - "Kích thước của nó có thể chỉnh bằng `-XX:StringTableSize`. G1 cũng có `-XX:+UseStringDeduplication`, khử trùng lặp các mảng bên dưới của chuỗi bằng nhau, chứ không phải các đối tượng `String`."
+    - question: Vì sao nên lưu mật khẩu trong `char[]` thay vì `String`?
+      answer:
+        - "`String` không thể xóa. Nó nằm trong bộ nhớ cho tới khi được thu gom, và có thể bị GC sao chép hoặc được intern, nên có thể xuất hiện trong heap dump hay khi kiểm tra bộ nhớ."
+        - "`char[]` có thể ghi đè bằng `Arrays.fill` ngay sau khi dùng, rút ngắn thời gian bị lộ."
+        - "JDK làm theo cách này: `Console.readPassword` và `JPasswordField.getPassword` trả về `char[]`. Nó giảm rủi ro chứ không loại bỏ hoàn toàn."
+      code: password
+    - question: "`switch` trên `String` hoạt động bên dưới như thế nào?"
+      answer:
+        - "Trình biên dịch switch trên `s.hashCode()` trước, rồi kiểm tra `equals` với các nhãn case có cùng hash, vì các chuỗi khác nhau có thể trùng hash code."
+        - "Sau đó nó nhảy tới case khớp qua một switch thứ hai trên chỉ số. Vì vậy switch trên `null` ném `NullPointerException`, trừ khi có `case null` (pattern matching cho switch, Java 21)."
+        - "Chiến lược này là chi tiết cài đặt của `javac`, nhưng hành vi quan sát được, ngữ nghĩa `equals` và NPE với null khi không có `case null`, là được đặc tả."

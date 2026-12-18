@@ -1,0 +1,84 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: Truyền tham trị
+description: Vì sao Java luôn sao chép giá trị, kể cả với tham chiếu đối tượng.
+reminder: "Java luôn truyền tham trị. Với kiểu nguyên thủy, giá trị là chính con số; với đối tượng, giá trị là một tham chiếu. Phương thức nhận bản sao của tham chiếu đó: nó có thể thay đổi đối tượng được trỏ tới, nhưng gán lại tham số không bao giờ ảnh hưởng tới biến của bên gọi."
+explanation:
+  intro: Khi gọi phương thức, mỗi biểu thức đối số được tính và giá trị của nó được sao chép vào một biến tham số mới (JLS §15.12.4.2). Java không có cách nào truyền chính biến.
+  details:
+    - "Với kiểu nguyên thủy, bản sao là giá trị, nên thay đổi tham số không ảnh hưởng tới bên gọi."
+    - "Với đối tượng, biến giữ một tham chiếu, và tham chiếu được sao chép. Bên gọi và phương thức có hai tham chiếu tới cùng một đối tượng. Gọi phương thức làm thay đổi trạng thái qua bất kỳ tham chiếu nào cũng thay đổi đối tượng dùng chung đó."
+    - "Gán đối tượng mới cho tham số chỉ chuyển hướng bản sao của phương thức. Biến của bên gọi vẫn trỏ tới đối tượng ban đầu. Đó là khác biệt so với truyền tham chiếu thật trong C++ (`void f(T& x)`), nơi phép gán sẽ thay đổi biến của bên gọi."
+  rules:
+    - "Phương thức không thể làm biến của bên gọi trỏ tới đối tượng khác, hay thay đổi biến nguyên thủy của bên gọi."
+    - Phương thức có thể thay đổi trạng thái của đối tượng mutable mà nó nhận.
+    - "Đối tượng bất biến như `String` và `Integer` hoàn toàn không thể thay đổi, nên truyền chúng thực chất là an toàn."
+  takeaways:
+    - Trả về giá trị mới thay vì cố sửa đối số.
+    - "Tạo bản sao phòng thủ cho đối số mutable mà bạn lưu lại, và cho trường mutable mà bạn trả ra ngoài."
+    - "Đánh dấu tham số là `final` (hoặc coi chúng là final) để quy tắc rõ ràng khi review code."
+examples:
+  - title: Gán lại và thay đổi trạng thái
+    description: Gán lại chỉ có tác dụng cục bộ; thay đổi trạng thái thì bên gọi thấy được.
+    code: reassign
+  - title: Vì sao swap không hoạt động
+    description: Phương thức swap chỉ hoán đổi các bản sao của chính nó.
+    code: swap
+pitfalls:
+  - title: Mong phương thức thay thế đối tượng của bên gọi
+    why: "Code như `void reset(List<String> list) { list = new ArrayList<>(); }` không có tác dụng gì với bên gọi, vì chỉ tham chiếu cục bộ thay đổi."
+    fix: "Trả về đối tượng mới (`list = reset()`), hoặc thay đổi đối tượng hiện có (`list.clear()`)."
+    code: reassign
+  - title: Lưu trực tiếp đối số mutable
+    why: Bên gọi vẫn giữ tham chiếu tới cùng đối tượng và có thể thay đổi trạng thái bên trong đối tượng của bạn sau đó.
+    fix: "Sao chép khi nhận vào (`List.copyOf`, `new ArrayList<>(list)`) và trả ra view không thể sửa hoặc bản sao."
+    code: defensiveCopy
+useCases:
+  - title: Đối tượng giá trị bất biến
+    scenario: Một lớp domain nhận danh sách thành viên nhóm từ controller.
+    why: "Biết rằng tham chiếu được dùng chung giúp bạn nhớ sao chép danh sách, để thay đổi sau này của bên gọi không lọt vào đối tượng."
+    code: defensiveCopy
+  - title: Phương thức điền vào đối tượng kết quả
+    scenario: Một parser nhận `List<Error>` và thêm mọi lỗi tìm thấy vào đó.
+    why: Phương thức thay đổi danh sách dùng chung, bên gọi thấy được, mà không cần trả về.
+questions:
+  common:
+    - question: Java truyền tham trị hay truyền tham chiếu?
+      answer:
+        - "Luôn truyền tham trị. Giá trị của biến đối tượng là một tham chiếu, và tham chiếu đó được sao chép vào tham số."
+        - "Vì vậy phương thức có thể thay đổi đối tượng qua bản sao, nhưng không thể khiến biến của bên gọi trỏ tới đối tượng khác."
+        - "Người ta hay nói \"đối tượng được truyền tham chiếu\" vì thay đổi hiển thị ra ngoài, nhưng bản thân tham chiếu được truyền theo giá trị."
+    - question: "Một phương thức nhận `List`, gọi `add`, rồi gán `list = new ArrayList<>()` và `add` tiếp. Bên gọi thấy gì?"
+      answer:
+        - "Bên gọi thấy lần `add` đầu, vì nó thay đổi đối tượng dùng chung."
+        - "Sau khi gán lại, tham số của phương thức trỏ tới danh sách mới. Lần `add` thứ hai đi vào danh sách mới đó, bên gọi không bao giờ thấy."
+    - question: Có viết được phương thức `swap(Integer a, Integer b)` hoán đổi biến của bên gọi trong Java không?
+      answer:
+        - "Không. Phương thức chỉ hoán đổi các bản sao tham số. `Integer` còn là bất biến, nên đối tượng cũng không thể thay đổi."
+        - "Cách khác: trả về cặp đã hoán đổi, hoán đổi phần tử của mảng hoặc list (`Collections.swap`), hoặc dùng một đối tượng chứa mutable."
+      code: swap
+    - question: Vì sao truyền `String` vào phương thức và thay đổi bên trong không ảnh hưởng tới bên gọi?
+      answer:
+        - "`String` là bất biến: mọi \"thay đổi\" như `s = s + \"x\"` tạo `String` mới và gán lại tham số cục bộ."
+        - "Gán lại tham số không bao giờ ảnh hưởng tới biến của bên gọi, nên bên gọi giữ nguyên chuỗi ban đầu."
+  deep:
+    - question: Bạn giải thích khác biệt giữa tham chiếu Java và C++ với người phỏng vấn thế nào?
+      answer:
+        - "Trong C++, `void f(Point& p)` khiến `p` là bí danh của biến bên gọi: `p = other` thay đổi biến của bên gọi."
+        - "Trong Java, tham chiếu giống một con trỏ được truyền theo giá trị: `p = other` chỉ đổi bản sao cục bộ, còn `p.x = 5` đổi đối tượng dùng chung."
+        - "Java cũng không có số học con trỏ và không có cách lấy địa chỉ của một biến."
+    - question: Vì sao vẫn cần bản sao phòng thủ dù Java truyền tham trị?
+      answer:
+        - "Vì giá trị được sao chép là tham chiếu, bên gọi và đối tượng của bạn dùng chung cùng một đối tượng mutable."
+        - "Nếu lưu trực tiếp, bên gọi có thể phá bất biến của bạn sau này. Nếu trả ra trường mutable, bên nhận có thể thay đổi nó."
+        - "Sao chép đầu vào mutable trong constructor trước khi kiểm tra hợp lệ (tránh lỗi time-of-check/time-of-use), và trả ra bản sao hoặc view không thể sửa."
+      code: defensiveCopy
+    - question: Lambda và anonymous class bắt biến cục bộ thế nào, và vì sao biến phải effectively final?
+      answer:
+        - "Lambda bắt giá trị của biến cục bộ, giống bản sao tham số. Lambda có thể chạy sau đó hoặc trên thread khác, khi stack frame của phương thức đã mất."
+        - "Nếu biến vẫn có thể thay đổi, bản sao và biến sẽ không khớp, nên trình biên dịch yêu cầu biến là final hoặc effectively final (JLS §15.27.2)."
+        - "Để cộng dồn kết quả, dùng đối tượng chứa mutable như `AtomicInteger`, hoặc tốt hơn là trả về giá trị từ stream."
+    - question: Truyền tham trị có nghĩa là truyền đối tượng lớn sẽ tốn kém không?
+      answer:
+        - "Không. Chỉ tham chiếu (thường 4 hoặc 8 byte, tùy compressed oops) được sao chép, không bao giờ là đối tượng."
+        - "Truyền một mảng nguyên thủy lớn cũng rẻ như vậy; chỉ tham chiếu được sao chép."
+        - "Đối số nguyên thủy cũng được sao chép, nhưng tối đa chỉ 8 byte."

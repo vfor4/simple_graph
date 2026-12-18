@@ -1,0 +1,87 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: Sealed Class
+description: Giới hạn những lớp được phép kế thừa một kiểu.
+reminder: "Lớp hoặc interface `sealed` liệt kê chính xác những lớp được kế thừa hoặc cài đặt nó (`permits`). Mỗi lớp con được phép phải là `final`, `sealed` hoặc `non-sealed`. Vì trình biên dịch biết mọi kiểu con, `switch` trên kiểu sealed có thể vét cạn mà không cần nhánh `default`."
+explanation:
+  intro: "Sealed class (Java 17, JEP 409) nằm giữa kế thừa mở và `final`: tác giả kiểm soát tập kiểu con, nên cây kế thừa mô hình hóa một tập lựa chọn đóng."
+  details:
+    - "Khai báo bằng `sealed` và liệt kê lớp con bằng `permits`. Nếu mọi lớp con nằm cùng file mã nguồn, có thể bỏ `permits` và trình biên dịch tự suy ra."
+    - "Lớp con được phép phải nằm cùng module, hoặc trong unnamed module thì cùng package. Mỗi lớp phải nói rõ cách tiếp tục cây: `final` (không có lớp con nữa), `sealed` (danh sách đóng riêng) hoặc `non-sealed` (mở lại)."
+    - "Record và enum ngầm định là final, nên kết hợp tự nhiên với sealed interface để tạo kiểu dữ liệu đại số: tổng của các kiểu tích."
+    - "Pattern matching cho `switch` (Java 21) dùng thông tin sealed để kiểm tra vét cạn. Thêm kiểu con mới biến mọi switch chưa vét cạn thành lỗi biên dịch, chỉ ra mọi chỗ phải xử lý nó."
+  rules:
+    - "Dùng kiểu sealed cho miền đóng: kết quả, sự kiện, lệnh, node của AST, trạng thái."
+    - "Tránh `default` trong switch trên kiểu sealed, để trình biên dịch báo được trường hợp còn thiếu."
+    - "Reflection cung cấp danh sách được phép qua `Class.isSealed()` và `getPermittedSubclasses()`."
+  takeaways:
+    - "Cây sealed thay thế mẫu visitor trong nhiều trường hợp."
+    - "Chúng còn ghi lại thiết kế: người đọc thấy mọi lựa chọn ở một chỗ."
+examples:
+  - title: Khai báo cây sealed
+    description: Kiểu con final, sealed và non-sealed.
+    code: declare
+  - title: Switch vét cạn
+    description: Không có nhánh default; thêm trường hợp mới sẽ lỗi biên dịch cho tới khi được xử lý.
+    code: exhaustive
+  - title: Cây biểu thức
+    description: Sealed interface, record và record pattern trong một file.
+    code: sameFile
+pitfalls:
+  - title: Thêm nhánh default vào switch trên kiểu sealed
+    why: "Với `default`, kiểu con mới được thêm sẽ âm thầm rơi vào nhánh default thay vì gây lỗi biên dịch."
+    fix: Liệt kê rõ mọi trường hợp và để trình biên dịch kiểm tra vét cạn.
+    code: exhaustive
+  - title: Dùng non-sealed thiếu cân nhắc
+    why: "Kiểu con `non-sealed` mở lại cây kế thừa, nên lớp nào cũng kế thừa được, và switch phải xử lý nó một cách tổng quát."
+    fix: Chỉ dùng cho điểm mở rộng có chủ ý, và giữ các kiểu con khác là final.
+    code: declare
+useCases:
+  - title: Mô hình hóa kết quả và lỗi
+    scenario: "Một lời gọi thanh toán trả về chấp nhận, từ chối hoặc đang chờ, mỗi loại có dữ liệu khác nhau."
+    why: "Sealed interface với các record buộc mọi bên gọi xử lý mọi kết quả, khác với enum trạng thái kèm các trường có thể null."
+    code: exhaustive
+  - title: Sự kiện và lệnh nghiệp vụ
+    scenario: Một aggregate đơn hàng xử lý các sự kiện `OrderPlaced`, `OrderPaid` và `OrderShipped`.
+    why: Switch vét cạn trên kiểu sự kiện sealed đảm bảo mọi sự kiện đều được áp dụng.
+questions:
+  common:
+    - question: Sealed class là gì, và giải quyết vấn đề gì?
+      answer:
+        - "Là lớp hoặc interface giới hạn những lớp khác được kế thừa hoặc cài đặt nó, bằng `sealed` và `permits` (chính thức ở Java 17)."
+        - "Chúng cho phép mô hình hóa tập lựa chọn đóng mà vẫn dùng kế thừa, và cho trình biên dịch kiểm tra code đã xử lý hết các lựa chọn."
+      code: declare
+    - question: Lớp con được phép phải khai báo gì?
+      answer:
+        - "Một trong `final` (không thể kế thừa), `sealed` (có permits riêng) hoặc `non-sealed` (mở cho mọi lớp con)."
+        - "Record và enum ngầm định là final, nên không cần thêm gì."
+        - "Nó cũng phải nằm cùng module, hoặc cùng package khi không có named module, và kế thừa trực tiếp kiểu sealed."
+    - question: Sealed class làm việc với switch thế nào?
+      answer:
+        - "Pattern matching cho `switch` (Java 21) biết mọi kiểu con được phép, nên switch bao hết chúng là vét cạn và không cần `default`."
+        - "Nếu thêm kiểu con mới, các switch đó sẽ không biên dịch được cho tới khi xử lý nó."
+      code: exhaustive
+    - question: Khác nhau giữa sealed class, final class và enum?
+      answer:
+        - "Lớp `final` không có lớp con nào."
+        - "Enum có tập thể hiện cố định, mỗi thể hiện cùng kiểu với cùng các trường."
+        - "Kiểu sealed có tập kiểu con cố định, mỗi kiểu con có thể có trường riêng và bao nhiêu thể hiện cũng được."
+  deep:
+    - question: Kiểu dữ liệu đại số là gì, và sealed interface cùng record biểu diễn chúng thế nào?
+      answer:
+        - "Kiểu tổng (sum type) là \"một trong nhiều lựa chọn\"; kiểu tích (product type) là \"nhiều trường đi cùng nhau\"."
+        - "Sealed interface là kiểu tổng, và mỗi record cài đặt nó là một kiểu tích, như `sealed interface Shape permits Circle, Rect` với `record Circle(double r)`."
+        - "Với record pattern và switch vét cạn, điều này mang lại cách mô hình hóa dữ liệu an toàn kiểu quen thuộc trong ngôn ngữ hàm."
+      code: sameFile
+    - question: Vì sao nhánh `default` có hại trong switch trên kiểu sealed?
+      answer:
+        - "Nó khiến switch luôn vét cạn, nên trình biên dịch ngừng kiểm tra."
+        - "Khi thêm kiểu con mới, code vẫn biên dịch và âm thầm xử lý trường hợp mới như default, đúng loại lỗi mà kiểu sealed muốn ngăn."
+    - question: JVM bảo đảm việc niêm phong (sealing) thế nào?
+      answer:
+        - "File class của lớp sealed có thuộc tính `PermittedSubclasses`. Khi một lớp kế thừa nó được nạp, JVM kiểm tra lớp đó có trong danh sách không, và ném `IncompatibleClassChangeError` nếu không."
+        - "Vì vậy giới hạn vẫn đúng kể cả với lớp được biên dịch riêng hoặc sinh ra lúc chạy."
+    - question: Có thể niêm phong một lớp trong thư viện mà vẫn cho người dùng kế thừa không?
+      answer:
+        - "Chỉ qua một kiểu con được phép là `non-sealed`, được bạn thiết kế làm điểm mở rộng."
+        - "Ngoài ra người dùng không thêm được kiểu con, và đó chính là mục đích: thư viện dựa được vào tập đóng và thêm trường hợp một cách có kiểm soát."
+        - "Thêm kiểu con được phép mới về sau là không tương thích mã nguồn với client có switch vét cạn, nên hãy coi đó là thay đổi phá vỡ."
