@@ -1,3 +1,85 @@
 # Vietnamese text. Format: content/schema/lesson.schema.json
 title: Map
 description: Tập hợp các cặp khóa và giá trị.
+reminder: "`Map` gắn mỗi key duy nhất với một value. `HashMap` là lựa chọn mặc định nhanh không thứ tự, `LinkedHashMap` giữ thứ tự chèn hoặc truy cập, `TreeMap` giữ key đã sắp xếp (O(log n)) với truy vấn khoảng, và `ConcurrentHashMap` dùng khi chia sẻ giữa các thread. `Map` không phải là `Collection`."
+explanation:
+  intro: "`Map<K, V>` là interface tách biệt với `Collection`. Nó cung cấp ba view: `keySet()`, `values()` và `entrySet()`, phản ánh thay đổi của map."
+  details:
+    - "Java 8 thêm các phương thức vừa đọc vừa cập nhật trong một lần gọi: `getOrDefault`, `putIfAbsent`, `computeIfAbsent`, `computeIfPresent`, `compute`, `merge`, `replaceAll` và `forEach`. Trong `ConcurrentHashMap` chúng là nguyên tử."
+    - "`HashMap` dùng băm (xem chủ đề riêng của nó), `LinkedHashMap` thêm danh sách liên kết qua các entry, và `TreeMap` là cây đỏ-đen cài đặt `NavigableMap` với `floorKey`, `ceilingEntry`, `headMap` và `subMap`."
+    - "Map chuyên biệt: `EnumMap` (key enum, dựa trên mảng), `IdentityHashMap` (so sánh key bằng `==`), `WeakHashMap` (entry bị xóa khi key không còn được tham chiếu mạnh), `ConcurrentSkipListMap` (có thứ tự và đồng thời)."
+    - "`Map.of`, `Map.ofEntries` và `Map.copyOf` (Java 9/10) tạo map không thể sửa, từ chối key và value null. Java 21 thêm `SequencedMap` với `firstEntry`, `lastEntry` và `reversed` cho map có thứ tự."
+  rules:
+    - "Key phải có `equals`/`hashCode` đúng (hoặc `compareTo` nhất quán với `TreeMap`) và không được thay đổi khi đang nằm trong map."
+    - "Duyệt `entrySet()` khi cần cả key và value, thay vì `keySet()` rồi `get`."
+    - "Chọn theo nhu cầu: không cần thứ tự → `HashMap`; thứ tự chèn/truy cập → `LinkedHashMap`; sắp xếp hoặc truy vấn khoảng → `TreeMap`; chia sẻ giữa các thread → `ConcurrentHashMap`."
+  takeaways:
+    - "`merge` và `computeIfAbsent` biến việc đếm và gom nhóm thành một dòng."
+    - "`TreeMap.floorEntry` là cách đơn giản để tra giá trị theo thời gian như giá hay thuế suất."
+examples:
+  - title: API Map hiện đại
+    description: Đếm bằng merge, và cập nhật kiểu compute.
+    code: api
+  - title: Truy vấn khoảng với TreeMap
+    description: Tìm giá trị có hiệu lực tại một ngày bằng floorEntry.
+    code: treeMap
+  - title: Các map chuyên biệt
+    description: EnumMap, LinkedHashMap, IdentityHashMap, WeakHashMap và Map.of.
+    code: specialMaps
+pitfalls:
+  - title: Sửa map bên trong computeIfAbsent
+    why: "Hàm ánh xạ không được sửa map. Làm vậy có thể làm hỏng `HashMap` hoặc ném `ConcurrentModificationException` (Java 9+), và có thể deadlock hoặc ném `IllegalStateException` trong `ConcurrentHashMap`."
+    fix: "Tính giá trị mà không đụng tới chính map đó, ví dụ memoization đệ quy không nên dùng `computeIfAbsent` trên cùng một map."
+  - title: Mong WeakHashMap xóa entry theo value
+    why: "Chỉ key được tham chiếu yếu. Nếu value tham chiếu ngược lại key, key vẫn được tham chiếu mạnh và entry không bao giờ bị xóa."
+    fix: Đảm bảo value không tham chiếu tới key, hoặc dùng thư viện cache như Caffeine.
+    code: specialMaps
+useCases:
+  - title: Bảng tra cứu và chỉ mục
+    scenario: Lập chỉ mục sản phẩm theo SKU để truy cập nhanh khi xử lý đơn hàng.
+    why: "`HashMap<String, Product>` cho tra cứu O(1) trung bình thay vì duyệt list."
+  - title: Giá trị theo thời gian
+    scenario: Tìm thuế suất hoặc giá có hiệu lực tại một ngày.
+    why: "`TreeMap.floorEntry(date)` trả về entry mới nhất tại hoặc trước ngày đó trong O(log n)."
+    code: treeMap
+questions:
+  common:
+    - question: Chọn giữa `HashMap`, `LinkedHashMap` và `TreeMap` thế nào?
+      answer:
+        - "`HashMap`: nhanh nhất, O(1) trung bình, không đảm bảo thứ tự."
+        - "`LinkedHashMap`: O(1), duyệt theo thứ tự chèn dự đoán được (hoặc thứ tự truy cập cho LRU cache)."
+        - "`TreeMap`: O(log n), key sắp theo thứ tự tự nhiên hoặc comparator, có phương thức điều hướng và khoảng."
+    - question: Vì sao `Map` không phải là `Collection`?
+      answer:
+        - "Collection là nhóm phần tử, còn map là tập ánh xạ key-value; các phương thức như `add(E)` không phù hợp."
+        - "Thay vào đó, map cung cấp các view dạng collection: `keySet()` (một `Set`), `values()` (một `Collection`) và `entrySet()` (một `Set<Map.Entry>`)."
+    - question: "`computeIfAbsent` và `merge` làm gì, và vì sao hữu ích?"
+      answer:
+        - "`computeIfAbsent(key, fn)` trả về value có sẵn, hoặc tính, lưu và trả về value mới nếu key chưa có (hoặc ánh xạ tới null)."
+        - "`merge(key, value, fn)` lưu value nếu chưa có, nếu không thì kết hợp cũ và mới bằng `fn`; nếu `fn` trả về null, entry bị xóa."
+        - "Chúng thay thế chuỗi get-kiểm tra-put và là nguyên tử trong `ConcurrentHashMap`."
+      code: api
+    - question: "`TreeMap` có key null được không?"
+      answer:
+        - "Không, khi dùng thứ tự tự nhiên: `compareTo` trên null ném `NullPointerException`."
+        - "Có, với comparator xử lý null như `Comparator.nullsFirst(...)`. Value null thì được phép."
+  deep:
+    - question: Cài đặt LRU cache bằng JDK thế nào?
+      answer:
+        - "Kế thừa `LinkedHashMap` với `accessOrder = true` trong constructor, để mỗi `get` chuyển entry xuống cuối."
+        - "Override `removeEldestEntry` trả về `size() > capacity`, để entry ít dùng gần đây nhất bị loại sau mỗi lần thêm."
+        - "Nó không an toàn luồng; khi dùng đồng thời, hãy bọc bằng lock hoặc dùng thư viện như Caffeine."
+    - question: "`IdentityHashMap` dùng để làm gì?"
+      answer:
+        - "Nó so sánh key bằng `==` và dùng `System.identityHashCode`, cố ý vi phạm hợp đồng chung của `Map`."
+        - "Nó hữu ích khi danh tính đối tượng quan trọng, như theo dõi đối tượng đã duyệt khi duyệt đồ thị, sao chép sâu hay serialization, nơi hai đối tượng bằng nhau vẫn phải xử lý riêng."
+        - "Nó dùng dò tuyến tính (linear probing) trong một mảng duy nhất thay vì bucket."
+    - question: "`WeakHashMap` hoạt động thế nào, và có phải cache tốt không?"
+      answer:
+        - "Key được giữ qua `WeakReference`. Khi garbage collector xóa một key, tham chiếu được đưa vào hàng đợi, và map xóa entry cũ ở thao tác tiếp theo."
+        - "Nó là cache tổng quát kém: entry biến mất dựa trên khả năng truy cập của key với GC, không theo tuổi hay kích thước, và chuỗi hay giá trị boxed làm key có thể vẫn sống qua tham chiếu khác."
+        - "Nó phù hợp để gắn metadata vào đối tượng có vòng đời được quản lý ở nơi khác."
+    - question: Duyệt `keySet()` rồi gọi `get` cho mỗi key tốn bao nhiêu?
+      answer:
+        - "Với `HashMap`, mỗi entry tốn thêm một lần tra hash; với `TreeMap`, thêm một lần tìm O(log n) mỗi entry, biến việc duyệt thành O(n log n)."
+        - "Duyệt `entrySet()` hoặc dùng `forEach((k, v) -> ...)` cho ngay cả key và value."

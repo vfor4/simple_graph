@@ -1,3 +1,87 @@
 # English text. Format: content/schema/lesson.schema.json
 title: ConcurrentHashMap
 description: A thread-safe map built for concurrent access.
+reminder: "`ConcurrentHashMap` is a thread-safe `HashMap` where reads never block and writes lock only one bucket. Use its atomic methods (`computeIfAbsent`, `merge`, `compute`) instead of check-then-act sequences. It rejects null keys and values, and its iterators are weakly consistent, never throwing `ConcurrentModificationException`."
+explanation:
+  intro: "`java.util.concurrent.ConcurrentHashMap` (Java 5, redesigned in Java 8) supports full concurrency of reads and high concurrency of updates, without locking the whole table."
+  details:
+    - "Java 8 design: a table of bins like `HashMap`. Inserting into an empty bin uses a CAS without locking; updating a non-empty bin locks only the first node of that bin with `synchronized`. Large bins become trees, like in `HashMap`."
+    - "Reads (`get`) do not lock. They rely on volatile reads of the table and node fields, so they see the result of the most recently completed updates."
+    - "Resizing is done cooperatively: threads that write during a resize help move bins to the new table, using forwarding nodes to redirect lookups."
+    - "Java 7 used a fixed number of segments (16 by default), each a separate lock-protected hash table. The `concurrencyLevel` constructor argument is kept only as a sizing hint now."
+    - "Iterators and views are weakly consistent: they reflect the state at some point at or after their creation, may or may not show later updates, and never throw `ConcurrentModificationException`."
+  rules:
+    - "Use `computeIfAbsent`, `compute`, `merge`, `putIfAbsent` and `replace(k, old, new)` for compound actions; separate `get` and `put` calls are not atomic together."
+    - "Keep mapping functions short and never let them update other keys of the same map: they run while the bin is locked."
+    - "Null keys and values are rejected, because `null` from `get` would be ambiguous in a concurrent setting."
+    - "`size()` is an estimate while updates are in progress; use `mappingCount()` for large maps."
+  takeaways:
+    - "For counters, store `LongAdder` values, or use `merge(key, 1L, Long::sum)`."
+    - "`ConcurrentHashMap.newKeySet()` gives a concurrent `Set`."
+  note: "Compound operations across several keys are not atomic. If two keys must change together, you need an external lock or a different design."
+examples:
+  - title: Atomic per-key updates
+    description: Counting and updating without explicit locks.
+    code: atomicOps
+  - title: Check-then-act is still a race
+    description: Separate calls are each safe, but not together.
+    code: checkThenAct
+  - title: Bulk operations
+    description: Parallel search, reduce and forEach, plus a concurrent set.
+    code: bulk
+pitfalls:
+  - title: Check-then-act with separate calls
+    why: "`containsKey` followed by `put`, or `get` followed by `put`, lets another thread act in between: duplicate work or lost updates."
+    fix: "Use a single atomic method such as `computeIfAbsent` or `merge`."
+    code: checkThenAct
+  - title: Slow or recursive functions in compute
+    why: "The bin stays locked while the function runs, blocking other writers of that bin. Updating the same map from inside can throw `IllegalStateException` (\"Recursive update\") or deadlock."
+    fix: Do expensive work before calling `compute`, and keep functions free of side effects on the map.
+useCases:
+  - title: In-memory caches and registries
+    scenario: A service caches exchange rates or keeps active WebSocket sessions by user id.
+    why: Many request threads read and write concurrently without a global lock, and `computeIfAbsent` creates each entry once.
+    code: atomicOps
+  - title: Concurrent counters
+    scenario: Counting requests per endpoint from many threads.
+    why: "`computeIfAbsent(k, x -> new LongAdder()).increment()` scales well under contention."
+    code: atomicOps
+questions:
+  common:
+    - question: How is `ConcurrentHashMap` different from `Hashtable` and `Collections.synchronizedMap`?
+      answer:
+        - "`Hashtable` and `synchronizedMap` use one lock for the whole map, so only one thread at a time can read or write."
+        - "`ConcurrentHashMap` never locks on reads and locks only a single bin for writes, so many threads proceed in parallel."
+        - "It also offers atomic compound operations and weakly consistent iterators, while the others need manual locking during iteration."
+    - question: How does `ConcurrentHashMap` achieve thread safety in Java 8+?
+      answer:
+        - "CAS to insert a node into an empty bin, `synchronized` on the bin's first node to modify a non-empty bin, and volatile reads for lock-free `get`."
+        - "Resizing is shared among writing threads, which help transfer bins."
+        - "Java 7 instead used segment locks, a fixed number of independently locked sub-tables."
+    - question: Why does `ConcurrentHashMap` not allow null keys or values?
+      answer:
+        - "If `get(key)` returned null, you could not tell whether the key is absent or mapped to null, and a follow-up `containsKey` could see a different state."
+        - "In a single-threaded `HashMap` you can check both safely; in a concurrent map the ambiguity cannot be resolved atomically, so nulls are forbidden."
+    - question: Is `map.put(k, map.get(k) + 1)` safe on a `ConcurrentHashMap`?
+      answer:
+        - "No. Each call is thread-safe, but the pair is not atomic: two threads can read the same value and both write value + 1."
+        - "Use `map.merge(k, 1, Integer::sum)` or `compute`."
+      code: checkThenAct
+  deep:
+    - question: What does "weakly consistent iterator" mean?
+      answer:
+        - "The iterator traverses elements as they existed at some point at or since its creation, may reflect later changes, and never throws `ConcurrentModificationException`."
+        - "It is safe to use while other threads modify the map, but it is not a snapshot."
+    - question: How do `size()` and `mappingCount()` work?
+      answer:
+        - "The count is kept in a `LongAdder`-like structure (a base value plus counter cells) to avoid contention on a single counter."
+        - "`size()` sums them and returns an `int`; `mappingCount()` returns a `long`. Both are estimates if updates are in flight."
+    - question: Why can a recursive `computeIfAbsent` on the same map fail?
+      answer:
+        - "The mapping function runs while the bin is locked. If it calls `computeIfAbsent` again on the same map and that key falls into the same bin, or a reserved placeholder for it is encountered, the update cannot proceed."
+        - "Java 8 could livelock or hang in this case; since Java 9 it throws `IllegalStateException: Recursive update` when detected."
+        - "Recursive memoization (for example Fibonacci) should compute values outside the map operation."
+    - question: When would you choose `ConcurrentSkipListMap` over `ConcurrentHashMap`?
+      answer:
+        - "When you need sorted keys or range queries (`headMap`, `ceilingKey`) under concurrency."
+        - "It uses a lock-free skip list with O(log n) operations, so it is slower than `ConcurrentHashMap` for plain lookups."

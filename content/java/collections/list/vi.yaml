@@ -1,3 +1,93 @@
 # Vietnamese text. Format: content/schema/lesson.schema.json
 title: List
 description: Tập hợp có thứ tự, cho phép phần tử trùng lặp.
+reminder: "`List` giữ phần tử theo thứ tự chèn, cho phép trùng lặp, và truy cập theo chỉ số. `ArrayList` (mảng có thể tăng kích thước) là lựa chọn mặc định đúng: `get` O(1), thêm vào cuối O(1) trung bình. `LinkedList` hiếm khi tốt hơn trong thực tế; dùng `ArrayDeque` cho hàng đợi và ngăn xếp."
+explanation:
+  intro: "`List<E>` mở rộng `Collection<E>` với các thao tác theo vị trí: `get(i)`, `set(i, e)`, `add(i, e)`, `remove(i)`, `indexOf`, `subList` và `ListIterator`. Từ Java 21 nó còn là `SequencedCollection` với `getFirst`, `getLast` và `reversed`."
+  details:
+    - "`ArrayList` lưu phần tử trong `Object[]`. Khi đầy, nó tăng lên khoảng 1.5 lần capacity và sao chép phần tử. Thêm vào cuối là O(1) trung bình; chèn hoặc xóa ở giữa phải dịch phần tử, O(n)."
+    - "`LinkedList` là danh sách liên kết đôi. Thêm hoặc xóa ở hai đầu là O(1), nhưng `get(i)` phải duyệt danh sách, O(n), và mỗi node là một đối tượng riêng với hai tham chiếu thêm, tốn bộ nhớ và kém thân thiện với cache CPU."
+    - "List bất biến và cố định kích thước: `List.of` và `List.copyOf` không sửa được và từ chối null; `Arrays.asList` là view kích thước cố định của một mảng; `Collections.unmodifiableList` là view chỉ đọc vẫn phản ánh thay đổi của nguồn."
+    - "`Vector` và `Stack` là lớp cũ có đồng bộ; hãy dùng `ArrayList`, `ArrayDeque` hoặc `CopyOnWriteArrayList`."
+  rules:
+    - "Lập trình theo interface `List`, chọn `ArrayList` trừ khi đã đo đạc và có lý do khác."
+    - "Khai báo sẵn kích thước bằng `new ArrayList<>(n)` khi biết trước."
+    - "Xóa phần tử bằng `removeIf` hoặc iterator, không bao giờ dùng `list.remove` trong vòng for-each."
+    - "`ArrayList` không an toàn luồng; dùng `CopyOnWriteArrayList` cho list chủ yếu đọc, hoặc khóa bên ngoài."
+  takeaways:
+    - "`LinkedList` chỉ thắng khi bạn thêm/xóa qua `ListIterator` tại vị trí đã biết trong list rất lớn, điều hiếm gặp."
+    - "`subList` trả về một view; hãy sao chép nếu cần giữ lại."
+examples:
+  - title: ArrayList và LinkedList
+    description: Độ phức tạp của các thao tác thường gặp, và hàng đợi tốt hơn.
+    code: arrayVsLinked
+  - title: List không thể sửa
+    description: Bốn cách tạo list chỉ đọc, và khác biệt giữa chúng.
+    code: immutableLists
+  - title: Xóa trong lúc duyệt
+    description: Vì sao for-each kèm remove lỗi, và các cách an toàn.
+    code: removeWhileIterating
+pitfalls:
+  - title: Arrays.asList không phải ArrayList thông thường
+    why: "Nó trả về list kích thước cố định dựa trên mảng: `add` và `remove` ném `UnsupportedOperationException`, còn `set` thay đổi mảng gốc."
+    fix: "Bọc lại: `new ArrayList<>(Arrays.asList(...))`, hoặc dùng `List.of` để có list bất biến thật sự."
+    code: immutableLists
+  - title: Giữ subList sau khi sửa list cha
+    why: "`subList` là một view. Sau khi list gốc thay đổi cấu trúc, dùng view sẽ ném `ConcurrentModificationException`, và giữ nó sẽ giữ cả list gốc trong bộ nhớ."
+    fix: "Sao chép bằng `new ArrayList<>(list.subList(...))` nếu cần dùng độc lập."
+    code: subList
+  - title: "remove(int) và remove(Object) trên List<Integer>"
+    why: "`list.remove(1)` xóa phần tử ở chỉ số 1, không phải giá trị 1."
+    fix: "Dùng `list.remove(Integer.valueOf(1))` để xóa theo giá trị."
+useCases:
+  - title: Kết quả có thứ tự
+    scenario: Kết quả tìm kiếm, các dòng đơn hàng hoặc response API phân trang.
+    why: "Thứ tự quan trọng và cho phép trùng lặp; `ArrayList` cho truy cập chỉ số và duyệt nhanh."
+  - title: Listener chủ yếu đọc
+    scenario: Listener sự kiện ít khi đăng ký nhưng được thông báo thường xuyên từ nhiều thread.
+    why: "`CopyOnWriteArrayList` sao chép khi ghi, nên duyệt không cần lock và không bao giờ ném `ConcurrentModificationException`."
+questions:
+  common:
+    - question: Khác nhau giữa `ArrayList` và `LinkedList`?
+      answer:
+        - "`ArrayList` dùng mảng có thể tăng kích thước: truy cập ngẫu nhiên O(1), thêm vào cuối O(1) trung bình, chèn/xóa ở giữa O(n) vì phải dịch phần tử."
+        - "`LinkedList` dùng danh sách liên kết đôi: thêm/xóa O(1) ở hai đầu hoặc tại vị trí iterator, `get(i)` O(n)."
+        - "Thực tế `ArrayList` nhanh hơn trong hầu hết trường hợp vì mảng gọn và thân thiện với cache; kể cả chèn giữa list cũng dùng `System.arraycopy` rất nhanh."
+      code: arrayVsLinked
+    - question: "`ArrayList` tăng kích thước thế nào?"
+      answer:
+        - "`ArrayList()` mới bắt đầu với một mảng rỗng dùng chung và cấp 10 ô ở lần add đầu tiên."
+        - "Khi đầy, capacity mới khoảng `old + old / 2` (1.5 lần), và phần tử được sao chép bằng `Arrays.copyOf`."
+        - "Vì vậy thêm vào cuối là O(1) trung bình. `ensureCapacity` hoặc constructor nhận capacity tránh tăng nhiều lần. `trimToSize` giải phóng chỗ thừa."
+    - question: "Khác nhau giữa `List.of`, `Arrays.asList` và `Collections.unmodifiableList`?"
+      answer:
+        - "`List.of`: list không thể sửa; không cho null; độc lập với mọi nguồn."
+        - "`Arrays.asList`: list kích thước cố định dựa trên mảng; `set` được và ghi xuống mảng, `add`/`remove` ném lỗi; cho phép null."
+        - "`Collections.unmodifiableList(list)`: view chỉ đọc; thay đổi của list gốc hiển thị qua nó."
+      code: immutableLists
+    - question: Xóa phần tử khỏi list an toàn trong lúc duyệt thế nào?
+      answer:
+        - "Dùng `list.removeIf(predicate)` (Java 8), với `ArrayList` cũng chỉ O(n)."
+        - "Hoặc dùng `Iterator` tường minh và gọi `iterator.remove()`."
+        - "Gọi `list.remove(...)` trong vòng for-each ném `ConcurrentModificationException` (trừ vài trường hợp biên khi vòng lặp chỉ đơn giản kết thúc sớm)."
+      code: removeWhileIterating
+  deep:
+    - question: Vì sao xóa phần tử ở đầu `ArrayList` lớn trong vòng lặp lại chậm, và nên dùng gì?
+      answer:
+        - "Mỗi `remove(0)` dịch mọi phần tử còn lại sang trái, nên xóa n phần tử từng cái một là O(n²)."
+        - "`removeIf` nén mảng trong một lượt, O(n)."
+        - "Với xử lý FIFO, dùng `ArrayDeque`, vốn xóa ở đầu với O(1)."
+    - question: Vì sao `LinkedList` hiếm khi nhanh hơn `ArrayList` kể cả khi chèn?
+      answer:
+        - "Để chèn ở giữa, trước hết phải tìm vị trí, mất O(n) với danh sách liên kết, trừ khi đã có sẵn `ListIterator` ở đó."
+        - "Mỗi node là một đối tượng riêng (header, phần tử, tham chiếu next và prev), nên list tốn bộ nhớ gấp nhiều lần và gây cache miss khi duyệt."
+        - "`ArrayList` dịch phần tử bằng `System.arraycopy`, một thao tác di chuyển bộ nhớ nhanh. Benchmark thường nghiêng về `ArrayList` trừ một số mẫu truy cập rất đặc thù."
+    - question: "`RandomAccess` là gì, và vì sao nó tồn tại?"
+      answer:
+        - "Là marker interface được các list có truy cập chỉ số nhanh cài đặt, như `ArrayList` nhưng không phải `LinkedList`."
+        - "Các thuật toán tổng quát (ví dụ trong `Collections`) kiểm tra `instanceof RandomAccess` để chọn vòng lặp chỉ số hay iterator, nhờ đó vẫn O(n) trên danh sách liên kết."
+    - question: "`CopyOnWriteArrayList` hoạt động thế nào, và khi nào là lựa chọn tồi?"
+      answer:
+        - "Mỗi lần ghi sao chép toàn bộ mảng và thay một tham chiếu volatile; bên đọc và iterator dùng snapshot mà không cần lock."
+        - "Iterator không bao giờ ném `ConcurrentModificationException` nhưng không thấy các lần ghi sau đó."
+        - "Nó tồi với list ghi nhiều hoặc list lớn, vì mỗi lần add tốn O(n) cả thời gian lẫn bộ nhớ."

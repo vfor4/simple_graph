@@ -1,3 +1,88 @@
 # English text. Format: content/schema/lesson.schema.json
 title: Set
 description: A collection that stores unique elements.
+reminder: "A `Set` holds no duplicates, as decided by `equals` and `hashCode` (or by `compareTo`/a `Comparator` for sorted sets). `HashSet` is the fast default with no order, `LinkedHashSet` keeps insertion order, and `TreeSet` keeps elements sorted with O(log n) operations."
+explanation:
+  intro: "`Set<E>` models a mathematical set: `add` returns false when an equal element is already present. Its main implementations are built on top of the corresponding maps."
+  details:
+    - "`HashSet` is backed by a `HashMap` whose keys are the elements and whose values are one shared dummy object. `add`, `remove` and `contains` are O(1) on average, and iteration order is unspecified."
+    - "`LinkedHashSet` is backed by a `LinkedHashMap`, so it iterates in insertion order at a small extra memory cost."
+    - "`TreeSet` is backed by a `TreeMap` (a red-black tree). It is a `NavigableSet` with `first`, `ceiling`, `floor`, `headSet`, `tailSet` and `descendingSet`. It uses `compareTo` or the comparator, not `equals`, to detect duplicates."
+    - "`EnumSet` stores enum values as a bit vector: very fast and compact. `Set.of` (Java 9) creates unmodifiable sets that reject nulls and duplicates in the arguments."
+    - "Concurrent options: `ConcurrentHashMap.newKeySet()` and `ConcurrentSkipListSet` (sorted)."
+  rules:
+    - "Elements of hash sets need correct `equals` and `hashCode`, and must not change while in the set."
+    - "In a `TreeSet`, `compare` returning 0 means duplicate; make the comparator consistent with `equals`."
+    - "`Set.of(\"a\", \"a\")` throws `IllegalArgumentException`; `Set.copyOf` and `new HashSet<>(list)` silently drop duplicates."
+  takeaways:
+    - "Use a `Set` for membership tests: `contains` is O(1) instead of O(n) on a list."
+    - "`EnumSet` is the best choice for sets of enum values, such as permissions or days."
+examples:
+  - title: HashSet, LinkedHashSet and TreeSet
+    description: Same elements, three different orders, and navigation methods.
+    code: implementations
+  - title: How HashSet is implemented
+    description: A HashMap with a dummy value.
+    code: hashSetInternals
+  - title: Union, intersection and difference
+    description: Set algebra with bulk operations.
+    code: setAlgebra
+pitfalls:
+  - title: A comparator that is inconsistent with equals
+    why: "A `TreeSet` ordered only by age treats two different people of the same age as duplicates and silently drops one."
+    fix: "Add tie-breakers (`thenComparing`) so that `compare` returns 0 only for equal elements."
+    code: treeSetComparator
+  - title: Mutable elements
+    why: "If a field used by `hashCode` changes after insertion, `contains` and `remove` look in the wrong bucket and the element becomes unreachable."
+    fix: Use immutable elements such as strings, enums or records.
+useCases:
+  - title: Deduplication and membership
+    scenario: Skip already-processed message ids, or remove duplicate emails from an import.
+    why: "`add` returns false for duplicates in O(1), so a `Set` replaces repeated list scans."
+  - title: Permissions and flags
+    scenario: "A user's roles are a subset of a `Permission` enum."
+    why: "`EnumSet` makes `containsAll` checks and set operations cheap bit operations."
+questions:
+  common:
+    - question: How does `HashSet` ensure there are no duplicates?
+      answer:
+        - "It is backed by a `HashMap`: each element is a key and the value is a shared dummy object."
+        - "`add` calls `map.put(e, PRESENT)`. If an equal key (same hash, `equals` true) exists, the map keeps one entry and `add` returns false."
+        - "So uniqueness depends entirely on `equals` and `hashCode` of the elements."
+      code: hashSetInternals
+    - question: What is the difference between `HashSet`, `LinkedHashSet` and `TreeSet`?
+      answer:
+        - "`HashSet`: O(1) average, no defined order, allows one null."
+        - "`LinkedHashSet`: O(1) average, insertion order."
+        - "`TreeSet`: O(log n), sorted by natural order or a comparator, navigation methods; no null with natural ordering."
+      code: implementations
+    - question: Why might a `TreeSet` contain fewer elements than you added?
+      answer:
+        - "`TreeSet` decides duplicates with `compareTo` or the comparator, not `equals`."
+        - "If the comparator returns 0 for different objects, for example comparing only by age, the later ones are treated as duplicates and not added."
+      code: treeSetComparator
+    - question: How do you get the intersection or union of two sets?
+      answer:
+        - "Copy one set, then call `retainAll` (intersection), `addAll` (union) or `removeAll` (difference) with the other."
+        - "Copy first, because these methods modify the set they are called on."
+      code: setAlgebra
+  deep:
+    - question: Why is `EnumSet` so efficient?
+      answer:
+        - "It represents the set as a bit vector indexed by the enum's ordinal: a single `long` for up to 64 constants (`RegularEnumSet`), a `long[]` beyond that (`JumboEnumSet`)."
+        - "`contains`, `add` and set operations are bit operations, and iteration follows the natural (declaration) order."
+        - "It is created through factories (`EnumSet.of`, `noneOf`, `allOf`, `range`)."
+    - question: How would you get a thread-safe set?
+      answer:
+        - "`ConcurrentHashMap.newKeySet()` for an unordered, highly concurrent set."
+        - "`ConcurrentSkipListSet` for a sorted concurrent set with O(log n) operations."
+        - "`Collections.synchronizedSet` wraps every method in a lock, but iteration still requires manual synchronization; `CopyOnWriteArraySet` suits small, read-mostly sets."
+    - question: What does `Set.of` guarantee, and how does it differ from `HashSet`?
+      answer:
+        - "It is unmodifiable, rejects null elements, and throws `IllegalArgumentException` on duplicate arguments."
+        - "Its iteration order is unspecified and deliberately randomized per JVM run, so code that relies on order fails early."
+        - "It is also more memory-efficient, with special classes for small sizes."
+    - question: "What is the time complexity of `contains` in a `HashSet` in the worst case?"
+      answer:
+        - "O(1) on average with a good hash function."
+        - "If many elements collide in one bucket, Java 8+ converts that bucket to a red-black tree, so lookups stay O(log n) for comparable elements; for non-comparable elements with equal hashes it can degrade to O(n)."

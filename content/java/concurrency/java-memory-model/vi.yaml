@@ -1,3 +1,81 @@
 # Vietnamese text. Format: content/schema/lesson.schema.json
 title: Java Memory Model
 description: Happens-before và những gì thread được phép nhìn thấy.
+reminder: "Java Memory Model (JLS chương 17) định nghĩa khi nào một lần ghi của thread này chắc chắn hiển thị với lần đọc ở thread khác. Quan hệ then chốt là happens-before: nếu một lần ghi happens-before một lần đọc, lần đọc sẽ thấy nó. Không có quan hệ đó thì có data race và kết quả có thể bất ngờ, vì trình biên dịch và CPU sắp xếp lại và cache các thao tác bộ nhớ."
+explanation:
+  intro: "Phần cứng hiện đại có cache và store buffer riêng cho mỗi nhân, và trình biên dịch sắp xếp lại lệnh để chạy nhanh hơn. JMM, được sửa đổi ở Java 5 bởi JSR-133, cho lập trình viên các quy tắc che giấu những chi tiết này mà vẫn cho phép tối ưu."
+  details:
+    - "Trong một thread, chương trình chạy như thể theo thứ tự chương trình (as-if-serial). Tuy nhiên các thread khác có thể thấy các lần ghi của nó theo thứ tự khác hoặc hoàn toàn không thấy."
+    - "Quan hệ happens-before đến từ: thứ tự chương trình, unlock một monitor và lần lock sau đó trên cùng monitor, ghi volatile và lần đọc sau đó, `Thread.start()`, `Thread.join()`, và tính bắc cầu. Các lớp trong `java.util.concurrent` ghi rõ thêm, như chuyển đối tượng qua `BlockingQueue` hoặc `ExecutorService`."
+    - "Data race là hai lần truy cập cùng một biến từ các thread khác nhau, ít nhất một là ghi, không được sắp thứ tự bởi happens-before. Chương trình không có data race sẽ hoạt động như thể nhất quán tuần tự (đảm bảo DRF)."
+    - "Trường `final` có quy tắc riêng (JLS §17.5): khi constructor kết thúc và `this` không bị lộ ra, mọi thread thấy giá trị khởi tạo của chúng, kể cả khi tham chiếu đối tượng được công bố qua race."
+    - "Kể cả khi có race, JMM cấm giá trị \"từ hư không\" và đảm bảo đọc ghi tham chiếu và kiểu nguyên thủy (trừ `long`/`double` không volatile) là nguyên tử."
+  rules:
+    - "Mọi truy cập vào trạng thái mutable dùng chung phải được sắp thứ tự bởi happens-before: dùng lock, `volatile`, atomic hoặc collection đồng thời."
+    - "Công bố đối tượng an toàn: qua trường `final`, trường `volatile`, lock, static initializer hoặc collection đồng thời."
+    - "Không để `this` lộ ra từ constructor (đăng ký listener, khởi chạy thread)."
+  takeaways:
+    - "Hầu hết code không cần trực tiếp suy luận về JMM; nó dùng `java.util.concurrent`, với tài liệu nêu rõ các đảm bảo happens-before."
+    - "Đối tượng bất biến với trường `final` an toàn luồng mà không cần đồng bộ."
+  note: "Happens-before nói về tính hiển thị và thứ tự, không phải về thời gian. Hành động xảy ra sớm hơn theo thời gian thực chưa chắc hiển thị với thread khác."
+examples:
+  - title: Các quy tắc happens-before
+    description: Mọi quan hệ ở một chỗ, và một lock dùng để công bố an toàn.
+    code: happensBefore
+  - title: Công bố không an toàn
+    description: Tham chiếu hiển thị trước các trường của đối tượng.
+    code: unsafePublication
+pitfalls:
+  - title: Công bố đối tượng qua trường thường
+    why: "Không có happens-before, thread khác có thể thấy tham chiếu trước các lần ghi của constructor, và quan sát giá trị mặc định trong đối tượng khởi tạo dở."
+    fix: "Dùng trường `final`, tham chiếu `volatile`, hoặc lock, hoặc chuyển đối tượng qua collection đồng thời."
+    code: unsafePublication
+  - title: Cho rằng sleep hay độ trễ thời gian làm lần ghi hiển thị
+    why: "Tính hiển thị phụ thuộc happens-before, không phụ thuộc thời gian. Bên đọc có thể giữ giá trị đã cache mãi mãi."
+    fix: Dùng cơ chế đồng bộ, không bao giờ dùng thời gian, để giao tiếp giữa các thread.
+useCases:
+  - title: Suy luận về một lỗi đồng thời
+    scenario: Cờ trạng thái do một thread đặt không bao giờ được vòng lặp của worker nhìn thấy trên production.
+    why: "Biết rằng không có quan hệ happens-before giải thích được lỗi, và thêm `volatile` sẽ sửa nó."
+  - title: Thiết kế lớp an toàn luồng
+    scenario: Một đối tượng cấu hình dùng chung được mọi thread xử lý request đọc.
+    why: "Làm nó bất biến với trường `final` và công bố qua tham chiếu `volatile` thì không cần lock khi đọc."
+questions:
+  common:
+    - question: Java Memory Model là gì?
+      answer:
+        - "Là phần của đặc tả ngôn ngữ (JLS chương 17) định nghĩa cách các thread tương tác qua bộ nhớ: lần đọc có thể thấy giá trị nào và những sắp xếp lại nào được phép."
+        - "Nó đưa ra đảm bảo qua các quan hệ happens-before được tạo bởi lock, volatile, start/join thread và thư viện đồng thời."
+        - "Nó được định nghĩa lại ở Java 5 (JSR-133), sửa ngữ nghĩa của `volatile` và `final`."
+    - question: Quan hệ happens-before là gì?
+      answer:
+        - "Nếu hành động A happens-before hành động B, thì tác động của A hiển thị với B, và A được sắp trước B."
+        - "Nguồn chính: thứ tự chương trình, unlock trước lần lock sau trên cùng monitor, ghi volatile trước lần đọc sau, `start()`, `join()`, và tính bắc cầu."
+      code: happensBefore
+    - question: Data race là gì?
+      answer:
+        - "Hai thread truy cập cùng một biến, ít nhất một bên ghi, và các truy cập không được sắp thứ tự bởi happens-before."
+        - "Race có thể tạo ra giá trị cũ, mất cập nhật hoặc đối tượng khởi tạo dở. Chương trình không có data race được đảm bảo hoạt động nhất quán tuần tự."
+    - question: Công bố an toàn nghĩa là gì, và làm thế nào để đạt được?
+      answer:
+        - "Là làm cho một đối tượng, kể cả trạng thái của nó, hiển thị đúng với các thread khác."
+        - "Cách làm: khởi tạo từ static initializer; lưu tham chiếu vào trường `volatile` hoặc `AtomicReference`; lưu vào trường `final` của đối tượng được khởi tạo đúng; hoặc lưu vào trường được bảo vệ bằng lock hay vào collection đồng thời."
+  deep:
+    - question: Vì sao một thread có thể thấy tham chiếu khác null tới đối tượng đang khởi tạo dở?
+      answer:
+        - "`holder = new Holder(42)` gồm cấp phát, chạy constructor và ghi tham chiếu. Không có happens-before, trình biên dịch hoặc CPU có thể làm lần ghi tham chiếu hiển thị trước các lần ghi trường."
+        - "Thread khác khi đó đọc được tham chiếu và thấy `n` là 0. Với trường `final`, JLS §17.5 cấm điều này; với tham chiếu `volatile` hoặc lock, happens-before cấm điều này."
+      code: unsafePublication
+    - question: JMM cho phép những sắp xếp lại nào trong một thread?
+      answer:
+        - "Mọi sắp xếp lại không thay đổi kết quả của riêng thread đó (as-if-serial), như hoán đổi các lần đọc ghi độc lập, đưa lần đọc ra khỏi vòng lặp, hoặc giữ giá trị trong thanh ghi."
+        - "Các hành động đồng bộ hạn chế điều này: các truy cập bộ nhớ trước một lần ghi volatile không được dời ra sau nó (release), và các truy cập sau một lần đọc volatile không được dời lên trước nó (acquire); tương tự với thoát và vào monitor."
+      code: reordering
+    - question: Đảm bảo DRF-SC nói gì?
+      answer:
+        - "Nếu chương trình được đồng bộ đúng, tức là không có data race trong mọi lần thực thi nhất quán tuần tự, thì mọi lần thực thi của nó đều trông như nhất quán tuần tự."
+        - "Vì vậy bạn chỉ cần suy luận về các cách xen kẽ, không cần về việc phần cứng sắp xếp lại, miễn là mọi truy cập dùng chung đều được sắp thứ tự đúng."
+    - question: Các lớp `java.util.concurrent` khớp với JMM thế nào?
+      answer:
+        - "Javadoc của chúng liệt kê hiệu ứng nhất quán bộ nhớ. Ví dụ, hành động trước khi đưa đối tượng vào `BlockingQueue` happens-before hành động sau khi lấy nó ra; hành động trước khi gửi tác vụ happens-before việc thực thi tác vụ; và hành động của tác vụ happens-before lúc `Future.get()` trả về."
+        - "Chúng được xây dựng từ volatile, CAS và thao tác `VarHandle` có thứ tự xác định, nên dùng đúng chúng sẽ không cần suy luận thủ công."

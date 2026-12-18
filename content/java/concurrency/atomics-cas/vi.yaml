@@ -1,3 +1,101 @@
 # Vietnamese text. Format: content/schema/lesson.schema.json
 title: Atomic và CAS
 description: Cập nhật không khóa bằng compare-and-set.
+reminder: "Các lớp atomic (`AtomicInteger`, `AtomicLong`, `AtomicReference`, ...) cập nhật một biến duy nhất một cách nguyên tử mà không cần khóa, dùng lệnh compare-and-swap (CAS) của CPU. `compareAndSet(expected, newValue)` chỉ ghi nếu giá trị hiện tại vẫn bằng `expected`; nếu không, bạn thử lại. Đọc và ghi có ngữ nghĩa `volatile`."
+explanation:
+  intro: "Gói `java.util.concurrent.atomic` (Java 5) cung cấp các thao tác an toàn luồng, không khóa trên từng biến, xây dựng trên các lệnh nguyên tử của phần cứng."
+  details:
+    - "CAS là một lệnh nguyên tử: so sánh ô nhớ với giá trị kỳ vọng và, chỉ khi bằng, thay thế nó. Nó báo lại thành công hay không (ví dụ `LOCK CMPXCHG` trên x86)."
+    - "Cập nhật phức hợp được viết thành vòng lặp CAS: đọc giá trị hiện tại, tính giá trị mới, `compareAndSet`; nếu thread khác đã đổi giá trị trong lúc đó, CAS thất bại và bạn thử lại."
+    - "Java 8 thêm `updateAndGet`, `getAndUpdate` và `accumulateAndGet`, chạy vòng lặp đó giúp bạn. Hàm truyền vào có thể bị gọi nhiều lần, nên không được có tác dụng phụ."
+    - "`get()` và `set()` hoạt động như đọc và ghi volatile, và một `compareAndSet` thành công có hiệu ứng bộ nhớ của cả hai. `VarHandle` của Java 9 cung cấp các thao tác tương tự trên mọi trường hoặc phần tử mảng, với các chế độ yếu hơn như `setRelease` và `getAcquire`."
+    - "`LongAdder` và `LongAccumulator` (Java 8) giữ nhiều ô (cell) và khi có tranh chấp, mỗi thread cập nhật một ô; `sum()` cộng các ô lại. Chúng mở rộng tốt hơn nhiều so với `AtomicLong` cho bộ đếm nóng."
+  rules:
+    - "Lớp atomic làm một biến trở nên nguyên tử; hai biến atomic liên quan cập nhật riêng lẻ vẫn là race."
+    - "Giữ các hàm truyền cho `updateAndGet` và các phương thức tương tự là hàm thuần."
+    - "Dùng `LongAdder` cho bộ đếm ghi nhiều; dùng `AtomicLong` khi cần giá trị hiện tại chính xác hoặc CAS trên nó."
+    - "Cẩn thận vấn đề ABA khi CAS trên các tham chiếu có thể được tái sử dụng."
+  takeaways:
+    - "CAS là lạc quan: giả định không có xung đột và thử lại khi có, thay vì chặn."
+    - "Khi tranh chấp cao, vòng lặp CAS tốn CPU cho việc thử lại; khóa hoặc `LongAdder` có thể tốt hơn."
+  note: "Vòng lặp CAS là lock-free (luôn có thread tiến triển), không phải wait-free: về lý thuyết một thread kém may mắn có thể thất bại mãi."
+examples:
+  - title: Bộ đếm bị race và AtomicInteger
+    description: "`count++` làm mất cập nhật; `incrementAndGet` thì không."
+    code: counter
+  - title: Vòng lặp CAS
+    description: Theo dõi giá trị lớn nhất, viết tay và bằng accumulateAndGet.
+    code: casLoop
+  - title: LongAdder cho số liệu đo
+    description: Bộ đếm thông lượng cao, ít khi đọc.
+    code: longAdder
+pitfalls:
+  - title: Kiểm tra rồi hành động trên hai biến atomic
+    why: "Mỗi biến atomic an toàn riêng lẻ, nhưng code như `if (a.get() > 0) b.incrementAndGet()` không nguyên tử như một tổng thể: thread khác có thể đổi `a` ở giữa."
+    fix: "Đặt các giá trị liên quan vào một đối tượng bất biến giữ bởi `AtomicReference`, hoặc dùng khóa."
+  - title: Tác dụng phụ bên trong updateAndGet
+    why: "Hàm được chạy lại mỗi khi CAS thất bại, nên log, I/O hay bộ đếm bên trong sẽ chạy nhiều lần."
+    fix: Giữ hàm thuần và thực hiện tác dụng phụ sau khi cập nhật trả về.
+    code: casLoop
+  - title: Vấn đề ABA
+    why: "CAS chỉ kiểm tra giá trị vẫn như cũ, không kiểm tra nó chưa từng đổi. Trong cấu trúc lock-free tái sử dụng node, A sang B rồi về A khiến một CAS cũ vẫn thành công."
+    fix: "Dùng `AtomicStampedReference` (giá trị kèm số phiên bản) hoặc tránh tái sử dụng node; bộ gom rác của Java đã ngăn phần lớn trường hợp ABA do tái sử dụng bộ nhớ."
+    code: aba
+useCases:
+  - title: Số thứ tự và thống kê
+    scenario: Sinh id duy nhất hoặc đếm sự kiện trong một service bận rộn.
+    why: "`AtomicLong.incrementAndGet()` cho giá trị duy nhất không cần khóa; `LongAdder` đếm sự kiện với chi phí thấp."
+    code: longAdder
+  - title: Hoán đổi cấu hình bất biến
+    scenario: Đối tượng cấu hình được thay lúc chạy trong khi nhiều thread đang đọc.
+    why: "`AtomicReference<Config>` công bố đối tượng mới an toàn, và `compareAndSet` ngăn hai lần nạp lại ghi đè lên nhau."
+questions:
+  common:
+    - question: CAS là gì, và các lớp atomic dùng nó thế nào?
+      answer:
+        - "Compare-and-swap: lệnh CPU nguyên tử chỉ ghi giá trị mới nếu giá trị hiện tại bằng giá trị kỳ vọng, và báo lại thành công hay không."
+        - "Lớp atomic cung cấp nó qua `compareAndSet` và xây dựng các thao tác như `incrementAndGet` trên nó, hoặc trên lệnh nguyên tử khác như `LOCK XADD`."
+        - "Không thread nào bị chặn; thread thua cuộc đua chỉ việc thử lại."
+    - question: Vì sao `count++` không an toàn luồng kể cả khi `count` là `volatile`?
+      answer:
+        - "`count++` gồm ba bước: đọc, cộng một, ghi. `volatile` làm từng lần đọc và ghi hiển thị nhưng không biến ba bước thành một đơn vị nguyên tử."
+        - "Hai thread có thể đọc cùng giá trị và cùng ghi giá trị + 1, làm mất một lần tăng."
+        - "Sửa bằng `AtomicInteger.incrementAndGet()`, `LongAdder`, hoặc khóa."
+      code: counter
+    - question: Khi nào chọn atomic thay vì khóa?
+      answer:
+        - "Khi trạng thái chia sẻ là một biến duy nhất, hoặc có thể gói vào một đối tượng bất biến sau `AtomicReference`."
+        - "Atomic tránh chặn và chuyển ngữ cảnh, nhanh khi tranh chấp thấp đến vừa."
+        - "Dùng khóa khi nhiều biến phải đổi cùng nhau, khi vùng găng dài, hoặc khi tranh chấp cao đến mức thử lại CAS tốn CPU."
+    - question: Khác nhau giữa `AtomicLong` và `LongAdder`?
+      answer:
+        - "`AtomicLong` là một biến; mọi thread tranh nhau cùng một ô nhớ."
+        - "`LongAdder` thêm các ô khi có tranh chấp, nên các thread thường cập nhật các ô khác nhau; `sum()` cộng chúng lại."
+        - "`LongAdder` nhanh hơn nhiều cho bộ đếm ghi nhiều, nhưng `sum()` không phải ảnh chụp nguyên tử và không có `compareAndSet`."
+    - question: Vấn đề ABA là gì?
+      answer:
+        - "Thread 1 đọc A. Thread 2 đổi thành B rồi về lại A. CAS từ A của thread 1 thành công, dù trạng thái nó dựa vào đã thay đổi."
+        - "Nó quan trọng trong cấu trúc dữ liệu lock-free nơi danh tính node có ý nghĩa, như stack có node đỉnh bị pop rồi push lại."
+        - "`AtomicStampedReference` ghép tham chiếu với số phiên bản, nên CAS thất bại nếu phiên bản đã đổi."
+      code: aba
+  deep:
+    - question: Lớp atomic đảm bảo gì về tính hiển thị bộ nhớ?
+      answer:
+        - "`get` và `set` có hiệu ứng bộ nhớ của việc đọc và ghi một biến `volatile`."
+        - "Một `compareAndSet` thành công và các phương thức đọc-sửa-ghi khác có hiệu ứng của cả đọc volatile lẫn ghi volatile."
+        - "`lazySet` (Java 6) và `setRelease` (Java 9) yếu hơn: một lần ghi release có thể hiển thị với thread khác muộn hơn một chút, nhưng rẻ hơn."
+    - question: Vòng lặp CAS là lock-free hay wait-free?
+      answer:
+        - "Lock-free: nếu một CAS thất bại, đó là vì CAS của thread khác đã thành công, nên toàn hệ thống luôn tiến triển."
+        - "Không wait-free: một thread có thể liên tục thua, nên tiến triển của riêng nó không bị chặn trên."
+        - "Nó cũng không thể deadlock, và một thread bị tạm dừng giữa vòng lặp không chặn thread khác, khác với thread đang giữ khóa."
+    - question: Vì sao `LongAdder` có thể vượt xa `AtomicLong` khi tranh chấp?
+      answer:
+        - "Với `AtomicLong`, mọi CAS nhắm vào cùng một cache line, cache line này bị chuyển qua lại giữa các nhân, và CAS thất bại phải thử lại."
+        - "`LongAdder` bắt đầu với một giá trị base và, khi có tranh chấp, tạo mảng cell có padding (các cell được đánh dấu để tránh false sharing); mỗi thread được băm tới một cell."
+        - "Các lần ghi hiếm khi va chạm, nên thông lượng tăng theo số nhân; chi phí chuyển sang `sum()`, vốn phải đọc mọi cell."
+    - question: "`VarHandle` là gì và vì sao được thêm vào?"
+      answer:
+        - "Được thêm ở Java 9 (JEP 193), `VarHandle` là tham chiếu có kiểu tới một trường, phần tử mảng hoặc trường static, hỗ trợ các chế độ truy cập nguyên tử và có thứ tự."
+        - "Các chế độ gồm plain, opaque, acquire/release và volatile, cùng `compareAndSet`, `getAndAdd` và các thao tác khác."
+        - "Chúng thay thế phần lớn việc dùng `sun.misc.Unsafe` và `Atomic*FieldUpdater`, cho code lock-free mà không tốn thêm một đối tượng atomic cho mỗi trường."

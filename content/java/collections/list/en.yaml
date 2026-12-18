@@ -1,3 +1,93 @@
 # English text. Format: content/schema/lesson.schema.json
 title: List
 description: An ordered collection that allows duplicate elements.
+reminder: "A `List` keeps elements in insertion order, allows duplicates, and gives index-based access. `ArrayList` (a resizable array) is the right default: O(1) `get`, amortized O(1) append. `LinkedList` is rarely better in practice; use `ArrayDeque` for queues and stacks."
+explanation:
+  intro: "`List<E>` extends `Collection<E>` with positional operations: `get(i)`, `set(i, e)`, `add(i, e)`, `remove(i)`, `indexOf`, `subList` and `ListIterator`. Since Java 21 it is also a `SequencedCollection` with `getFirst`, `getLast` and `reversed`."
+  details:
+    - "`ArrayList` stores elements in an `Object[]`. When it is full, it grows to about 1.5 times its capacity and copies the elements. Appending is amortized O(1); inserting or removing in the middle shifts elements, O(n)."
+    - "`LinkedList` is a doubly linked list. Adding or removing at the ends is O(1), but `get(i)` walks the list, O(n), and each node is a separate object with two extra references, which is bad for memory and CPU caches."
+    - "Immutable and fixed-size lists: `List.of` and `List.copyOf` are unmodifiable and reject nulls; `Arrays.asList` is a fixed-size view of an array; `Collections.unmodifiableList` is a read-only view that still reflects changes to its source."
+    - "`Vector` and `Stack` are legacy synchronized classes; use `ArrayList`, `ArrayDeque` or `CopyOnWriteArrayList` instead."
+  rules:
+    - "Program to the `List` interface, choose `ArrayList` unless you have measured a reason not to."
+    - "Pre-size with `new ArrayList<>(n)` when you know the size."
+    - "Remove elements with `removeIf` or the iterator, never with `list.remove` inside a for-each loop."
+    - "`ArrayList` is not thread-safe; use `CopyOnWriteArrayList` for read-mostly lists or external locking."
+  takeaways:
+    - "`LinkedList` only wins when you add/remove through a `ListIterator` at a known position in a very large list, which is rare."
+    - "`subList` returns a view; copy it if you keep it."
+examples:
+  - title: ArrayList versus LinkedList
+    description: The complexity of common operations, and the better queue.
+    code: arrayVsLinked
+  - title: Unmodifiable lists
+    description: Four ways to make a read-only list, and how they differ.
+    code: immutableLists
+  - title: Removing while iterating
+    description: Why for-each plus remove fails, and the safe alternatives.
+    code: removeWhileIterating
+pitfalls:
+  - title: Arrays.asList is not a normal ArrayList
+    why: "It returns a fixed-size list backed by the array: `add` and `remove` throw `UnsupportedOperationException`, and `set` changes the original array."
+    fix: "Wrap it: `new ArrayList<>(Arrays.asList(...))`, or use `List.of` for a truly immutable list."
+    code: immutableLists
+  - title: Keeping a subList after changing the parent
+    why: "`subList` is a view. After a structural change to the backing list, using the view throws `ConcurrentModificationException`, and holding it keeps the whole backing list in memory."
+    fix: "Copy it with `new ArrayList<>(list.subList(...))` if you need it independently."
+    code: subList
+  - title: "remove(int) versus remove(Object) on List<Integer>"
+    why: "`list.remove(1)` removes the element at index 1, not the value 1."
+    fix: "Use `list.remove(Integer.valueOf(1))` to remove by value."
+useCases:
+  - title: Ordered results
+    scenario: Search results, order lines or a paginated API response.
+    why: "Order matters and duplicates are allowed; `ArrayList` gives fast indexing and iteration."
+  - title: Read-mostly listeners
+    scenario: Event listeners registered rarely and notified often from many threads.
+    why: "`CopyOnWriteArrayList` copies on each write, so iteration needs no locks and never throws `ConcurrentModificationException`."
+questions:
+  common:
+    - question: What is the difference between `ArrayList` and `LinkedList`?
+      answer:
+        - "`ArrayList` uses a resizable array: O(1) random access, amortized O(1) append, O(n) insert/remove in the middle because elements shift."
+        - "`LinkedList` uses a doubly linked list: O(1) add/remove at the ends or at an iterator position, O(n) `get(i)`."
+        - "In practice `ArrayList` is faster for almost everything because arrays are compact and cache-friendly; even mid-list inserts use a fast `System.arraycopy`."
+      code: arrayVsLinked
+    - question: How does `ArrayList` grow?
+      answer:
+        - "A new `ArrayList()` starts with an empty shared array and allocates 10 slots on the first add."
+        - "When full, the new capacity is about `old + old / 2` (1.5x), and elements are copied with `Arrays.copyOf`."
+        - "So appending is amortized O(1). `ensureCapacity` or the capacity constructor avoids repeated growth. `trimToSize` releases unused space."
+    - question: "What is the difference between `List.of`, `Arrays.asList` and `Collections.unmodifiableList`?"
+      answer:
+        - "`List.of`: an unmodifiable list; no nulls; independent of any source."
+        - "`Arrays.asList`: a fixed-size list backed by the array; `set` works and writes through, `add`/`remove` throw; nulls allowed."
+        - "`Collections.unmodifiableList(list)`: a read-only view; changes to the original list are visible through it."
+      code: immutableLists
+    - question: How do you safely remove elements from a list while iterating?
+      answer:
+        - "Use `list.removeIf(predicate)` (Java 8), which is also O(n) for `ArrayList`."
+        - "Or use an explicit `Iterator` and call `iterator.remove()`."
+        - "Calling `list.remove(...)` in a for-each loop throws `ConcurrentModificationException` (except in a few edge cases where the loop simply ends early)."
+      code: removeWhileIterating
+  deep:
+    - question: Why is removing elements from the front of a large `ArrayList` in a loop slow, and what should you use?
+      answer:
+        - "Each `remove(0)` shifts all remaining elements left, so removing n elements one by one is O(n²)."
+        - "`removeIf` compacts the array in one pass, O(n)."
+        - "For FIFO processing, use `ArrayDeque`, which removes from the head in O(1)."
+    - question: Why is `LinkedList` rarely faster than `ArrayList` even for insertions?
+      answer:
+        - "To insert in the middle, you must first find the position, which is O(n) in a linked list, unless you already hold a `ListIterator` there."
+        - "Each node is a separate object (with header, element, next and prev references), so the list uses several times more memory and causes cache misses on traversal."
+        - "`ArrayList` shifts with `System.arraycopy`, which is a fast memory move. Benchmarks usually favor `ArrayList` except for very specific patterns."
+    - question: What is `RandomAccess`, and why does it exist?
+      answer:
+        - "A marker interface implemented by lists with fast index access, such as `ArrayList` but not `LinkedList`."
+        - "Generic algorithms (for example in `Collections`) check `instanceof RandomAccess` to choose index loops or iterators, so they stay O(n) on linked lists."
+    - question: How does `CopyOnWriteArrayList` work, and when is it a bad choice?
+      answer:
+        - "Every write copies the whole array and replaces a volatile reference; readers and iterators use a snapshot without locks."
+        - "Iterators never throw `ConcurrentModificationException` but do not see later writes."
+        - "It is bad for write-heavy or large lists, because every add is O(n) in time and memory."

@@ -1,3 +1,97 @@
 # English text. Format: content/schema/lesson.schema.json
 title: Thread
 description: A path of execution within a Java program.
+reminder: "A `Thread` is an independent path of execution with its own stack, sharing the heap with other threads. Call `start()`, not `run()`, to begin it. Threads move through NEW, RUNNABLE, BLOCKED, WAITING, TIMED_WAITING and TERMINATED. Stop them cooperatively with `interrupt()`. Since Java 21, virtual threads make blocking code cheap."
+explanation:
+  intro: "Every Java program starts with the `main` thread. Additional threads let work run concurrently: on several CPU cores in parallel, or interleaved while some threads wait for I/O."
+  details:
+    - "Create a thread by passing a `Runnable` to `new Thread(...)`, or with the builders `Thread.ofPlatform()` and `Thread.ofVirtual()` (Java 21). `start()` asks the JVM to create the thread and call `run()` on it; calling `run()` directly just runs the code in the current thread."
+    - "Each thread has its own stack (local variables, call frames) but shares heap objects, so shared mutable state needs synchronization."
+    - "States (`Thread.State`): NEW, RUNNABLE (running or ready, including blocking I/O from the JVM's point of view), BLOCKED (waiting for a monitor lock), WAITING (`wait`, `join`, `park` without timeout), TIMED_WAITING (`sleep`, timed waits), TERMINATED."
+    - "Interruption is cooperative: `interrupt()` sets a flag. Blocking methods such as `sleep`, `wait` and `join` respond by throwing `InterruptedException` and clearing the flag; other code must check `isInterrupted()`."
+    - "Platform threads map one-to-one to OS threads and are expensive (around 1 MB of reserved stack by default, kernel scheduling). Virtual threads (Java 21, JEP 444) are scheduled by the JVM onto a small pool of carrier threads, so millions can exist, and a blocking call unmounts the virtual thread instead of blocking an OS thread."
+  rules:
+    - "Do not call `stop()`, `suspend()` or `resume()`: they are deprecated because they leave objects in inconsistent states (and `stop` no longer works in recent JDKs)."
+    - "Name threads; it makes thread dumps and logs readable."
+    - "Prefer executors over manual thread creation for anything beyond trivial cases."
+    - "Daemon threads do not keep the JVM alive; set `setDaemon(true)` before `start()`."
+  takeaways:
+    - "Use virtual threads for many concurrent blocking tasks (I/O-bound requests); platform threads and pools for CPU-bound work."
+    - "An uncaught exception terminates only that thread; set an `UncaughtExceptionHandler` to log it."
+examples:
+  - title: Creating and starting threads
+    description: Runnable, the Java 21 builders and join.
+    code: create
+  - title: Thread states
+    description: Which calls lead to which state.
+    code: states
+  - title: Cooperative cancellation
+    description: Checking and restoring the interrupt flag.
+    code: interrupt
+pitfalls:
+  - title: Calling run() instead of start()
+    why: "`run()` executes the task in the calling thread, so nothing runs concurrently and no error is reported."
+    fix: "Call `start()`, or better, submit the task to an executor."
+  - title: Ignoring interruption
+    why: "A loop that never checks the flag, or a catch block that swallows `InterruptedException`, cannot be cancelled, so shutdown hangs."
+    fix: Check `isInterrupted()` in long loops and restore the flag when catching `InterruptedException`.
+    code: interrupt
+  - title: Daemon threads doing important work
+    why: When the last non-daemon thread ends, the JVM exits and daemon threads stop abruptly, without running `finally` blocks or flushing data.
+    fix: Use daemon threads only for background helpers whose work can be lost.
+    code: daemon
+useCases:
+  - title: Background work
+    scenario: Send emails or generate a report without blocking the HTTP request thread.
+    why: Running the work on another thread (through an executor) returns the response immediately.
+  - title: Thread per request with virtual threads
+    scenario: A service makes several blocking HTTP and database calls per request, under high concurrency.
+    why: "Virtual threads keep the simple blocking style while supporting many thousands of concurrent requests (`Executors.newVirtualThreadPerTaskExecutor()`)."
+    code: create
+questions:
+  common:
+    - question: What is the difference between `start()` and `run()`?
+      answer:
+        - "`start()` creates a new thread of execution, which then calls `run()`. It can be called only once; a second call throws `IllegalThreadStateException`."
+        - "Calling `run()` directly is a normal method call in the current thread."
+    - question: What are the thread states in Java?
+      answer:
+        - "NEW (created, not started), RUNNABLE (running or ready), BLOCKED (waiting to enter a `synchronized` block), WAITING (`wait`, `join`, `LockSupport.park` without timeout), TIMED_WAITING (`sleep`, timed variants), TERMINATED."
+        - "A thread waiting for a `ReentrantLock` is WAITING, not BLOCKED, because locks use `park`."
+      code: states
+    - question: Runnable versus Callable versus extending Thread?
+      answer:
+        - "`Runnable.run()` returns nothing and cannot throw checked exceptions."
+        - "`Callable.call()` returns a value and can throw `Exception`; it is used with executors, which return a `Future`."
+        - "Extending `Thread` mixes the task with the execution mechanism and uses up inheritance; prefer passing a `Runnable` or `Callable`."
+    - question: How do you stop a thread correctly?
+      answer:
+        - "Call `interrupt()` and let the thread stop itself: it checks `Thread.currentThread().isInterrupted()` and handles `InterruptedException` from blocking calls."
+        - "Alternatively use a `volatile` stop flag for loops that do not block."
+        - "`Thread.stop()` is deprecated and unsafe because it can leave locked objects in an inconsistent state."
+      code: interrupt
+    - question: What is the difference between `sleep()`, `wait()` and `join()`?
+      answer:
+        - "`sleep` pauses the current thread for a time and keeps its locks."
+        - "`wait` must be called while holding the object's monitor, releases it, and waits for `notify` or a timeout."
+        - "`join` waits until another thread terminates."
+  deep:
+    - question: What are virtual threads, and how do they differ from platform threads?
+      answer:
+        - "Virtual threads (Java 21, JEP 444) are lightweight threads managed by the JVM. They run on a small pool of platform carrier threads (a `ForkJoinPool` by default)."
+        - "When a virtual thread blocks on I/O, a lock or `sleep`, the JVM unmounts it and saves its stack on the heap, so the carrier is free to run another virtual thread."
+        - "They are cheap to create, so you use one per task and never pool them. They do not make CPU-bound code faster. Pinning (blocking inside `synchronized` in JDK 21 to 23, or in native code) can block the carrier."
+    - question: What happens to an uncaught exception in a thread?
+      answer:
+        - "The thread terminates, and the exception is passed to its `UncaughtExceptionHandler`, then the thread group's, then the default handler, which prints the stack trace."
+        - "Other threads and the JVM keep running."
+        - "In an `ExecutorService` with `submit`, the exception is captured in the `Future` and only appears when you call `get()`, so it can be lost silently if nobody does."
+    - question: What is a thread's memory cost, and why does it matter?
+      answer:
+        - "A platform thread reserves a stack (by default about 1 MB on 64-bit Linux, set with `-Xss`), plus OS and JVM structures. Memory is committed lazily, but address space and kernel scheduling still cost."
+        - "Thousands of platform threads lead to high memory use and context-switching overhead, which is why thread pools and, now, virtual threads exist."
+    - question: What is `ThreadLocal`, and what are its risks?
+      answer:
+        - "A variable with a separate value per thread, often used for per-request context such as a transaction or a security principal."
+        - "In thread pools, threads are reused, so values must be removed (`remove()`) at the end of each task, or they leak to the next task and keep objects alive."
+        - "With millions of virtual threads, per-thread copies can use a lot of memory; Java 25 finalizes `ScopedValue` as an immutable, bounded alternative. [verify: ScopedValue final release version]"

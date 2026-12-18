@@ -1,3 +1,85 @@
 # English text. Format: content/schema/lesson.schema.json
 title: Map
 description: A collection of key and value pairs.
+reminder: "A `Map` associates each unique key with one value. `HashMap` is the fast default with no order, `LinkedHashMap` keeps insertion or access order, `TreeMap` keeps keys sorted (O(log n)) with range queries, and `ConcurrentHashMap` is for shared use across threads. `Map` is not a `Collection`."
+explanation:
+  intro: "`Map<K, V>` is a separate interface from `Collection`. It offers three views: `keySet()`, `values()` and `entrySet()`, which reflect changes to the map."
+  details:
+    - "Java 8 added methods that read and update in one call: `getOrDefault`, `putIfAbsent`, `computeIfAbsent`, `computeIfPresent`, `compute`, `merge`, `replaceAll` and `forEach`. In a `ConcurrentHashMap` these are atomic."
+    - "`HashMap` uses hashing (see its own topic), `LinkedHashMap` adds a linked list through the entries, and `TreeMap` is a red-black tree implementing `NavigableMap` with `floorKey`, `ceilingEntry`, `headMap` and `subMap`."
+    - "Specialized maps: `EnumMap` (enum keys, array-based), `IdentityHashMap` (compares keys with `==`), `WeakHashMap` (entries removed when keys are no longer strongly reachable), `ConcurrentSkipListMap` (sorted and concurrent)."
+    - "`Map.of`, `Map.ofEntries` and `Map.copyOf` (Java 9/10) create unmodifiable maps that reject null keys and values. Java 21 added `SequencedMap` with `firstEntry`, `lastEntry` and `reversed` for ordered maps."
+  rules:
+    - "Keys must have correct `equals`/`hashCode` (or a consistent `compareTo` for `TreeMap`) and must not change while in the map."
+    - "Iterate `entrySet()` when you need both key and value, instead of `keySet()` plus `get`."
+    - "Choose by need: no order → `HashMap`; insertion/access order → `LinkedHashMap`; sorted or range queries → `TreeMap`; shared between threads → `ConcurrentHashMap`."
+  takeaways:
+    - "`merge` and `computeIfAbsent` make counting and grouping one-liners."
+    - "`TreeMap.floorEntry` is a simple way to look up time-based values such as prices or tax rates."
+examples:
+  - title: The modern Map API
+    description: Counting with merge, and compute-style updates.
+    code: api
+  - title: TreeMap range queries
+    description: Find the value valid at a date with floorEntry.
+    code: treeMap
+  - title: Specialized maps
+    description: EnumMap, LinkedHashMap, IdentityHashMap, WeakHashMap and Map.of.
+    code: specialMaps
+pitfalls:
+  - title: Modifying the map inside computeIfAbsent
+    why: "The mapping function must not modify the map. Doing so can corrupt a `HashMap` or throw `ConcurrentModificationException` (Java 9+), and can deadlock or throw `IllegalStateException` in a `ConcurrentHashMap`."
+    fix: "Compute values without touching the same map, for example recursive memoization should not use `computeIfAbsent` on the same map."
+  - title: Expecting WeakHashMap to drop entries by value
+    why: "Only keys are weakly referenced. If the value refers back to its key, the key stays strongly reachable and the entry is never removed."
+    fix: Make sure values do not reference their keys, or use a cache library such as Caffeine.
+    code: specialMaps
+useCases:
+  - title: Lookup tables and indexes
+    scenario: Index products by SKU for fast access while processing an order.
+    why: "A `HashMap<String, Product>` gives O(1) average lookups instead of scanning a list."
+  - title: Time-based values
+    scenario: Find the tax rate or price valid on a given date.
+    why: "`TreeMap.floorEntry(date)` returns the latest entry at or before the date in O(log n)."
+    code: treeMap
+questions:
+  common:
+    - question: How do you choose between `HashMap`, `LinkedHashMap` and `TreeMap`?
+      answer:
+        - "`HashMap`: fastest, O(1) average, no order guarantees."
+        - "`LinkedHashMap`: O(1), predictable iteration in insertion order (or access order for LRU caches)."
+        - "`TreeMap`: O(log n), keys sorted by natural order or comparator, navigation and range methods."
+    - question: Why is `Map` not a `Collection`?
+      answer:
+        - "A collection is a group of elements, a map is a set of key-value mappings; methods like `add(E)` do not fit."
+        - "Instead, a map offers collection views: `keySet()` (a `Set`), `values()` (a `Collection`) and `entrySet()` (a `Set<Map.Entry>`)."
+    - question: What do `computeIfAbsent` and `merge` do, and why are they useful?
+      answer:
+        - "`computeIfAbsent(key, fn)` returns the existing value, or computes, stores and returns a new one if the key is absent (or mapped to null)."
+        - "`merge(key, value, fn)` stores the value if absent, otherwise combines old and new with `fn`; if `fn` returns null, the entry is removed."
+        - "They replace get-check-put sequences and are atomic in `ConcurrentHashMap`."
+      code: api
+    - question: Can a `TreeMap` have a null key?
+      answer:
+        - "Not with natural ordering: `compareTo` on null throws `NullPointerException`."
+        - "With a comparator that handles null, such as `Comparator.nullsFirst(...)`, it can. Null values are allowed."
+  deep:
+    - question: How do you implement an LRU cache with the JDK?
+      answer:
+        - "Extend `LinkedHashMap` with `accessOrder = true` in the constructor, so every `get` moves the entry to the end."
+        - "Override `removeEldestEntry` to return `size() > capacity`, so the least recently used entry is evicted after each insert."
+        - "It is not thread-safe; for concurrent use, wrap it with a lock or use a library such as Caffeine."
+    - question: What is `IdentityHashMap` for?
+      answer:
+        - "It compares keys with `==` and uses `System.identityHashCode`, deliberately violating the general `Map` contract."
+        - "It is useful when object identity matters, such as tracking visited objects during graph traversal, deep copying or serialization, where two equal objects must still be treated separately."
+        - "It uses linear probing in a single array instead of buckets."
+    - question: How does `WeakHashMap` work, and is it a good cache?
+      answer:
+        - "Keys are held through `WeakReference`s. When the garbage collector clears a key, the reference is queued, and the map removes the stale entry on its next operation."
+        - "It is a poor general cache: entries vanish based on GC reachability of keys, not on age or size, and strings or boxed values used as keys may stay alive through other references."
+        - "It suits attaching metadata to objects whose lifetime is managed elsewhere."
+    - question: What is the cost of iterating `keySet()` and calling `get` for each key?
+      answer:
+        - "For a `HashMap` it does one extra hash lookup per entry; for a `TreeMap`, an extra O(log n) search per entry, turning iteration into O(n log n)."
+        - "Iterating `entrySet()` or using `forEach((k, v) -> ...)` gives key and value directly."

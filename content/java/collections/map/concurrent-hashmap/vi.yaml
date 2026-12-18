@@ -1,3 +1,87 @@
 # Vietnamese text. Format: content/schema/lesson.schema.json
 title: ConcurrentHashMap
 description: Map an toàn luồng, thiết kế cho truy cập đồng thời.
+reminder: "`ConcurrentHashMap` là `HashMap` an toàn luồng, nơi thao tác đọc không bao giờ bị chặn và thao tác ghi chỉ khóa một bucket. Hãy dùng các phương thức nguyên tử (`computeIfAbsent`, `merge`, `compute`) thay cho chuỗi check-then-act. Nó từ chối key và value null, và iterator của nó là weakly consistent, không bao giờ ném `ConcurrentModificationException`."
+explanation:
+  intro: "`java.util.concurrent.ConcurrentHashMap` (Java 5, thiết kế lại ở Java 8) hỗ trợ đọc đồng thời hoàn toàn và cập nhật đồng thời cao, mà không khóa toàn bộ bảng."
+  details:
+    - "Thiết kế Java 8: một bảng các bin giống `HashMap`. Chèn vào bin trống dùng CAS không khóa; cập nhật bin không trống chỉ khóa node đầu của bin đó bằng `synchronized`. Bin lớn trở thành cây, giống `HashMap`."
+    - "Đọc (`get`) không khóa. Nó dựa vào đọc volatile của bảng và các trường của node, nên thấy kết quả của các cập nhật đã hoàn tất gần nhất."
+    - "Resize được thực hiện hợp tác: các thread ghi trong lúc resize giúp chuyển bin sang bảng mới, dùng forwarding node để chuyển hướng tra cứu."
+    - "Java 7 dùng số segment cố định (mặc định 16), mỗi segment là một bảng băm riêng được bảo vệ bằng lock. Đối số `concurrencyLevel` của constructor nay chỉ còn là gợi ý kích thước."
+    - "Iterator và view là weakly consistent: chúng phản ánh trạng thái tại một thời điểm từ lúc tạo trở đi, có thể thấy hoặc không thấy cập nhật sau đó, và không bao giờ ném `ConcurrentModificationException`."
+  rules:
+    - "Dùng `computeIfAbsent`, `compute`, `merge`, `putIfAbsent` và `replace(k, old, new)` cho thao tác phức hợp; các lời gọi `get` và `put` riêng rẽ không nguyên tử khi đi cùng nhau."
+    - "Giữ hàm ánh xạ ngắn và không bao giờ để nó cập nhật key khác của cùng map: nó chạy khi bin đang bị khóa."
+    - "Key và value null bị từ chối, vì `null` từ `get` sẽ mơ hồ trong môi trường đồng thời."
+    - "`size()` là ước lượng khi đang có cập nhật; dùng `mappingCount()` cho map lớn."
+  takeaways:
+    - "Với bộ đếm, lưu value kiểu `LongAdder`, hoặc dùng `merge(key, 1L, Long::sum)`."
+    - "`ConcurrentHashMap.newKeySet()` cho một `Set` đồng thời."
+  note: "Thao tác phức hợp trên nhiều key không nguyên tử. Nếu hai key phải đổi cùng nhau, bạn cần lock bên ngoài hoặc thiết kế khác."
+examples:
+  - title: Cập nhật nguyên tử theo từng key
+    description: Đếm và cập nhật mà không cần lock tường minh.
+    code: atomicOps
+  - title: Check-then-act vẫn là race
+    description: Mỗi lời gọi riêng đều an toàn, nhưng ghép lại thì không.
+    code: checkThenAct
+  - title: Thao tác hàng loạt
+    description: search, reduce và forEach song song, cùng một set đồng thời.
+    code: bulk
+pitfalls:
+  - title: Check-then-act bằng các lời gọi riêng
+    why: "`containsKey` rồi `put`, hoặc `get` rồi `put`, cho phép thread khác chen vào giữa: làm trùng việc hoặc mất cập nhật."
+    fix: "Dùng một phương thức nguyên tử duy nhất như `computeIfAbsent` hoặc `merge`."
+    code: checkThenAct
+  - title: Hàm chậm hoặc đệ quy trong compute
+    why: "Bin vẫn bị khóa trong lúc hàm chạy, chặn các bên ghi khác vào bin đó. Cập nhật chính map từ bên trong có thể ném `IllegalStateException` (\"Recursive update\") hoặc deadlock."
+    fix: Làm công việc tốn kém trước khi gọi `compute`, và giữ hàm không có tác dụng phụ lên map.
+useCases:
+  - title: Cache và registry trong bộ nhớ
+    scenario: Một service cache tỷ giá hoặc giữ các phiên WebSocket đang hoạt động theo id người dùng.
+    why: Nhiều thread xử lý request đọc và ghi đồng thời mà không cần lock toàn cục, và `computeIfAbsent` tạo mỗi entry đúng một lần.
+    code: atomicOps
+  - title: Bộ đếm đồng thời
+    scenario: Đếm request theo endpoint từ nhiều thread.
+    why: "`computeIfAbsent(k, x -> new LongAdder()).increment()` mở rộng tốt khi tranh chấp cao."
+    code: atomicOps
+questions:
+  common:
+    - question: "`ConcurrentHashMap` khác `Hashtable` và `Collections.synchronizedMap` thế nào?"
+      answer:
+        - "`Hashtable` và `synchronizedMap` dùng một lock cho cả map, nên mỗi lúc chỉ một thread đọc hoặc ghi."
+        - "`ConcurrentHashMap` không bao giờ khóa khi đọc và chỉ khóa một bin khi ghi, nên nhiều thread chạy song song."
+        - "Nó còn có thao tác phức hợp nguyên tử và iterator weakly consistent, trong khi các lớp kia cần khóa thủ công khi duyệt."
+    - question: "`ConcurrentHashMap` đạt an toàn luồng thế nào từ Java 8?"
+      answer:
+        - "CAS để chèn node vào bin trống, `synchronized` trên node đầu của bin để sửa bin không trống, và đọc volatile cho `get` không khóa."
+        - "Resize được chia sẻ giữa các thread đang ghi, chúng giúp chuyển các bin."
+        - "Java 7 dùng segment lock, một số lượng cố định bảng con được khóa độc lập."
+    - question: Vì sao `ConcurrentHashMap` không cho key hoặc value null?
+      answer:
+        - "Nếu `get(key)` trả về null, bạn không biết key không tồn tại hay ánh xạ tới null, và lời gọi `containsKey` sau đó có thể thấy trạng thái khác."
+        - "Trong `HashMap` đơn luồng bạn kiểm tra cả hai an toàn; trong map đồng thời sự mơ hồ không giải quyết nguyên tử được, nên null bị cấm."
+    - question: "`map.put(k, map.get(k) + 1)` có an toàn trên `ConcurrentHashMap` không?"
+      answer:
+        - "Không. Mỗi lời gọi an toàn luồng, nhưng cặp lời gọi không nguyên tử: hai thread có thể đọc cùng giá trị và cùng ghi giá trị + 1."
+        - "Dùng `map.merge(k, 1, Integer::sum)` hoặc `compute`."
+      code: checkThenAct
+  deep:
+    - question: "\"Iterator weakly consistent\" nghĩa là gì?"
+      answer:
+        - "Iterator duyệt các phần tử như chúng tồn tại tại một thời điểm từ lúc tạo trở đi, có thể phản ánh thay đổi sau đó, và không bao giờ ném `ConcurrentModificationException`."
+        - "Dùng an toàn khi thread khác đang sửa map, nhưng không phải là snapshot."
+    - question: "`size()` và `mappingCount()` hoạt động thế nào?"
+      answer:
+        - "Số đếm được giữ trong cấu trúc giống `LongAdder` (một giá trị cơ sở cùng các ô đếm) để tránh tranh chấp trên một bộ đếm duy nhất."
+        - "`size()` cộng chúng lại và trả về `int`; `mappingCount()` trả về `long`. Cả hai là ước lượng nếu đang có cập nhật."
+    - question: Vì sao `computeIfAbsent` đệ quy trên cùng map có thể thất bại?
+      answer:
+        - "Hàm ánh xạ chạy khi bin đang bị khóa. Nếu nó gọi lại `computeIfAbsent` trên cùng map và key đó rơi vào cùng bin, hoặc gặp chỗ giữ chỗ đã được đặt cho nó, cập nhật không thể tiếp tục."
+        - "Java 8 có thể livelock hoặc treo trong trường hợp này; từ Java 9 nó ném `IllegalStateException: Recursive update` khi phát hiện."
+        - "Memoization đệ quy (ví dụ Fibonacci) nên tính giá trị bên ngoài thao tác của map."
+    - question: Khi nào chọn `ConcurrentSkipListMap` thay vì `ConcurrentHashMap`?
+      answer:
+        - "Khi cần key có thứ tự hoặc truy vấn khoảng (`headMap`, `ceilingKey`) trong môi trường đồng thời."
+        - "Nó dùng skip list không khóa với thao tác O(log n), nên chậm hơn `ConcurrentHashMap` khi chỉ tra cứu đơn thuần."

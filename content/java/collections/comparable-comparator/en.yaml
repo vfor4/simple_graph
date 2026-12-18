@@ -1,3 +1,82 @@
 # English text. Format: content/schema/lesson.schema.json
 title: Comparable vs Comparator
 description: Natural ordering versus external ordering.
+reminder: "`Comparable` gives a class its single natural order through `compareTo`, written inside the class. `Comparator` is a separate object that defines any number of orders from outside, built easily with `Comparator.comparing(...).thenComparing(...)`. Both return negative, zero or positive."
+explanation:
+  intro: "Sorting (`List.sort`, `Collections.sort`, `Arrays.sort`, `Stream.sorted`) and sorted collections (`TreeMap`, `TreeSet`, `PriorityQueue`) need a way to compare elements. Java has two interfaces for it."
+  details:
+    - "`Comparable<T>` (in `java.lang`) has one method, `compareTo(T other)`. Implementing it defines the natural order, as `String`, `Integer`, `LocalDate` and `BigDecimal` do."
+    - "`Comparator<T>` (in `java.util`) has `compare(T a, T b)` and is a functional interface. Its static and default methods build comparators declaratively: `comparing`, `comparingInt`, `thenComparing`, `reversed`, `nullsFirst`, `nullsLast`, `naturalOrder`, `reverseOrder`."
+    - "The contract requires: the sign of `compare(a, b)` is the opposite of `compare(b, a)`, the relation is transitive, and if `compare(a, b) == 0` then `a` and `b` compare the same against every other element."
+    - "Consistency with `equals` (`compareTo == 0` exactly when `equals` is true) is strongly recommended. Sorted collections use the comparison, not `equals`, to detect duplicates."
+  rules:
+    - "Never compare numbers by subtraction (`a - b`): it overflows. Use `Integer.compare`, `Long.compare` or `comparingInt`."
+    - "Implement `Comparable` only when there is one obvious order; use comparators for everything else."
+    - "Use `comparingInt`, `comparingLong` and `comparingDouble` to avoid boxing."
+  takeaways:
+    - "`List.sort` and `Arrays.sort` for objects use TimSort: stable, O(n log n), and fast on partially sorted data."
+    - "A comparator that breaks the contract can make TimSort throw `IllegalArgumentException: Comparison method violates its general contract!`."
+examples:
+  - title: Natural ordering with Comparable
+    description: A record with a two-level compareTo.
+    code: natural
+  - title: Building comparators
+    description: Multi-key, reversed, null-safe and primitive comparators.
+    code: comparators
+pitfalls:
+  - title: Comparing by subtraction
+    why: "`a - b` overflows when the values are far apart, returning the wrong sign and corrupting the sort."
+    fix: Use `Integer.compare(a, b)` or `Comparator.comparingInt`.
+    code: overflow
+  - title: Comparators inconsistent with equals in sorted collections
+    why: "A `TreeSet` or `TreeMap` treats elements as duplicates when `compare` returns 0, even if they are not equal, and drops them."
+    fix: Add tie-breakers until the comparator distinguishes all unequal elements.
+    code: comparators
+useCases:
+  - title: Sorting reports by several columns
+    scenario: Employees by department, then by salary descending, then by name.
+    why: "`comparing(...).thenComparing(..., reverseOrder())` expresses this in one readable chain."
+    code: comparators
+  - title: Priority queues
+    scenario: A job scheduler runs the highest-priority, oldest job first.
+    why: "`new PriorityQueue<>(Comparator.comparing(Job::priority).reversed().thenComparing(Job::createdAt))` orders the heap without changing the `Job` class."
+questions:
+  common:
+    - question: What is the difference between `Comparable` and `Comparator`?
+      answer:
+        - "`Comparable` is implemented by the class itself (`compareTo`) and defines one natural order."
+        - "`Comparator` is a separate object (`compare`), so you can define many orders, including for classes you cannot modify."
+        - "`Comparable` is in `java.lang`; `Comparator` is in `java.util` and is a functional interface with many helper methods."
+    - question: How do you sort by several fields, one of them descending?
+      answer:
+        - "`Comparator.comparing(Employee::dept).thenComparing(Employee::salary, Comparator.reverseOrder()).thenComparing(Employee::name)`."
+        - "Be careful with `.reversed()` at the end of a chain: it reverses the whole comparator built so far, not just the last key."
+      code: comparators
+    - question: What does "consistent with equals" mean, and why does it matter?
+      answer:
+        - "`compareTo` returns 0 exactly when `equals` returns true."
+        - "Sorted collections use the comparison to find duplicates. If they disagree, a `TreeSet` and a `HashSet` built from the same elements can have different sizes, as with `BigDecimal(\"2.0\")` and `BigDecimal(\"2.00\")`."
+    - question: How do you handle null values when sorting?
+      answer:
+        - "Wrap the key comparator: `Comparator.comparing(Employee::hired, Comparator.nullsLast(Comparator.naturalOrder()))`."
+        - "`nullsFirst`/`nullsLast` on the whole comparator handle null elements; on the key comparator they handle null fields."
+      code: comparators
+  deep:
+    - question: Why is `(a, b) -> a - b` a buggy comparator?
+      answer:
+        - "Integer subtraction overflows: `Integer.MIN_VALUE - 1` wraps to a large positive number, so the comparator says MIN_VALUE is greater than 1."
+        - "This breaks the contract, giving wrong sort results or the TimSort \"violates its general contract\" exception."
+      code: overflow
+    - question: What algorithm does Java use for sorting, and is it stable?
+      answer:
+        - "Objects (`List.sort`, `Arrays.sort(Object[])`): TimSort, a stable merge sort/insertion sort hybrid, O(n log n) worst case and close to O(n) on nearly sorted data."
+        - "Primitives (`Arrays.sort(int[])`): dual-pivot quicksort, not stable, which does not matter because equal primitives are indistinguishable."
+        - "Stability lets you sort by several keys in successive passes, though a combined comparator is clearer."
+    - question: "What does \"Comparison method violates its general contract!\" mean?"
+      answer:
+        - "TimSort detected inconsistent results, for example `compare(a, b) < 0` and `compare(b, a) < 0`, or a non-transitive comparator."
+        - "Typical causes: subtraction overflow, comparing mutable fields that change during the sort, random comparators, or mixing floating point NaN handling."
+    - question: Why does `Comparator.comparing(...).reversed()` sometimes fail to compile with lambdas?
+      answer:
+        - "With a lambda key extractor like `comparing(e -> e.name()).reversed()`, the compiler infers `e` as `Object` because target typing does not flow through the method chain."
+        - "Fix it with a method reference (`Employee::name`), an explicit parameter type (`(Employee e) -> e.name()`), or a type witness (`Comparator.<Employee, String>comparing(...)`)."

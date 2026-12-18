@@ -1,3 +1,101 @@
 # English text. Format: content/schema/lesson.schema.json
 title: Atomics and CAS
 description: Lock-free updates with compare-and-set.
+reminder: "Atomic classes (`AtomicInteger`, `AtomicLong`, `AtomicReference`, ...) update a single variable atomically without locks, using the CPU's compare-and-swap (CAS). `compareAndSet(expected, newValue)` writes only if the current value still equals `expected`; otherwise you retry. Reads and writes have `volatile` semantics."
+explanation:
+  intro: "The `java.util.concurrent.atomic` package (Java 5) provides lock-free, thread-safe operations on single variables, built on hardware atomic instructions."
+  details:
+    - "CAS is one atomic instruction: compare memory with an expected value and, only if equal, replace it. It reports whether it succeeded (for example `LOCK CMPXCHG` on x86)."
+    - "Compound updates are written as a CAS loop: read the current value, compute the new one, `compareAndSet`; if another thread changed the value meanwhile, the CAS fails and you retry."
+    - "Java 8 added `updateAndGet`, `getAndUpdate` and `accumulateAndGet`, which run that loop for you. Their function can be called several times, so it must be free of side effects."
+    - "`get()` and `set()` behave like volatile reads and writes, and a successful `compareAndSet` has the memory effects of both. Java 9 `VarHandle` exposes the same operations on any field or array element, with weaker modes such as `setRelease` and `getAcquire`."
+    - "`LongAdder` and `LongAccumulator` (Java 8) keep several cells and update one per thread under contention; `sum()` adds the cells. They scale much better than `AtomicLong` for hot counters."
+  rules:
+    - "Atomic classes make one variable atomic; two related atomics updated separately are still a race."
+    - "Keep functions passed to `updateAndGet` and similar methods pure."
+    - "Use `LongAdder` for write-heavy counters; use `AtomicLong` when you need the exact current value or a CAS on it."
+    - "Watch for the ABA problem when CAS works on references that can be reused."
+  takeaways:
+    - "CAS is optimistic: it assumes no conflict and retries when one happens, instead of blocking."
+    - "Under heavy contention, CAS loops waste CPU on retries; locks or `LongAdder` can be better."
+  note: "CAS loops are lock-free (some thread always makes progress), not wait-free: one unlucky thread can, in theory, keep failing."
+examples:
+  - title: Racy counter vs AtomicInteger
+    description: "`count++` loses updates; `incrementAndGet` does not."
+    code: counter
+  - title: A CAS loop
+    description: Tracking a maximum, by hand and with accumulateAndGet.
+    code: casLoop
+  - title: LongAdder for metrics
+    description: High-throughput counters with rare reads.
+    code: longAdder
+pitfalls:
+  - title: Check-then-act across two atomics
+    why: "Each atomic is safe on its own, but code such as `if (a.get() > 0) b.incrementAndGet()` is not atomic as a whole: other threads can change `a` in between."
+    fix: "Put the related values in one immutable object held by an `AtomicReference`, or use a lock."
+  - title: Side effects inside updateAndGet
+    why: "The function is re-run every time the CAS fails, so logging, I/O or counters inside it run more than once."
+    fix: Keep the function pure and do side effects after the update returns.
+    code: casLoop
+  - title: The ABA problem
+    why: "A CAS only checks that the value is the same, not that it never changed. In lock-free structures that reuse nodes, A to B to A makes a stale CAS succeed."
+    fix: "Use `AtomicStampedReference` (value plus version stamp) or avoid reusing nodes; Java's garbage collector already prevents most memory-reuse ABA cases."
+    code: aba
+useCases:
+  - title: Sequence numbers and statistics
+    scenario: Generating unique ids or counting events in a busy service.
+    why: "`AtomicLong.incrementAndGet()` gives unique values without locks; `LongAdder` counts events cheaply."
+    code: longAdder
+  - title: Swapping immutable configuration
+    scenario: A config object that is replaced at runtime while many threads read it.
+    why: "An `AtomicReference<Config>` publishes the new object safely, and `compareAndSet` prevents two reloads from overwriting each other."
+questions:
+  common:
+    - question: What is CAS, and how do atomic classes use it?
+      answer:
+        - "Compare-and-swap: an atomic CPU instruction that writes a new value only if the current value equals an expected value, and reports success."
+        - "Atomic classes expose it as `compareAndSet` and build operations such as `incrementAndGet` on it, or on other atomic instructions such as `LOCK XADD`."
+        - "No thread is ever blocked; a thread that loses the race simply retries."
+    - question: Why is `count++` not thread-safe even if `count` is `volatile`?
+      answer:
+        - "`count++` is three steps: read, add one, write. `volatile` makes each read and write visible but does not make the three steps one atomic unit."
+        - "Two threads can read the same value and both write value + 1, losing one increment."
+        - "Fix with `AtomicInteger.incrementAndGet()`, `LongAdder`, or a lock."
+      code: counter
+    - question: When would you choose atomics over locks?
+      answer:
+        - "When the shared state is a single variable, or can be packed into one immutable object behind an `AtomicReference`."
+        - "Atomics avoid blocking and context switches and are fast at low to moderate contention."
+        - "Use a lock when several variables must change together, when the critical section is long, or when contention is so high that CAS retries waste CPU."
+    - question: What is the difference between `AtomicLong` and `LongAdder`?
+      answer:
+        - "`AtomicLong` is one variable; every thread competes for the same memory location."
+        - "`LongAdder` adds cells under contention, so threads usually update different cells; `sum()` adds them up."
+        - "`LongAdder` is much faster for write-heavy counters, but `sum()` is not an atomic snapshot and there is no `compareAndSet`."
+    - question: What is the ABA problem?
+      answer:
+        - "Thread 1 reads A. Thread 2 changes it to B and back to A. Thread 1's CAS from A succeeds, though the state it depended on changed."
+        - "It matters in lock-free data structures where node identity matters, such as a stack whose top node is popped and pushed back."
+        - "`AtomicStampedReference` pairs the reference with a version number, so the CAS fails if the version changed."
+      code: aba
+  deep:
+    - question: What memory-visibility guarantees do atomic classes give?
+      answer:
+        - "`get` and `set` have the memory effects of reading and writing a `volatile` variable."
+        - "A successful `compareAndSet` and the other read-modify-write methods have the effects of both a volatile read and a volatile write."
+        - "`lazySet` (Java 6) and `setRelease` (Java 9) are weaker: a release write that may become visible to others a bit later, which is cheaper."
+    - question: Is a CAS loop lock-free or wait-free?
+      answer:
+        - "Lock-free: if a CAS fails, it is because another thread's CAS succeeded, so the system as a whole always makes progress."
+        - "Not wait-free: a single thread may keep losing races, so its own progress is not bounded."
+        - "It also cannot deadlock, and a thread descheduled mid-loop does not block others, unlike a thread holding a lock."
+    - question: Why can `LongAdder` beat `AtomicLong` by a wide margin under contention?
+      answer:
+        - "With `AtomicLong`, every CAS targets the same cache line, which bounces between cores, and failed CASes must retry."
+        - "`LongAdder` starts with one base value and, on contention, creates a padded cell array (cells are annotated to avoid false sharing); each thread hashes to a cell."
+        - "Writes rarely collide, so throughput scales with cores; the cost moves to `sum()`, which reads all cells."
+    - question: What are `VarHandle`s and why were they added?
+      answer:
+        - "Added in Java 9 (JEP 193), a `VarHandle` is a typed reference to a field, array element or static field that supports atomic and ordered access modes."
+        - "Modes include plain, opaque, acquire/release and volatile, plus `compareAndSet`, `getAndAdd` and others."
+        - "They replace most uses of `sun.misc.Unsafe` and of `Atomic*FieldUpdater`, giving lock-free code without the overhead of an extra atomic object per field."

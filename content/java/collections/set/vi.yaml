@@ -1,3 +1,88 @@
 # Vietnamese text. Format: content/schema/lesson.schema.json
 title: Set
 description: Tập hợp chỉ chứa các phần tử duy nhất.
+reminder: "`Set` không chứa phần tử trùng, theo quyết định của `equals` và `hashCode` (hoặc `compareTo`/`Comparator` với set có thứ tự). `HashSet` là lựa chọn mặc định nhanh không có thứ tự, `LinkedHashSet` giữ thứ tự chèn, và `TreeSet` giữ phần tử đã sắp xếp với thao tác O(log n)."
+explanation:
+  intro: "`Set<E>` mô hình hóa tập hợp toán học: `add` trả về false khi đã có phần tử bằng nó. Các cài đặt chính được xây dựng trên các map tương ứng."
+  details:
+    - "`HashSet` dựa trên một `HashMap` với key là phần tử và value là một đối tượng giả dùng chung. `add`, `remove` và `contains` trung bình O(1), và thứ tự duyệt không xác định."
+    - "`LinkedHashSet` dựa trên `LinkedHashMap`, nên duyệt theo thứ tự chèn với chi phí bộ nhớ thêm một chút."
+    - "`TreeSet` dựa trên `TreeMap` (cây đỏ-đen). Nó là `NavigableSet` với `first`, `ceiling`, `floor`, `headSet`, `tailSet` và `descendingSet`. Nó dùng `compareTo` hoặc comparator, không phải `equals`, để phát hiện trùng lặp."
+    - "`EnumSet` lưu giá trị enum dưới dạng vector bit: rất nhanh và gọn. `Set.of` (Java 9) tạo set không thể sửa, từ chối null và phần tử trùng trong đối số."
+    - "Lựa chọn đồng thời: `ConcurrentHashMap.newKeySet()` và `ConcurrentSkipListSet` (có thứ tự)."
+  rules:
+    - "Phần tử của hash set cần `equals` và `hashCode` đúng, và không được thay đổi khi đang nằm trong set."
+    - "Trong `TreeSet`, `compare` trả về 0 nghĩa là trùng; hãy làm comparator nhất quán với `equals`."
+    - "`Set.of(\"a\", \"a\")` ném `IllegalArgumentException`; `Set.copyOf` và `new HashSet<>(list)` âm thầm bỏ phần tử trùng."
+  takeaways:
+    - "Dùng `Set` để kiểm tra phần tử có thuộc tập không: `contains` là O(1) thay vì O(n) trên list."
+    - "`EnumSet` là lựa chọn tốt nhất cho tập giá trị enum, như quyền hoặc ngày trong tuần."
+examples:
+  - title: HashSet, LinkedHashSet và TreeSet
+    description: Cùng phần tử, ba thứ tự khác nhau, và các phương thức điều hướng.
+    code: implementations
+  - title: HashSet được cài đặt thế nào
+    description: Một HashMap với value giả.
+    code: hashSetInternals
+  - title: Hợp, giao và hiệu
+    description: Đại số tập hợp với các thao tác hàng loạt.
+    code: setAlgebra
+pitfalls:
+  - title: Comparator không nhất quán với equals
+    why: "`TreeSet` chỉ sắp theo tuổi coi hai người khác nhau cùng tuổi là trùng và âm thầm bỏ một người."
+    fix: "Thêm tiêu chí phụ (`thenComparing`) để `compare` chỉ trả về 0 với phần tử bằng nhau."
+    code: treeSetComparator
+  - title: Phần tử mutable
+    why: "Nếu trường dùng cho `hashCode` thay đổi sau khi thêm, `contains` và `remove` tìm sai bucket và phần tử không thể truy cập được nữa."
+    fix: Dùng phần tử bất biến như chuỗi, enum hoặc record.
+useCases:
+  - title: Loại trùng và kiểm tra phần tử
+    scenario: Bỏ qua id message đã xử lý, hoặc loại email trùng khi import.
+    why: "`add` trả về false với phần tử trùng trong O(1), nên `Set` thay thế việc duyệt list lặp đi lặp lại."
+  - title: Quyền và cờ
+    scenario: "Vai trò của người dùng là tập con của enum `Permission`."
+    why: "`EnumSet` biến việc kiểm tra `containsAll` và các phép toán tập hợp thành phép toán bit rẻ."
+questions:
+  common:
+    - question: "`HashSet` đảm bảo không có phần tử trùng bằng cách nào?"
+      answer:
+        - "Nó dựa trên `HashMap`: mỗi phần tử là một key và value là một đối tượng giả dùng chung."
+        - "`add` gọi `map.put(e, PRESENT)`. Nếu đã có key bằng nó (cùng hash, `equals` true), map giữ một entry và `add` trả về false."
+        - "Vì vậy tính duy nhất phụ thuộc hoàn toàn vào `equals` và `hashCode` của phần tử."
+      code: hashSetInternals
+    - question: Khác nhau giữa `HashSet`, `LinkedHashSet` và `TreeSet`?
+      answer:
+        - "`HashSet`: O(1) trung bình, không có thứ tự xác định, cho phép một null."
+        - "`LinkedHashSet`: O(1) trung bình, theo thứ tự chèn."
+        - "`TreeSet`: O(log n), sắp theo thứ tự tự nhiên hoặc comparator, có phương thức điều hướng; không cho null khi dùng thứ tự tự nhiên."
+      code: implementations
+    - question: Vì sao `TreeSet` có thể chứa ít phần tử hơn số bạn đã thêm?
+      answer:
+        - "`TreeSet` quyết định trùng lặp bằng `compareTo` hoặc comparator, không phải `equals`."
+        - "Nếu comparator trả về 0 cho các đối tượng khác nhau, ví dụ chỉ so sánh theo tuổi, các đối tượng sau bị coi là trùng và không được thêm."
+      code: treeSetComparator
+    - question: Lấy giao hoặc hợp của hai set thế nào?
+      answer:
+        - "Sao chép một set, rồi gọi `retainAll` (giao), `addAll` (hợp) hoặc `removeAll` (hiệu) với set kia."
+        - "Sao chép trước, vì các phương thức này sửa chính set được gọi."
+      code: setAlgebra
+  deep:
+    - question: Vì sao `EnumSet` hiệu quả như vậy?
+      answer:
+        - "Nó biểu diễn tập hợp bằng vector bit đánh chỉ số theo ordinal của enum: một `long` cho tối đa 64 hằng (`RegularEnumSet`), `long[]` nếu nhiều hơn (`JumboEnumSet`)."
+        - "`contains`, `add` và các phép toán tập hợp là phép toán bit, và duyệt theo thứ tự tự nhiên (thứ tự khai báo)."
+        - "Nó được tạo qua các factory (`EnumSet.of`, `noneOf`, `allOf`, `range`)."
+    - question: Làm sao có một set an toàn luồng?
+      answer:
+        - "`ConcurrentHashMap.newKeySet()` cho set không thứ tự, đồng thời cao."
+        - "`ConcurrentSkipListSet` cho set có thứ tự đồng thời với thao tác O(log n)."
+        - "`Collections.synchronizedSet` bọc mọi phương thức trong lock, nhưng duyệt vẫn cần đồng bộ thủ công; `CopyOnWriteArraySet` hợp với set nhỏ, chủ yếu đọc."
+    - question: "`Set.of` đảm bảo gì, và khác `HashSet` thế nào?"
+      answer:
+        - "Nó không thể sửa, từ chối phần tử null, và ném `IllegalArgumentException` khi đối số trùng."
+        - "Thứ tự duyệt không xác định và được cố ý ngẫu nhiên hóa mỗi lần chạy JVM, để code dựa vào thứ tự lỗi sớm."
+        - "Nó cũng tiết kiệm bộ nhớ hơn, với lớp riêng cho kích thước nhỏ."
+    - question: "Độ phức tạp của `contains` trong `HashSet` ở trường hợp xấu nhất là bao nhiêu?"
+      answer:
+        - "O(1) trung bình với hàm hash tốt."
+        - "Nếu nhiều phần tử va chạm trong một bucket, Java 8+ chuyển bucket đó thành cây đỏ-đen, nên tra cứu vẫn O(log n) với phần tử so sánh được; với phần tử không so sánh được và cùng hash có thể suy giảm về O(n)."

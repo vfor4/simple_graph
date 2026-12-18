@@ -1,3 +1,86 @@
 # Vietnamese text. Format: content/schema/lesson.schema.json
 title: Iterator fail-fast
 description: Vì sao sửa collection trong lúc duyệt lại ném lỗi.
+reminder: "Iterator của `ArrayList`, `HashMap` và hầu hết collection trong `java.util` là fail-fast: nếu collection bị thay đổi cấu trúc sau khi tạo iterator, không qua chính iterator, lời gọi tiếp theo sẽ ném `ConcurrentModificationException`. Điều này xảy ra cả trong một thread, và chỉ là cố gắng hết mức, không được đảm bảo."
+explanation:
+  intro: "Iterator fail-fast phát hiện collection của nó đã bị thay đổi và dừng ngay, thay vì tiếp tục với hành vi không xác định."
+  details:
+    - "Collection giữ bộ đếm `modCount` tăng lên ở mỗi thay đổi cấu trúc (add, remove, clear, resize). Iterator ghi lại giá trị lúc tạo và so sánh ở `next()` và `remove()`. Không khớp thì ném `ConcurrentModificationException`."
+    - "Cái tên dễ gây hiểu lầm: exception thường do chính một thread sửa collection bên trong vòng for-each, vốn dùng iterator phía sau."
+    - "Đổi giá trị bằng `set` hoặc `Map.put` với key đã có không phải thay đổi cấu trúc, nên không gây exception."
+    - "Việc phát hiện là cố gắng hết mức và không được đảm bảo, nhất là giữa các thread không đồng bộ. Chương trình không được dựa vào nó để chạy đúng."
+    - "Collection đồng thời dùng chiến lược khác: `CopyOnWriteArrayList` duyệt trên snapshot (fail-safe), và `ConcurrentHashMap` có iterator weakly consistent. Cả hai không ném lỗi."
+  rules:
+    - "Chỉ xóa trong lúc duyệt bằng `Iterator.remove()`, `ListIterator`, hoặc `removeIf`."
+    - "Không thêm vào collection khi đang duyệt nó; gom các phần tử cần thêm và áp dụng sau."
+    - "Với collection dùng chung, dùng collection đồng thời hoặc khóa quanh toàn bộ việc duyệt."
+  takeaways:
+    - "Coi `ConcurrentModificationException` là công cụ phát hiện lỗi, không phải cơ chế an toàn luồng."
+    - "`Collections.synchronizedList` vẫn cần `synchronized (list)` thủ công khi duyệt."
+examples:
+  - title: Cách phát hiện hoạt động
+    description: Phép kiểm tra modCount bên trong iterator.
+    code: modCount
+  - title: Bẫy trong một thread
+    description: Ném lỗi trong trường hợp này và âm thầm bỏ qua phần tử trong trường hợp khác.
+    code: singleThread
+  - title: Các cách sửa an toàn
+    description: removeIf, Iterator.remove, trì hoãn thay đổi và snapshot.
+    code: safeWays
+pitfalls:
+  - title: Dựa vào việc exception được ném
+    why: "Xóa phần tử áp chót trong vòng for-each kết thúc vòng lặp mà không có exception và bỏ qua phần tử cuối. Giữa các thread, phép kiểm tra có thể bỏ sót hoàn toàn."
+    fix: Dùng các mẫu sửa an toàn thay vì dựa vào việc phát hiện.
+    code: singleThread
+  - title: Duyệt lớp bao synchronized mà không khóa
+    why: "`Collections.synchronizedList` làm mỗi phương thức nguyên tử, nhưng duyệt gồm nhiều lời gọi; thread khác có thể sửa list ở giữa."
+    fix: "Bọc việc duyệt trong `synchronized (list) { ... }`, hoặc dùng collection đồng thời."
+useCases:
+  - title: Dọn dẹp entry
+    scenario: Xóa các phiên hết hạn khỏi map trong một job định kỳ.
+    why: "`map.entrySet().removeIf(e -> e.getValue().isExpired())` xóa an toàn trong một lượt."
+  - title: Danh sách listener
+    scenario: Một listener tự hủy đăng ký trong lúc sự kiện đang được phát.
+    why: "`CopyOnWriteArrayList` duyệt trên snapshot, nên xóa trong lúc phát sự kiện là an toàn."
+    code: safeWays
+questions:
+  common:
+    - question: Iterator fail-fast là gì, và hoạt động thế nào?
+      answer:
+        - "Là iterator ném `ConcurrentModificationException` khi phát hiện collection bị thay đổi cấu trúc sau khi iterator được tạo, trừ khi qua chính iterator."
+        - "Nó so sánh `modCount` của collection với giá trị đã lưu lúc tạo, ở mỗi lần `next()` và `remove()`."
+      code: modCount
+    - question: "`ConcurrentModificationException` có xảy ra trong chương trình một thread không?"
+      answer:
+        - "Có, và đó là trường hợp phổ biến nhất: gọi `list.remove` hoặc `list.add` bên trong vòng for-each trên cùng list."
+        - "Vòng for-each dùng iterator, và việc sửa trực tiếp làm phép kiểm tra `modCount` thất bại."
+      code: singleThread
+    - question: Xóa phần tử an toàn trong lúc duyệt thế nào?
+      answer:
+        - "`collection.removeIf(predicate)`."
+        - "`Iterator` tường minh với `iterator.remove()`."
+        - "Hoặc dựng collection mới bằng stream (`filter` và `toList`)."
+      code: safeWays
+    - question: Khác nhau giữa iterator fail-fast và fail-safe?
+      answer:
+        - "Fail-fast (`ArrayList`, `HashMap`): phát hiện thay đổi và ném `ConcurrentModificationException`."
+        - "Fail-safe hoặc weakly consistent (`CopyOnWriteArrayList`, `ConcurrentHashMap`): không bao giờ ném lỗi; chúng duyệt trên snapshot hoặc chấp nhận thay đổi đồng thời, có thể không thấy thay đổi mới nhất."
+  deep:
+    - question: Vì sao xóa phần tử áp chót trong vòng for-each không ném lỗi?
+      answer:
+        - "Sau khi xóa, kích thước list bằng vị trí con trỏ của iterator, nên `hasNext()` trả về false và vòng lặp kết thúc trước khi `next()` kiểm tra `modCount`."
+        - "Phần tử cuối bị bỏ qua âm thầm. Điều này cho thấy việc phát hiện chỉ là cố gắng hết mức, và vì sao Javadoc nói không được dựa vào nó."
+      code: singleThread
+    - question: Vì sao hành vi fail-fast không được đảm bảo giữa các thread?
+      answer:
+        - "`modCount` là trường thường, không volatile, và không có đồng bộ, nên thread đang duyệt có thể không thấy cập nhật của thread khác."
+        - "Javadoc nói rõ hành vi fail-fast chỉ là cố gắng hết mức và chỉ nên dùng để phát hiện lỗi."
+    - question: "`Map.put` với key đã có trong lúc duyệt có vấn đề không?"
+      answer:
+        - "Với `HashMap`, thay value của key đã có không phải thay đổi cấu trúc, nên không ném lỗi."
+        - "Thêm key mới là thay đổi cấu trúc, và có thể kích hoạt resize, nên sẽ ném lỗi."
+        - "`Map.Entry.setValue` trong lúc duyệt là cách sạch sẽ để cập nhật value."
+    - question: Những collection nào trong JDK không ném `ConcurrentModificationException`?
+      answer:
+        - "Collection copy-on-write (`CopyOnWriteArrayList`, `CopyOnWriteArraySet`) duyệt trên snapshot."
+        - "`ConcurrentHashMap`, `ConcurrentSkipListMap`, `ConcurrentLinkedQueue` và phần lớn `java.util.concurrent` có iterator weakly consistent."

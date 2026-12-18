@@ -1,3 +1,88 @@
 # English text. Format: content/schema/lesson.schema.json
 title: ReentrantLock
 description: An explicit lock with flexible acquisition and release.
+reminder: "`ReentrantLock` offers the same mutual exclusion and memory visibility as `synchronized`, plus `tryLock` with a timeout, interruptible locking, optional fairness and several `Condition`s per lock. You must call `unlock()` yourself, always in a `finally` block."
+explanation:
+  intro: "`java.util.concurrent.locks.ReentrantLock` (Java 5) is an explicit implementation of the `Lock` interface, built on `AbstractQueuedSynchronizer` (AQS)."
+  details:
+    - "Reentrant: the owning thread can call `lock()` again; a hold count tracks nesting, and the lock is released when `unlock()` has been called the same number of times."
+    - "Acquisition options: `lock()` waits uninterruptibly; `lockInterruptibly()` can be cancelled by an interrupt; `tryLock()` returns immediately; `tryLock(timeout, unit)` waits up to a limit."
+    - "Fairness: `new ReentrantLock(true)` grants the lock to the longest-waiting thread. The default (non-fair) allows barging, which usually gives much higher throughput."
+    - "Conditions: `lock.newCondition()` creates wait sets with `await`, `signal` and `signalAll`, like `wait`/`notify` but with several independent conditions per lock."
+    - "Memory semantics are the same as `synchronized`: a successful `unlock()` happens-before a subsequent successful `lock()` of the same lock."
+  rules:
+    - "Call `lock()` just before `try`, and `unlock()` in `finally`."
+    - "Only the owning thread may unlock; otherwise `IllegalMonitorStateException` is thrown."
+    - "Always `await` in a `while` loop that rechecks the condition."
+    - "Prefer `synchronized` when you do not need the extra features: it is simpler and cannot leak."
+  takeaways:
+    - "`ReentrantReadWriteLock` allows many readers or one writer; `StampedLock` (Java 8) adds optimistic reads."
+    - "`tryLock` with a timeout is a practical way to avoid deadlocks."
+examples:
+  - title: The lock and finally idiom
+    description: The only correct shape for using a Lock.
+    code: basic
+  - title: tryLock with a timeout
+    description: Acquire two locks or back off, avoiding deadlock.
+    code: tryLock
+  - title: Several conditions on one lock
+    description: Producers and consumers wait on separate conditions.
+    code: conditions
+pitfalls:
+  - title: Forgetting unlock in finally
+    why: "If the code between `lock()` and `unlock()` throws, the lock is never released and every other thread waits forever."
+    fix: "Always use `lock(); try { ... } finally { unlock(); }`."
+    code: basic
+  - title: Using fair locks by default
+    why: "Fair locks hand off the lock in strict order, which forces context switches and can reduce throughput dramatically."
+    fix: Use the default non-fair lock unless starvation is a real problem.
+useCases:
+  - title: Avoiding deadlock in transfers
+    scenario: Money transfers lock two accounts, in an order that depends on the request.
+    why: "`tryLock` with a timeout lets a thread back off and retry instead of deadlocking."
+    code: tryLock
+  - title: Read-heavy shared data
+    scenario: A price cache read by every request and refreshed every minute.
+    why: "`ReentrantReadWriteLock` lets readers proceed in parallel and blocks them only during refresh."
+    code: readWrite
+questions:
+  common:
+    - question: What is the difference between `ReentrantLock` and `synchronized`?
+      answer:
+        - "Both provide mutual exclusion, reentrancy and the same visibility guarantees."
+        - "`ReentrantLock` adds `tryLock` (with timeout), `lockInterruptibly`, optional fairness, multiple `Condition`s and methods such as `isLocked` and `getQueueLength`."
+        - "`synchronized` releases automatically and is block-structured; `ReentrantLock` must be released manually in `finally`, but can be locked and unlocked in different methods."
+    - question: What does "reentrant" mean?
+      answer:
+        - "A thread that already holds the lock can acquire it again without blocking itself."
+        - "The lock keeps a hold count; it is released only after `unlock()` has been called once for every `lock()`."
+        - "Without reentrancy, a synchronized method calling another synchronized method on the same object would deadlock."
+    - question: What is a fair lock, and when would you use one?
+      answer:
+        - "A fair lock grants access in arrival order, so no thread starves."
+        - "It is slower, because a thread that could take a free lock immediately must still queue behind waiting threads."
+        - "Use it only when starvation is observed and matters; the default non-fair lock is usually better."
+    - question: What are `Condition` objects?
+      answer:
+        - "Wait sets associated with a lock: `await()` releases the lock and waits, `signal()`/`signalAll()` wake waiting threads."
+        - "Unlike `wait`/`notify`, one lock can have several conditions, so producers and consumers can be woken separately."
+      code: conditions
+  deep:
+    - question: How is `ReentrantLock` implemented?
+      answer:
+        - "On `AbstractQueuedSynchronizer`: an `int` state (the hold count) changed with CAS, an owner thread field, and a FIFO queue of waiting threads."
+        - "Acquiring tries a CAS from 0 to 1; on failure, the thread joins the queue and parks with `LockSupport.park`. Release decrements the state and unparks the successor."
+        - "Non-fair locks let a newly arriving thread try the CAS before queueing (barging); fair locks check the queue first."
+    - question: When would you use `ReadWriteLock` or `StampedLock`?
+      answer:
+        - "`ReentrantReadWriteLock`: many concurrent readers or one writer; good when reads dominate and are not trivially short."
+        - "`StampedLock` (Java 8): adds optimistic reads that take no lock; you read, then `validate(stamp)` and retry under a read lock if a write happened. Faster for very read-heavy data, but not reentrant and has no conditions."
+      code: readWrite
+    - question: Why is `lock()` called before `try` and not inside it?
+      answer:
+        - "If `lock()` threw inside the `try`, the `finally` would call `unlock()` on a lock that was never acquired, causing `IllegalMonitorStateException` that hides the original error."
+        - "Placing `lock()` immediately before `try` guarantees `unlock()` runs only when the lock is held."
+    - question: How do locks behave with virtual threads?
+      answer:
+        - "`ReentrantLock` parks waiting threads with `LockSupport.park`, which unmounts a virtual thread from its carrier, so blocking on it does not pin the carrier."
+        - "In JDK 21 to 23, blocking inside `synchronized` pinned the carrier, so `ReentrantLock` was recommended around blocking operations; JDK 24 (JEP 491) removed most of that difference."

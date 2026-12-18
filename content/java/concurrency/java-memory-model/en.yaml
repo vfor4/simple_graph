@@ -1,3 +1,81 @@
 # English text. Format: content/schema/lesson.schema.json
 title: Java Memory Model
 description: Happens-before and what threads are allowed to see.
+reminder: "The Java Memory Model (JLS chapter 17) defines when a write by one thread is guaranteed to be visible to a read in another. The key relation is happens-before: if a write happens-before a read, the read sees it. Without such an edge, there is a data race and the result may be surprising, because compilers and CPUs reorder and cache memory operations."
+explanation:
+  intro: "Modern hardware has per-core caches and store buffers, and compilers reorder instructions to run faster. The JMM, revised in Java 5 by JSR-133, gives programmers rules that hide these details while allowing such optimizations."
+  details:
+    - "Within one thread, the program behaves as if it ran in program order (as-if-serial). Other threads, however, may observe its writes in a different order or not at all."
+    - "Happens-before edges come from: program order, a monitor unlock and a later lock of the same monitor, a volatile write and a later read of it, `Thread.start()`, `Thread.join()`, and transitivity. `java.util.concurrent` classes document more, such as handing an object through a `BlockingQueue` or `ExecutorService`."
+    - "A data race is two accesses to the same variable from different threads, at least one a write, not ordered by happens-before. A program free of data races behaves as if sequentially consistent (the DRF guarantee)."
+    - "`final` fields have special rules (JLS §17.5): once the constructor finishes and `this` did not escape, every thread sees their initialized values, even if the object reference was published through a race."
+    - "Even with races, the JMM forbids out-of-thin-air values and guarantees that reads and writes of references and of primitives other than non-volatile `long`/`double` are atomic."
+  rules:
+    - "Every access to shared mutable state must be ordered by happens-before: use locks, `volatile`, atomics or concurrent collections."
+    - "Safely publish objects: through a `final` field, a `volatile` field, a lock, a static initializer or a concurrent collection."
+    - "Do not let `this` escape from a constructor (registering listeners, starting threads)."
+  takeaways:
+    - "Most code never reasons about the JMM directly; it uses `java.util.concurrent`, whose documentation states the happens-before guarantees."
+    - "Immutable objects with `final` fields are thread-safe without any synchronization."
+  note: "Happens-before is about visibility and ordering, not about time. An action that happened earlier in real time is not necessarily visible to another thread."
+examples:
+  - title: The happens-before rules
+    description: All edges in one place, and a lock used to publish safely.
+    code: happensBefore
+  - title: Unsafe publication
+    description: A reference visible before the object's fields.
+    code: unsafePublication
+pitfalls:
+  - title: Publishing objects through a plain field
+    why: "Without happens-before, another thread can see the reference before the constructor's writes, and observe default values in a half-initialized object."
+    fix: "Use `final` fields, a `volatile` reference, or a lock, or hand the object over through a concurrent collection."
+    code: unsafePublication
+  - title: Assuming a sleep or a time delay makes writes visible
+    why: "Visibility depends on happens-before, not on time. A reader may keep a cached value indefinitely."
+    fix: Use a synchronization mechanism, never timing, to communicate between threads.
+useCases:
+  - title: Reasoning about a concurrency bug
+    scenario: A status flag set by one thread is never seen by a worker loop in production.
+    why: "Knowing that there is no happens-before edge explains the bug, and adding `volatile` fixes it."
+  - title: Designing thread-safe classes
+    scenario: A shared configuration object read by every request thread.
+    why: "Making it immutable with `final` fields and publishing it through a `volatile` reference needs no locks on reads."
+questions:
+  common:
+    - question: What is the Java Memory Model?
+      answer:
+        - "The part of the language specification (JLS chapter 17) that defines how threads interact through memory: which values a read may see and which reorderings are allowed."
+        - "It gives guarantees through happens-before relations created by locks, volatile, thread start/join and the concurrency library."
+        - "It was redefined in Java 5 (JSR-133), which fixed `volatile` and `final` semantics."
+    - question: What is the happens-before relationship?
+      answer:
+        - "If action A happens-before action B, then A's effects are visible to B, and A is ordered before B."
+        - "Main sources: program order, unlock before a later lock of the same monitor, volatile write before a later read of it, `start()`, `join()`, and transitivity."
+      code: happensBefore
+    - question: What is a data race?
+      answer:
+        - "Two threads access the same variable, at least one writes, and the accesses are not ordered by happens-before."
+        - "A race can produce stale values, lost updates or partially constructed objects. Programs without data races are guaranteed to behave sequentially consistently."
+    - question: What does safe publication mean, and how do you achieve it?
+      answer:
+        - "Making an object, including its state, visible to other threads correctly."
+        - "Ways: initialize from a static initializer; store the reference in a `volatile` field or `AtomicReference`; store it in a `final` field of a properly constructed object; or store it in a field guarded by a lock or in a concurrent collection."
+  deep:
+    - question: Why can a thread see a non-null reference to a partially constructed object?
+      answer:
+        - "`holder = new Holder(42)` consists of allocating, running the constructor and writing the reference. Without happens-before, the compiler or CPU may make the reference write visible before the field writes."
+        - "Another thread can then read the reference and see `n` as 0. With `final` fields, JLS §17.5 forbids this; with a `volatile` reference or a lock, happens-before forbids it."
+      code: unsafePublication
+    - question: What reorderings does the JMM allow inside one thread?
+      answer:
+        - "Any reordering that does not change the result for that thread alone (as-if-serial), such as swapping independent reads and writes, hoisting reads out of loops or keeping values in registers."
+        - "Synchronization actions restrict this: memory accesses before a volatile write cannot be moved after it (release), and accesses after a volatile read cannot be moved before it (acquire); the same holds for monitor exit and enter."
+      code: reordering
+    - question: What does the DRF-SC guarantee say?
+      answer:
+        - "If a program is correctly synchronized, meaning it has no data races in any sequentially consistent execution, then all its executions appear sequentially consistent."
+        - "So you only need to reason about interleavings, not hardware reordering, as long as every shared access is properly ordered."
+    - question: How do `java.util.concurrent` classes fit into the JMM?
+      answer:
+        - "Their Javadoc lists memory consistency effects. For example, actions before putting an object into a `BlockingQueue` happen-before actions after taking it out; actions before submitting a task happen-before the task's execution; and the task's actions happen-before `Future.get()` returns."
+        - "They are built from volatile, CAS and `VarHandle` operations with defined ordering, so using them correctly removes the need for manual reasoning."

@@ -1,3 +1,82 @@
 # Vietnamese text. Format: content/schema/lesson.schema.json
 title: Comparable và Comparator
 description: Thứ tự tự nhiên và thứ tự bên ngoài.
+reminder: "`Comparable` cho lớp một thứ tự tự nhiên duy nhất qua `compareTo`, viết bên trong lớp. `Comparator` là đối tượng riêng định nghĩa bao nhiêu thứ tự cũng được từ bên ngoài, dễ dựng bằng `Comparator.comparing(...).thenComparing(...)`. Cả hai trả về số âm, không hoặc dương."
+explanation:
+  intro: "Sắp xếp (`List.sort`, `Collections.sort`, `Arrays.sort`, `Stream.sorted`) và collection có thứ tự (`TreeMap`, `TreeSet`, `PriorityQueue`) cần cách so sánh phần tử. Java có hai interface cho việc này."
+  details:
+    - "`Comparable<T>` (trong `java.lang`) có một phương thức `compareTo(T other)`. Cài đặt nó định nghĩa thứ tự tự nhiên, như `String`, `Integer`, `LocalDate` và `BigDecimal`."
+    - "`Comparator<T>` (trong `java.util`) có `compare(T a, T b)` và là functional interface. Các phương thức static và default của nó dựng comparator theo kiểu khai báo: `comparing`, `comparingInt`, `thenComparing`, `reversed`, `nullsFirst`, `nullsLast`, `naturalOrder`, `reverseOrder`."
+    - "Hợp đồng yêu cầu: dấu của `compare(a, b)` ngược với `compare(b, a)`, quan hệ có tính bắc cầu, và nếu `compare(a, b) == 0` thì `a` và `b` so sánh như nhau với mọi phần tử khác."
+    - "Nhất quán với `equals` (`compareTo == 0` đúng khi `equals` là true) được khuyến nghị mạnh. Collection có thứ tự dùng phép so sánh, không dùng `equals`, để phát hiện trùng lặp."
+  rules:
+    - "Không bao giờ so sánh số bằng phép trừ (`a - b`): nó bị tràn số. Dùng `Integer.compare`, `Long.compare` hoặc `comparingInt`."
+    - "Chỉ cài đặt `Comparable` khi có một thứ tự hiển nhiên; dùng comparator cho mọi thứ khác."
+    - "Dùng `comparingInt`, `comparingLong` và `comparingDouble` để tránh boxing."
+  takeaways:
+    - "`List.sort` và `Arrays.sort` cho đối tượng dùng TimSort: ổn định, O(n log n), và nhanh với dữ liệu đã sắp một phần."
+    - "Comparator vi phạm hợp đồng có thể khiến TimSort ném `IllegalArgumentException: Comparison method violates its general contract!`."
+examples:
+  - title: Thứ tự tự nhiên với Comparable
+    description: Một record với compareTo hai cấp.
+    code: natural
+  - title: Dựng comparator
+    description: Comparator nhiều key, đảo ngược, an toàn với null và cho kiểu nguyên thủy.
+    code: comparators
+pitfalls:
+  - title: So sánh bằng phép trừ
+    why: "`a - b` bị tràn số khi các giá trị cách xa nhau, trả về sai dấu và làm hỏng việc sắp xếp."
+    fix: Dùng `Integer.compare(a, b)` hoặc `Comparator.comparingInt`.
+    code: overflow
+  - title: Comparator không nhất quán với equals trong collection có thứ tự
+    why: "`TreeSet` hay `TreeMap` coi các phần tử là trùng khi `compare` trả về 0, kể cả khi chúng không bằng nhau, và bỏ chúng đi."
+    fix: Thêm tiêu chí phụ cho tới khi comparator phân biệt được mọi phần tử không bằng nhau.
+    code: comparators
+useCases:
+  - title: Sắp xếp báo cáo theo nhiều cột
+    scenario: Nhân viên theo phòng ban, rồi lương giảm dần, rồi tên.
+    why: "`comparing(...).thenComparing(..., reverseOrder())` diễn đạt điều này trong một chuỗi dễ đọc."
+    code: comparators
+  - title: Hàng đợi ưu tiên
+    scenario: Bộ lập lịch chạy job có độ ưu tiên cao nhất và cũ nhất trước.
+    why: "`new PriorityQueue<>(Comparator.comparing(Job::priority).reversed().thenComparing(Job::createdAt))` sắp xếp heap mà không cần sửa lớp `Job`."
+questions:
+  common:
+    - question: Khác nhau giữa `Comparable` và `Comparator`?
+      answer:
+        - "`Comparable` được chính lớp cài đặt (`compareTo`) và định nghĩa một thứ tự tự nhiên."
+        - "`Comparator` là đối tượng riêng (`compare`), nên bạn định nghĩa được nhiều thứ tự, kể cả cho lớp không sửa được."
+        - "`Comparable` nằm trong `java.lang`; `Comparator` nằm trong `java.util` và là functional interface với nhiều phương thức hỗ trợ."
+    - question: Sắp xếp theo nhiều trường, một trường giảm dần, thế nào?
+      answer:
+        - "`Comparator.comparing(Employee::dept).thenComparing(Employee::salary, Comparator.reverseOrder()).thenComparing(Employee::name)`."
+        - "Cẩn thận với `.reversed()` ở cuối chuỗi: nó đảo ngược toàn bộ comparator đã dựng, không chỉ key cuối."
+      code: comparators
+    - question: "\"Nhất quán với equals\" nghĩa là gì, và vì sao quan trọng?"
+      answer:
+        - "`compareTo` trả về 0 đúng khi `equals` trả về true."
+        - "Collection có thứ tự dùng phép so sánh để tìm phần tử trùng. Nếu hai cái không khớp, `TreeSet` và `HashSet` tạo từ cùng phần tử có thể khác kích thước, như với `BigDecimal(\"2.0\")` và `BigDecimal(\"2.00\")`."
+    - question: Xử lý giá trị null khi sắp xếp thế nào?
+      answer:
+        - "Bọc comparator của key: `Comparator.comparing(Employee::hired, Comparator.nullsLast(Comparator.naturalOrder()))`."
+        - "`nullsFirst`/`nullsLast` trên cả comparator xử lý phần tử null; trên comparator của key thì xử lý trường null."
+      code: comparators
+  deep:
+    - question: Vì sao `(a, b) -> a - b` là comparator lỗi?
+      answer:
+        - "Phép trừ số nguyên bị tràn: `Integer.MIN_VALUE - 1` quay vòng thành số dương lớn, nên comparator nói MIN_VALUE lớn hơn 1."
+        - "Điều này phá vỡ hợp đồng, cho kết quả sắp xếp sai hoặc exception \"violates its general contract\" của TimSort."
+      code: overflow
+    - question: Java dùng thuật toán sắp xếp nào, và có ổn định không?
+      answer:
+        - "Đối tượng (`List.sort`, `Arrays.sort(Object[])`): TimSort, lai giữa merge sort và insertion sort, ổn định, O(n log n) trường hợp xấu nhất và gần O(n) với dữ liệu gần như đã sắp."
+        - "Kiểu nguyên thủy (`Arrays.sort(int[])`): dual-pivot quicksort, không ổn định, điều đó không quan trọng vì các giá trị nguyên thủy bằng nhau không phân biệt được."
+        - "Tính ổn định cho phép sắp theo nhiều key qua nhiều lượt, dù comparator kết hợp rõ ràng hơn."
+    - question: "\"Comparison method violates its general contract!\" nghĩa là gì?"
+      answer:
+        - "TimSort phát hiện kết quả không nhất quán, ví dụ `compare(a, b) < 0` và `compare(b, a) < 0`, hoặc comparator không bắc cầu."
+        - "Nguyên nhân điển hình: tràn số do phép trừ, so sánh trường mutable thay đổi trong lúc sắp xếp, comparator ngẫu nhiên, hoặc xử lý NaN của số thực không nhất quán."
+    - question: Vì sao `Comparator.comparing(...).reversed()` đôi khi không biên dịch được với lambda?
+      answer:
+        - "Với lambda trích key như `comparing(e -> e.name()).reversed()`, trình biên dịch suy ra `e` là `Object` vì target typing không truyền qua chuỗi lời gọi."
+        - "Sửa bằng method reference (`Employee::name`), khai báo kiểu tham số (`(Employee e) -> e.name()`), hoặc type witness (`Comparator.<Employee, String>comparing(...)`)."

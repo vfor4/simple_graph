@@ -1,3 +1,88 @@
 # Vietnamese text. Format: content/schema/lesson.schema.json
 title: ReentrantLock
 description: Khóa tường minh, linh hoạt khi lấy và nhả khóa.
+reminder: "`ReentrantLock` cho cùng tính loại trừ lẫn nhau và tính hiển thị bộ nhớ như `synchronized`, cộng thêm `tryLock` có timeout, lấy khóa có thể bị interrupt, tùy chọn công bằng và nhiều `Condition` trên một lock. Bạn phải tự gọi `unlock()`, luôn trong khối `finally`."
+explanation:
+  intro: "`java.util.concurrent.locks.ReentrantLock` (Java 5) là cài đặt tường minh của interface `Lock`, xây dựng trên `AbstractQueuedSynchronizer` (AQS)."
+  details:
+    - "Reentrant: thread đang giữ khóa có thể gọi `lock()` lần nữa; một bộ đếm số lần giữ theo dõi việc lồng nhau, và khóa được nhả khi `unlock()` được gọi đủ số lần tương ứng."
+    - "Cách lấy khóa: `lock()` chờ không thể bị interrupt; `lockInterruptibly()` có thể hủy bằng interrupt; `tryLock()` trả về ngay; `tryLock(timeout, unit)` chờ tối đa một khoảng."
+    - "Công bằng: `new ReentrantLock(true)` trao khóa cho thread chờ lâu nhất. Mặc định (không công bằng) cho phép chen ngang, thường cho thông lượng cao hơn nhiều."
+    - "Condition: `lock.newCondition()` tạo tập chờ với `await`, `signal` và `signalAll`, giống `wait`/`notify` nhưng có nhiều điều kiện độc lập trên một lock."
+    - "Ngữ nghĩa bộ nhớ giống `synchronized`: một lần `unlock()` thành công happens-before lần `lock()` thành công sau đó trên cùng khóa."
+  rules:
+    - "Gọi `lock()` ngay trước `try`, và `unlock()` trong `finally`."
+    - "Chỉ thread sở hữu mới được unlock; nếu không sẽ ném `IllegalMonitorStateException`."
+    - "Luôn `await` trong vòng `while` kiểm tra lại điều kiện."
+    - "Ưu tiên `synchronized` khi không cần tính năng bổ sung: đơn giản hơn và không thể rò rỉ."
+  takeaways:
+    - "`ReentrantReadWriteLock` cho phép nhiều bên đọc hoặc một bên ghi; `StampedLock` (Java 8) thêm đọc lạc quan."
+    - "`tryLock` có timeout là cách thực tế để tránh deadlock."
+examples:
+  - title: Mẫu lock và finally
+    description: Hình dạng đúng duy nhất khi dùng Lock.
+    code: basic
+  - title: tryLock có timeout
+    description: Lấy được cả hai khóa hoặc lùi lại, tránh deadlock.
+    code: tryLock
+  - title: Nhiều condition trên một lock
+    description: Producer và consumer chờ trên các condition riêng.
+    code: conditions
+pitfalls:
+  - title: Quên unlock trong finally
+    why: "Nếu code giữa `lock()` và `unlock()` ném lỗi, khóa không bao giờ được nhả và mọi thread khác chờ mãi."
+    fix: "Luôn dùng `lock(); try { ... } finally { unlock(); }`."
+    code: basic
+  - title: Mặc định dùng lock công bằng
+    why: "Lock công bằng trao khóa theo thứ tự nghiêm ngặt, buộc chuyển ngữ cảnh và có thể giảm thông lượng đáng kể."
+    fix: Dùng lock không công bằng mặc định trừ khi tình trạng đói (starvation) là vấn đề thật.
+useCases:
+  - title: Tránh deadlock khi chuyển tiền
+    scenario: Chuyển tiền khóa hai tài khoản, theo thứ tự phụ thuộc vào request.
+    why: "`tryLock` có timeout cho phép thread lùi lại và thử lại thay vì deadlock."
+    code: tryLock
+  - title: Dữ liệu dùng chung đọc nhiều
+    scenario: Cache giá được mọi request đọc và làm mới mỗi phút.
+    why: "`ReentrantReadWriteLock` cho bên đọc chạy song song và chỉ chặn họ trong lúc làm mới."
+    code: readWrite
+questions:
+  common:
+    - question: Khác nhau giữa `ReentrantLock` và `synchronized`?
+      answer:
+        - "Cả hai đều cho loại trừ lẫn nhau, reentrant và cùng đảm bảo về tính hiển thị."
+        - "`ReentrantLock` thêm `tryLock` (có timeout), `lockInterruptibly`, tùy chọn công bằng, nhiều `Condition` và các phương thức như `isLocked` và `getQueueLength`."
+        - "`synchronized` tự nhả và có cấu trúc theo khối; `ReentrantLock` phải nhả thủ công trong `finally`, nhưng có thể lock và unlock ở các phương thức khác nhau."
+    - question: "\"Reentrant\" nghĩa là gì?"
+      answer:
+        - "Thread đang giữ khóa có thể lấy lại nó mà không tự chặn mình."
+        - "Khóa giữ bộ đếm số lần giữ; nó chỉ được nhả sau khi `unlock()` được gọi một lần cho mỗi `lock()`."
+        - "Không có reentrant, phương thức synchronized gọi phương thức synchronized khác trên cùng đối tượng sẽ deadlock."
+    - question: Lock công bằng là gì, và khi nào nên dùng?
+      answer:
+        - "Lock công bằng trao quyền truy cập theo thứ tự đến, nên không thread nào bị đói."
+        - "Nó chậm hơn, vì thread có thể lấy ngay khóa đang rảnh vẫn phải xếp hàng sau các thread đang chờ."
+        - "Chỉ dùng khi tình trạng đói được quan sát thấy và quan trọng; lock không công bằng mặc định thường tốt hơn."
+    - question: Đối tượng `Condition` là gì?
+      answer:
+        - "Là tập chờ gắn với một lock: `await()` nhả khóa và chờ, `signal()`/`signalAll()` đánh thức thread đang chờ."
+        - "Khác `wait`/`notify`, một lock có nhiều condition, nên producer và consumer có thể được đánh thức riêng."
+      code: conditions
+  deep:
+    - question: "`ReentrantLock` được cài đặt thế nào?"
+      answer:
+        - "Trên `AbstractQueuedSynchronizer`: một trạng thái `int` (bộ đếm số lần giữ) thay đổi bằng CAS, một trường thread sở hữu, và hàng đợi FIFO các thread đang chờ."
+        - "Lấy khóa thử CAS từ 0 lên 1; nếu thất bại, thread vào hàng đợi và park bằng `LockSupport.park`. Nhả khóa giảm trạng thái và unpark thread kế tiếp."
+        - "Lock không công bằng cho thread mới đến thử CAS trước khi xếp hàng (chen ngang); lock công bằng kiểm tra hàng đợi trước."
+    - question: Khi nào dùng `ReadWriteLock` hoặc `StampedLock`?
+      answer:
+        - "`ReentrantReadWriteLock`: nhiều bên đọc đồng thời hoặc một bên ghi; tốt khi đọc chiếm đa số và không quá ngắn."
+        - "`StampedLock` (Java 8): thêm đọc lạc quan không lấy khóa; bạn đọc, rồi `validate(stamp)` và thử lại với read lock nếu đã có lần ghi. Nhanh hơn với dữ liệu đọc rất nhiều, nhưng không reentrant và không có condition."
+      code: readWrite
+    - question: Vì sao `lock()` được gọi trước `try` chứ không phải bên trong?
+      answer:
+        - "Nếu `lock()` ném lỗi bên trong `try`, khối `finally` sẽ gọi `unlock()` trên khóa chưa từng lấy được, gây `IllegalMonitorStateException` che mất lỗi gốc."
+        - "Đặt `lock()` ngay trước `try` đảm bảo `unlock()` chỉ chạy khi đang giữ khóa."
+    - question: Lock hoạt động thế nào với virtual thread?
+      answer:
+        - "`ReentrantLock` park các thread đang chờ bằng `LockSupport.park`, việc này tháo virtual thread khỏi carrier, nên chờ khóa không ghim carrier."
+        - "Ở JDK 21 tới 23, chặn bên trong `synchronized` sẽ ghim carrier, nên `ReentrantLock` được khuyến nghị quanh các thao tác chặn; JDK 24 (JEP 491) đã xóa phần lớn khác biệt đó."

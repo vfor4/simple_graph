@@ -1,3 +1,86 @@
 # English text. Format: content/schema/lesson.schema.json
 title: Fail-fast Iterators
 description: Why modifying a collection while iterating throws.
+reminder: "Iterators of `ArrayList`, `HashMap` and most `java.util` collections are fail-fast: if the collection is structurally modified after the iterator is created, other than through the iterator itself, the next call throws `ConcurrentModificationException`. It happens in a single thread too, and it is best-effort, not guaranteed."
+explanation:
+  intro: "A fail-fast iterator detects that its collection changed under it and stops immediately, rather than continuing with undefined behavior."
+  details:
+    - "Collections keep a `modCount` counter that increases on every structural change (add, remove, clear, resize). The iterator records the value at creation and compares it on `next()` and `remove()`. A mismatch throws `ConcurrentModificationException`."
+    - "The name is misleading: the exception is most often caused by a single thread that modifies a collection inside a for-each loop, which uses an iterator behind the scenes."
+    - "Changing a value with `set` or `Map.put` on an existing key is not structural, so it does not trigger the exception."
+    - "Detection is best-effort and not guaranteed, especially across threads without synchronization. Programs must not depend on it for correctness."
+    - "Concurrent collections use other strategies: `CopyOnWriteArrayList` iterates over a snapshot (fail-safe), and `ConcurrentHashMap` has weakly consistent iterators. Neither throws."
+  rules:
+    - "Remove during iteration only with `Iterator.remove()`, `ListIterator`, or `removeIf`."
+    - "Do not add to a collection while iterating it; collect additions and apply them afterwards."
+    - "For shared collections, use concurrent collections or lock around the whole iteration."
+  takeaways:
+    - "Treat `ConcurrentModificationException` as a bug detector, not a thread-safety mechanism."
+    - "`Collections.synchronizedList` still requires manual `synchronized (list)` around iteration."
+examples:
+  - title: How detection works
+    description: The modCount check inside an iterator.
+    code: modCount
+  - title: The single-thread trap
+    description: Throws in one case and silently skips in another.
+    code: singleThread
+  - title: Safe ways to modify
+    description: removeIf, Iterator.remove, deferred changes and snapshots.
+    code: safeWays
+pitfalls:
+  - title: Relying on the exception being thrown
+    why: "Removing the second-to-last element in a for-each loop ends the loop without an exception and skips the last element. Across threads, the check may miss changes entirely."
+    fix: Use the safe modification patterns instead of relying on detection.
+    code: singleThread
+  - title: Iterating a synchronized wrapper without locking
+    why: "`Collections.synchronizedList` makes each method atomic, but iteration is many calls; another thread can modify the list between them."
+    fix: "Wrap the iteration in `synchronized (list) { ... }`, or use a concurrent collection."
+useCases:
+  - title: Cleaning up entries
+    scenario: Remove expired sessions from a map during a periodic job.
+    why: "`map.entrySet().removeIf(e -> e.getValue().isExpired())` removes safely in one pass."
+  - title: Listener lists
+    scenario: A listener unregisters itself while events are being dispatched.
+    why: "`CopyOnWriteArrayList` iterates a snapshot, so removal during dispatch is safe."
+    code: safeWays
+questions:
+  common:
+    - question: What is a fail-fast iterator, and how does it work?
+      answer:
+        - "An iterator that throws `ConcurrentModificationException` when it detects that the collection was structurally modified after the iterator was created, except through the iterator itself."
+        - "It compares the collection's `modCount` with the value it saved at creation, on every `next()` and `remove()`."
+      code: modCount
+    - question: Can `ConcurrentModificationException` happen in a single-threaded program?
+      answer:
+        - "Yes, and that is the most common case: calling `list.remove` or `list.add` inside a for-each loop over the same list."
+        - "The for-each loop uses an iterator, and the direct modification makes its `modCount` check fail."
+      code: singleThread
+    - question: How do you safely remove elements during iteration?
+      answer:
+        - "`collection.removeIf(predicate)`."
+        - "An explicit `Iterator` with `iterator.remove()`."
+        - "Or build a new collection with streams (`filter` and `toList`)."
+      code: safeWays
+    - question: What is the difference between fail-fast and fail-safe iterators?
+      answer:
+        - "Fail-fast (`ArrayList`, `HashMap`): detect modification and throw `ConcurrentModificationException`."
+        - "Fail-safe or weakly consistent (`CopyOnWriteArrayList`, `ConcurrentHashMap`): never throw; they iterate a snapshot or tolerate concurrent changes, possibly not showing the newest ones."
+  deep:
+    - question: Why does removing the second-to-last element in a for-each loop not throw?
+      answer:
+        - "After the removal, the list's size equals the iterator's cursor, so `hasNext()` returns false and the loop ends before `next()` checks `modCount`."
+        - "The last element is silently skipped. This shows that detection is best-effort, and why the Javadoc says not to depend on it."
+      code: singleThread
+    - question: Why is fail-fast behavior not guaranteed across threads?
+      answer:
+        - "`modCount` is a plain field, not volatile, and there is no synchronization, so the iterating thread may not see another thread's updates."
+        - "The Javadoc explicitly says fail-fast behavior is provided on a best-effort basis and should only be used to detect bugs."
+    - question: Is `Map.put` on an existing key during iteration a problem?
+      answer:
+        - "For `HashMap`, replacing the value of an existing key is not a structural modification, so it does not throw."
+        - "Adding a new key is structural, and may also trigger a resize, so it does."
+        - "`Map.Entry.setValue` during iteration is the clean way to update values."
+    - question: Which collections in the JDK do not throw `ConcurrentModificationException`?
+      answer:
+        - "Copy-on-write collections (`CopyOnWriteArrayList`, `CopyOnWriteArraySet`) iterate a snapshot."
+        - "`ConcurrentHashMap`, `ConcurrentSkipListMap`, `ConcurrentLinkedQueue` and most of `java.util.concurrent` have weakly consistent iterators."

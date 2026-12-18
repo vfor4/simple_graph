@@ -1,3 +1,97 @@
 # Vietnamese text. Format: content/schema/lesson.schema.json
 title: Thread
 description: Một luồng thực thi trong chương trình Java.
+reminder: "`Thread` là một luồng thực thi độc lập với stack riêng, dùng chung heap với các thread khác. Gọi `start()`, không phải `run()`, để khởi chạy. Thread đi qua các trạng thái NEW, RUNNABLE, BLOCKED, WAITING, TIMED_WAITING và TERMINATED. Dừng thread một cách hợp tác bằng `interrupt()`. Từ Java 21, virtual thread giúp code chặn trở nên rẻ."
+explanation:
+  intro: "Mọi chương trình Java bắt đầu với thread `main`. Thêm thread cho phép công việc chạy đồng thời: song song trên nhiều nhân CPU, hoặc xen kẽ khi một số thread chờ I/O."
+  details:
+    - "Tạo thread bằng cách truyền `Runnable` vào `new Thread(...)`, hoặc bằng builder `Thread.ofPlatform()` và `Thread.ofVirtual()` (Java 21). `start()` yêu cầu JVM tạo thread và gọi `run()` trên đó; gọi trực tiếp `run()` chỉ chạy code trong thread hiện tại."
+    - "Mỗi thread có stack riêng (biến cục bộ, khung lời gọi) nhưng dùng chung đối tượng trên heap, nên trạng thái mutable dùng chung cần đồng bộ."
+    - "Trạng thái (`Thread.State`): NEW, RUNNABLE (đang chạy hoặc sẵn sàng, kể cả I/O chặn theo góc nhìn của JVM), BLOCKED (chờ monitor lock), WAITING (`wait`, `join`, `park` không timeout), TIMED_WAITING (`sleep`, chờ có timeout), TERMINATED."
+    - "Interrupt là hợp tác: `interrupt()` đặt một cờ. Các phương thức chặn như `sleep`, `wait` và `join` phản ứng bằng cách ném `InterruptedException` và xóa cờ; code khác phải tự kiểm tra `isInterrupted()`."
+    - "Platform thread ánh xạ một-một với thread của hệ điều hành và tốn kém (mặc định khoảng 1 MB stack được dành sẵn, lập lịch ở kernel). Virtual thread (Java 21, JEP 444) được JVM lập lịch lên một pool nhỏ carrier thread, nên có thể tồn tại hàng triệu cái, và lời gọi chặn sẽ tháo virtual thread ra thay vì chặn thread của hệ điều hành."
+  rules:
+    - "Không gọi `stop()`, `suspend()` hay `resume()`: chúng bị deprecated vì để đối tượng ở trạng thái không nhất quán (và `stop` không còn hoạt động ở JDK gần đây)."
+    - "Đặt tên cho thread; giúp thread dump và log dễ đọc."
+    - "Ưu tiên executor hơn tạo thread thủ công cho mọi trường hợp không đơn giản."
+    - "Daemon thread không giữ JVM sống; gọi `setDaemon(true)` trước `start()`."
+  takeaways:
+    - "Dùng virtual thread cho nhiều tác vụ chặn đồng thời (request chờ I/O); dùng platform thread và pool cho công việc nặng CPU."
+    - "Exception không được bắt chỉ kết thúc thread đó; đặt `UncaughtExceptionHandler` để log lại."
+examples:
+  - title: Tạo và khởi chạy thread
+    description: Runnable, builder của Java 21 và join.
+    code: create
+  - title: Các trạng thái thread
+    description: Lời gọi nào dẫn tới trạng thái nào.
+    code: states
+  - title: Hủy hợp tác
+    description: Kiểm tra và khôi phục cờ interrupt.
+    code: interrupt
+pitfalls:
+  - title: Gọi run() thay vì start()
+    why: "`run()` chạy tác vụ trong thread gọi, nên không có gì chạy đồng thời và không có lỗi nào được báo."
+    fix: "Gọi `start()`, hoặc tốt hơn, gửi tác vụ vào executor."
+  - title: Bỏ qua interrupt
+    why: "Vòng lặp không bao giờ kiểm tra cờ, hoặc khối catch nuốt `InterruptedException`, không thể bị hủy, nên việc tắt bị treo."
+    fix: Kiểm tra `isInterrupted()` trong vòng lặp dài và khôi phục cờ khi bắt `InterruptedException`.
+    code: interrupt
+  - title: Daemon thread làm việc quan trọng
+    why: Khi thread không phải daemon cuối cùng kết thúc, JVM thoát và daemon thread bị dừng đột ngột, không chạy khối `finally` hay ghi dữ liệu xuống.
+    fix: Chỉ dùng daemon thread cho tác vụ nền mà công việc có thể bị mất.
+    code: daemon
+useCases:
+  - title: Công việc nền
+    scenario: Gửi email hoặc tạo báo cáo mà không chặn thread xử lý HTTP request.
+    why: Chạy công việc trên thread khác (qua executor) giúp trả response ngay.
+  - title: Mỗi request một thread với virtual thread
+    scenario: Một service gọi nhiều HTTP và cơ sở dữ liệu kiểu chặn cho mỗi request, với tải đồng thời cao.
+    why: "Virtual thread giữ phong cách code chặn đơn giản mà vẫn hỗ trợ hàng nghìn request đồng thời (`Executors.newVirtualThreadPerTaskExecutor()`)."
+    code: create
+questions:
+  common:
+    - question: Khác nhau giữa `start()` và `run()`?
+      answer:
+        - "`start()` tạo một luồng thực thi mới, luồng đó gọi `run()`. Chỉ gọi được một lần; lần thứ hai ném `IllegalThreadStateException`."
+        - "Gọi trực tiếp `run()` là lời gọi phương thức bình thường trong thread hiện tại."
+    - question: Thread trong Java có những trạng thái nào?
+      answer:
+        - "NEW (đã tạo, chưa chạy), RUNNABLE (đang chạy hoặc sẵn sàng), BLOCKED (chờ vào khối `synchronized`), WAITING (`wait`, `join`, `LockSupport.park` không timeout), TIMED_WAITING (`sleep`, các biến thể có timeout), TERMINATED."
+        - "Thread chờ `ReentrantLock` ở trạng thái WAITING, không phải BLOCKED, vì lock dùng `park`."
+      code: states
+    - question: Runnable, Callable hay kế thừa Thread?
+      answer:
+        - "`Runnable.run()` không trả về gì và không ném được checked exception."
+        - "`Callable.call()` trả về giá trị và ném được `Exception`; nó dùng với executor, vốn trả về `Future`."
+        - "Kế thừa `Thread` trộn tác vụ với cơ chế thực thi và tốn suất kế thừa; hãy ưu tiên truyền `Runnable` hoặc `Callable`."
+    - question: Dừng thread đúng cách thế nào?
+      answer:
+        - "Gọi `interrupt()` và để thread tự dừng: nó kiểm tra `Thread.currentThread().isInterrupted()` và xử lý `InterruptedException` từ các lời gọi chặn."
+        - "Hoặc dùng cờ dừng `volatile` cho vòng lặp không chặn."
+        - "`Thread.stop()` bị deprecated và không an toàn vì có thể để đối tượng đang bị khóa ở trạng thái không nhất quán."
+      code: interrupt
+    - question: Khác nhau giữa `sleep()`, `wait()` và `join()`?
+      answer:
+        - "`sleep` tạm dừng thread hiện tại một khoảng thời gian và giữ các lock của nó."
+        - "`wait` phải được gọi khi đang giữ monitor của đối tượng, nhả monitor ra và chờ `notify` hoặc hết thời gian."
+        - "`join` chờ cho tới khi một thread khác kết thúc."
+  deep:
+    - question: Virtual thread là gì, và khác platform thread thế nào?
+      answer:
+        - "Virtual thread (Java 21, JEP 444) là thread nhẹ do JVM quản lý. Chúng chạy trên một pool nhỏ các carrier platform thread (mặc định là một `ForkJoinPool`)."
+        - "Khi virtual thread bị chặn bởi I/O, lock hay `sleep`, JVM tháo nó ra và lưu stack lên heap, nên carrier rảnh để chạy virtual thread khác."
+        - "Chúng rẻ để tạo, nên dùng một cái cho mỗi tác vụ và không bao giờ đưa vào pool. Chúng không làm code nặng CPU nhanh hơn. Hiện tượng pinning (chặn bên trong `synchronized` ở JDK 21 tới 23, hoặc trong native code) có thể chặn carrier."
+    - question: Exception không được bắt trong thread sẽ ra sao?
+      answer:
+        - "Thread kết thúc, và exception được chuyển cho `UncaughtExceptionHandler` của nó, rồi của thread group, rồi handler mặc định, vốn in stack trace."
+        - "Các thread khác và JVM vẫn tiếp tục chạy."
+        - "Trong `ExecutorService` dùng `submit`, exception được giữ trong `Future` và chỉ xuất hiện khi gọi `get()`, nên có thể bị mất âm thầm nếu không ai gọi."
+    - question: Một thread tốn bao nhiêu bộ nhớ, và vì sao điều đó quan trọng?
+      answer:
+        - "Platform thread dành sẵn một stack (mặc định khoảng 1 MB trên Linux 64 bit, đặt bằng `-Xss`), cùng các cấu trúc của hệ điều hành và JVM. Bộ nhớ được cấp dần, nhưng không gian địa chỉ và lập lịch ở kernel vẫn tốn kém."
+        - "Hàng nghìn platform thread dẫn tới dùng nhiều bộ nhớ và tốn chi phí chuyển ngữ cảnh, đó là lý do có thread pool và nay là virtual thread."
+    - question: "`ThreadLocal` là gì, và có những rủi ro nào?"
+      answer:
+        - "Là biến có giá trị riêng cho mỗi thread, thường dùng cho ngữ cảnh theo request như transaction hay thông tin bảo mật."
+        - "Trong thread pool, thread được dùng lại, nên giá trị phải được xóa (`remove()`) khi kết thúc mỗi tác vụ, nếu không sẽ rò rỉ sang tác vụ tiếp theo và giữ đối tượng sống."
+        - "Với hàng triệu virtual thread, bản sao theo từng thread có thể tốn nhiều bộ nhớ; Java 25 chính thức hóa `ScopedValue` làm phương án bất biến, có phạm vi rõ ràng. [verify: phiên bản ScopedValue được chính thức hóa]"
