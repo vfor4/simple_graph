@@ -1,0 +1,5 @@
+/* Fills the remaining viewport height; the tree and the panel scroll inside it. */
+.learning-workspace { position: relative; display: flex; flex: 1 1 0; min-height: 520px; }
+
+/* Width is animated by motion: 100% when alone, the compact tree width when the panel is docked. */
+.tree-column { display: flex; flex: none; min-width: 0; }

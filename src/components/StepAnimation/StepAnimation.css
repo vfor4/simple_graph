@@ -1,0 +1,59 @@
+.step-animation { display: flex; flex-direction: column; gap: 12px; }
+.step-title { margin: 0; font: 600 13px Manrope, sans-serif; color: #2b2a48; }
+
+.step-stage {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid #efedf7;
+  border-radius: 14px;
+  background: #fdfcff;
+}
+
+.step-caption { min-height: 42px; }
+.step-caption p { margin: 0; font-size: 13px; line-height: 1.6; color: #4a4966; }
+
+.step-controls { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.step-buttons { display: flex; align-items: center; gap: 6px; }
+
+.step-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 32px;
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid #e8e5f6;
+  border-radius: 10px;
+  background: #fff;
+  font: 500 12px 'DM Sans', sans-serif;
+  color: #5d5b7c;
+  cursor: pointer;
+  transition: background .18s, border-color .18s, color .18s, opacity .18s;
+}
+
+.step-button svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.step-button svg .fill { fill: currentColor; stroke: none; }
+.step-button:hover:not(:disabled) { border-color: #d7ceff; color: #5c46c2; }
+.step-button:disabled { opacity: .4; cursor: default; }
+.step-button:focus-visible { outline: 2px solid #ac94ff; outline-offset: 1px; }
+.step-button.is-primary { padding: 0 13px; border-color: #ddd3ff; background: #f3f0ff; color: #5c46c2; }
+.step-button.is-primary:hover { background: #ece7ff; }
+
+.step-indicator { display: flex; align-items: center; gap: 10px; font-size: 11px; color: #9e9bb8; }
+.step-dots { display: flex; gap: 5px; }
+
+.step-dot {
+  width: 8px;
+  height: 8px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: #e6e2f5;
+  cursor: pointer;
+  transition: width .25s, background .25s;
+}
+
+.step-dot.is-done { background: #c9bcff; }
+.step-dot.is-current { width: 20px; background: #8b70ec; }
+.step-dot:focus-visible { outline: 2px solid #ac94ff; outline-offset: 2px; }

@@ -1,0 +1,17 @@
+.topic-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 13px;
+  background: #f0edff;
+  color: #8b70ec;
+  font-size: 18px;
+  transition: width .3s, height .3s, font-size .3s, border-radius .3s;
+}
+
+.icon-java { background: #fff0e8; color: #ce8452; font-size: 22px; }
+.icon-spring { background: #eaf7ed; color: #65b979; }
+.icon-jvm { background: #eeeaff; color: #8868de; }
+.icon-concurrency { background: #eef7eb; color: #71ae67; }

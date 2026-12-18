@@ -1,0 +1,172 @@
+{
+  "app": {
+    "title": "Knowledge Garden",
+    "name": "knowledge garden",
+    "home": "Knowledge Garden home",
+    "tagline": "Your learning space",
+    "footer": "Keep learning, keep growing"
+  },
+  "language": {
+    "label": "Language",
+    "en": "English",
+    "vi": "Tiếng Việt"
+  },
+  "tree": {
+    "heading": "Topics",
+    "instruction": "Click a topic to open its lesson",
+    "ariaLabel": "{{topic}} knowledge tree",
+    "columns": {
+      "current": "Path & focus",
+      "children": "Subtopics"
+    },
+    "subtopics_one": "{{count}} subtopic",
+    "subtopics_other": "{{count}} subtopics",
+    "leaf": "Topic",
+    "leafNote": "No subtopics here. Use the path to go back.",
+    "backTo": "Back to {{topic}}",
+    "hintFocus": "Click a topic to open its lesson",
+    "hintBack": "Click the path or press Esc to go back",
+    "fallbackDescription": "A topic in your knowledge tree."
+  },
+  "panel": {
+    "breadcrumb": "Breadcrumb",
+    "close": "Close lesson",
+    "reminder": "Quick reminder",
+    "comingSoon": "Soon",
+    "emptyTopic": "A detailed lesson for this topic is on the way.",
+    "sections": {
+      "animation": "Animation",
+      "explanation": "Explanation",
+      "examples": "Code examples",
+      "pitfalls": "Common pitfalls",
+      "useCases": "Common use cases"
+    },
+    "counts": {
+      "steps_one": "{{count}} step",
+      "steps_other": "{{count}} steps",
+      "examples_one": "{{count}} example",
+      "examples_other": "{{count}} examples",
+      "items_one": "{{count}} item",
+      "items_other": "{{count}} items"
+    }
+  },
+  "status": {
+    "label": "Learning status",
+    "notStarted": "Not started",
+    "learning": "Learning",
+    "learned": "Learned"
+  },
+  "explanation": {
+    "details": "How it works",
+    "rules": "Important rules",
+    "takeaways": "Key takeaways",
+    "note": "Note"
+  },
+  "code": {
+    "copy": "Copy",
+    "copied": "Copied",
+    "copyLabel": "Copy code: {{title}}",
+    "related": "Related code"
+  },
+  "pitfall": {
+    "why": "Why it happens",
+    "fix": "Correct approach"
+  },
+  "useCase": {
+    "why": "Why it helps"
+  },
+  "animation": {
+    "play": "Play",
+    "pause": "Pause",
+    "previous": "Previous step",
+    "next": "Next step",
+    "reset": "Reset",
+    "step": "Step {{current}} of {{total}}",
+    "goTo": "Go to step {{step}}"
+  },
+  "scenes": {
+    "synchronized": {
+      "monitor": "Monitor",
+      "owner": "Held by {{thread}}",
+      "free": "Free",
+      "threadA": "Thread A",
+      "threadB": "Thread B",
+      "entry": "Entry",
+      "done": "Done"
+    }
+  },
+  "topics": {
+    "java": {
+      "title": "Java",
+      "description": "A versatile language and ecosystem for building reliable applications."
+    },
+    "collections": {
+      "title": "Collections",
+      "description": "Data structures for storing and working with groups of objects."
+    },
+    "list": {
+      "title": "List",
+      "description": "An ordered collection that allows duplicate elements."
+    },
+    "set": {
+      "title": "Set",
+      "description": "A collection that stores unique elements."
+    },
+    "map": {
+      "title": "Map",
+      "description": "A collection of key and value pairs."
+    },
+    "concurrency": {
+      "title": "Concurrency",
+      "description": "Tools and patterns for safely running work in parallel."
+    },
+    "thread": {
+      "title": "Thread",
+      "description": "A path of execution within a Java program."
+    },
+    "synchronized": {
+      "title": "synchronized",
+      "description": "A language feature for coordinating access to shared state."
+    },
+    "reentrant-lock": {
+      "title": "ReentrantLock",
+      "description": "An explicit lock with flexible acquisition and release."
+    },
+    "executor-service": {
+      "title": "ExecutorService",
+      "description": "A service that manages task execution and thread pools."
+    },
+    "jvm": {
+      "title": "JVM",
+      "description": "The runtime that executes Java bytecode and manages program resources."
+    },
+    "heap": {
+      "title": "Heap",
+      "description": "The shared memory area where objects are allocated."
+    },
+    "stack": {
+      "title": "Stack",
+      "description": "Per-thread memory for method calls and local variables."
+    },
+    "garbage-collection": {
+      "title": "Garbage Collection",
+      "description": "Automatic recovery of memory from unused objects."
+    },
+    "spring": {
+      "title": "Spring",
+      "description": "A framework ecosystem for building Java applications."
+    },
+    "spring-boot": {
+      "title": "Spring Boot",
+      "description": "Opinionated tools for creating production-ready Spring apps."
+    },
+    "spring-security": {
+      "title": "Spring Security",
+      "description": "Authentication and access control for Spring applications."
+    },
+    "spring-data-jpa": {
+      "title": "Spring Data JPA",
+      "description": "A repository abstraction for relational data access."
+    }
+  }
+}

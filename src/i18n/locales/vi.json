@@ -1,0 +1,172 @@
+{
+  "app": {
+    "title": "Khu vườn kiến thức",
+    "name": "khu vườn kiến thức",
+    "home": "Trang chủ Khu vườn kiến thức",
+    "tagline": "Không gian học tập của bạn",
+    "footer": "Học mỗi ngày, lớn lên mỗi ngày"
+  },
+  "language": {
+    "label": "Ngôn ngữ",
+    "en": "English",
+    "vi": "Tiếng Việt"
+  },
+  "tree": {
+    "heading": "Chủ đề",
+    "instruction": "Nhấn vào một chủ đề để mở bài học",
+    "ariaLabel": "Cây kiến thức {{topic}}",
+    "columns": {
+      "current": "Lộ trình & đang xem",
+      "children": "Chủ đề con"
+    },
+    "subtopics_one": "{{count}} chủ đề con",
+    "subtopics_other": "{{count}} chủ đề con",
+    "leaf": "Chủ đề",
+    "leafNote": "Không còn chủ đề con. Dùng lộ trình để quay lại.",
+    "backTo": "Quay lại {{topic}}",
+    "hintFocus": "Nhấn vào chủ đề để mở bài học",
+    "hintBack": "Nhấn vào lộ trình hoặc Esc để quay lại",
+    "fallbackDescription": "Một chủ đề trong cây kiến thức của bạn."
+  },
+  "panel": {
+    "breadcrumb": "Đường dẫn",
+    "close": "Đóng bài học",
+    "reminder": "Ghi nhớ nhanh",
+    "comingSoon": "Sắp có",
+    "emptyTopic": "Bài học chi tiết cho chủ đề này đang được chuẩn bị.",
+    "sections": {
+      "animation": "Hoạt ảnh",
+      "explanation": "Giải thích",
+      "examples": "Ví dụ code",
+      "pitfalls": "Lỗi thường gặp",
+      "useCases": "Tình huống sử dụng"
+    },
+    "counts": {
+      "steps_one": "{{count}} bước",
+      "steps_other": "{{count}} bước",
+      "examples_one": "{{count}} ví dụ",
+      "examples_other": "{{count}} ví dụ",
+      "items_one": "{{count}} mục",
+      "items_other": "{{count}} mục"
+    }
+  },
+  "status": {
+    "label": "Trạng thái học",
+    "notStarted": "Chưa học",
+    "learning": "Đang học",
+    "learned": "Đã học"
+  },
+  "explanation": {
+    "details": "Cách hoạt động",
+    "rules": "Quy tắc quan trọng",
+    "takeaways": "Điểm chính",
+    "note": "Lưu ý"
+  },
+  "code": {
+    "copy": "Sao chép",
+    "copied": "Đã chép",
+    "copyLabel": "Sao chép code: {{title}}",
+    "related": "Code liên quan"
+  },
+  "pitfall": {
+    "why": "Vì sao xảy ra",
+    "fix": "Cách làm đúng"
+  },
+  "useCase": {
+    "why": "Vì sao hữu ích"
+  },
+  "animation": {
+    "play": "Phát",
+    "pause": "Tạm dừng",
+    "previous": "Bước trước",
+    "next": "Bước sau",
+    "reset": "Đặt lại",
+    "step": "Bước {{current}}/{{total}}",
+    "goTo": "Đến bước {{step}}"
+  },
+  "scenes": {
+    "synchronized": {
+      "monitor": "Monitor",
+      "owner": "{{thread}} đang giữ",
+      "free": "Đang trống",
+      "threadA": "Thread A",
+      "threadB": "Thread B",
+      "entry": "Chờ vào",
+      "done": "Xong"
+    }
+  },
+  "topics": {
+    "java": {
+      "title": "Java",
+      "description": "Ngôn ngữ và hệ sinh thái đa năng để xây dựng ứng dụng đáng tin cậy."
+    },
+    "collections": {
+      "title": "Collections",
+      "description": "Các cấu trúc dữ liệu để lưu trữ và làm việc với nhóm đối tượng."
+    },
+    "list": {
+      "title": "List",
+      "description": "Tập hợp có thứ tự, cho phép phần tử trùng lặp."
+    },
+    "set": {
+      "title": "Set",
+      "description": "Tập hợp chỉ chứa các phần tử duy nhất."
+    },
+    "map": {
+      "title": "Map",
+      "description": "Tập hợp các cặp khóa và giá trị."
+    },
+    "concurrency": {
+      "title": "Concurrency",
+      "description": "Công cụ và mẫu thiết kế để chạy tác vụ song song an toàn."
+    },
+    "thread": {
+      "title": "Thread",
+      "description": "Một luồng thực thi trong chương trình Java."
+    },
+    "synchronized": {
+      "title": "synchronized",
+      "description": "Từ khóa giúp điều phối truy cập vào dữ liệu dùng chung."
+    },
+    "reentrant-lock": {
+      "title": "ReentrantLock",
+      "description": "Khóa tường minh, linh hoạt khi lấy và nhả khóa."
+    },
+    "executor-service": {
+      "title": "ExecutorService",
+      "description": "Dịch vụ quản lý việc thực thi tác vụ và thread pool."
+    },
+    "jvm": {
+      "title": "JVM",
+      "description": "Môi trường chạy bytecode Java và quản lý tài nguyên chương trình."
+    },
+    "heap": {
+      "title": "Heap",
+      "description": "Vùng nhớ dùng chung nơi các đối tượng được cấp phát."
+    },
+    "stack": {
+      "title": "Stack",
+      "description": "Vùng nhớ riêng của mỗi thread cho lời gọi hàm và biến cục bộ."
+    },
+    "garbage-collection": {
+      "title": "Garbage Collection",
+      "description": "Tự động thu hồi bộ nhớ của các đối tượng không còn dùng."
+    },
+    "spring": {
+      "title": "Spring",
+      "description": "Hệ sinh thái framework để xây dựng ứng dụng Java."
+    },
+    "spring-boot": {
+      "title": "Spring Boot",
+      "description": "Bộ công cụ giúp tạo nhanh ứng dụng Spring sẵn sàng cho production."
+    },
+    "spring-security": {
+      "title": "Spring Security",
+      "description": "Xác thực và phân quyền cho ứng dụng Spring."
+    },
+    "spring-data-jpa": {
+      "title": "Spring Data JPA",
+      "description": "Lớp trừu tượng repository để truy cập dữ liệu quan hệ."
+    }
+  }
+}

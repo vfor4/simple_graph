@@ -1,0 +1,79 @@
+.sync-scene { position: relative; height: 196px; }
+
+.sync-zone {
+  position: absolute;
+  top: 12px;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 1.1px;
+  text-transform: uppercase;
+  color: #bdb9d2;
+  transform: translateX(-50%);
+}
+
+.sync-zone-entry { left: 17%; }
+.sync-zone-done { left: 85%; }
+
+.sync-monitor {
+  position: absolute;
+  top: 30px;
+  left: 34%;
+  width: 32%;
+  height: 146px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding-top: 9px;
+  border: 1.5px dashed #e4e0f3;
+  border-radius: 16px;
+  background: #faf8ff;
+}
+
+.sync-monitor-header { display: flex; align-items: center; gap: 5px; }
+.sync-monitor-name { font: 600 11px Manrope, sans-serif; color: #4a4966; }
+
+.sync-lock { width: 14px; height: 14px; fill: none; stroke: #a7a3bf; stroke-width: 1.5; stroke-linecap: round; transition: stroke .25s; }
+.sync-lock rect { fill: #fff; }
+.sync-lock.is-locked { stroke: #7a5ee0; }
+
+.sync-owner { font-size: 10px; color: #a7a3bf; }
+.sync-owner.is-held { color: #7a5ee0; }
+
+/* Positioned by motion (left/top); centered on that point. */
+.sync-thread-position { position: absolute; transform: translate(-50%, -50%); }
+
+.sync-thread {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  width: 78px;
+  padding: 6px 0 5px;
+  border: 1px solid #ebe8f5;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 3px 10px #3730610d;
+  transition: border-color .25s, box-shadow .25s, background .25s;
+}
+
+.sync-thread-name { font: 600 11px Manrope, sans-serif; color: #2f2e4c; }
+.sync-thread-state { font-size: 8.5px; font-weight: 700; letter-spacing: .6px; color: #6faa7c; transition: color .25s; }
+
+.thread-a .sync-thread-name::before,
+.thread-b .sync-thread-name::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 5px;
+  border-radius: 50%;
+  vertical-align: 1px;
+}
+
+.thread-a .sync-thread-name::before { background: #8b70ec; }
+.thread-b .sync-thread-name::before { background: #e0a15e; }
+
+.sync-thread.is-active { border-color: #c9bbff; box-shadow: 0 0 0 3px #f0ecff, 0 4px 12px #6553a51a; }
+.sync-thread.is-blocked { border-color: #f1c9c0; background: #fff8f6; box-shadow: 0 0 0 3px #fdeeea; }
+.sync-thread.is-blocked .sync-thread-state { color: #d0705a; }

@@ -1,0 +1,7 @@
+.inline-code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: #f3f0ff;
+  color: #5c46c2;
+  font: 500 .92em 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}

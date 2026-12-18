@@ -1,0 +1,40 @@
+.accordion { border: 1px solid #efedf6; border-radius: 16px; background: #fff; transition: border-color .2s, box-shadow .2s; }
+.accordion.is-open { border-color: #e3dcff; box-shadow: 0 6px 20px #5145980d; }
+.accordion-heading { margin: 0; }
+
+.accordion-trigger {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 14px 16px;
+  border: 0;
+  border-radius: 16px;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.accordion-trigger:focus-visible { outline: 2px solid #ac94ff; outline-offset: -2px; }
+.accordion-title { flex: 1; font: 600 14px Manrope, sans-serif; color: #2b2a48; }
+.accordion-meta { font-size: 11px; color: #a9a6c0; }
+
+.accordion-chevron {
+  width: 7px;
+  height: 7px;
+  margin: 0 4px 3px;
+  border-right: 1.6px solid #a896ec;
+  border-bottom: 1.6px solid #a896ec;
+  transform: rotate(45deg);
+  transition: transform .25s, margin .25s;
+}
+
+.accordion.is-open .accordion-chevron { margin-bottom: -3px; transform: rotate(225deg); }
+.accordion.is-disabled .accordion-trigger { cursor: default; }
+.accordion.is-disabled .accordion-title { color: #aeabc4; }
+.accordion.is-disabled .accordion-chevron { opacity: 0; }
+.accordion.is-disabled .accordion-meta { padding: 2px 8px; border-radius: 6px; background: #f6f5fa; }
+
+.accordion-panel { overflow: hidden; }
+.accordion-content { padding: 2px 16px 18px; }

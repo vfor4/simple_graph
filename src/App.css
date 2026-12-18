@@ -1,0 +1,23 @@
+.app-frame {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  padding: 26px 4.4vw 22px;
+}
+
+.workspace {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  width: 100%;
+  max-width: 1560px;
+  margin: 0 auto;
+}
+
+.footer { width: 100%; max-width: 1560px; margin: 14px auto 0; text-align: center; font-size: 11px; color: #a09cb4; }
+.footer span { margin-right: 5px; color: #9a83e9; }
+
+@media (max-width: 700px) {
+  .app-frame { padding: 14px 14px 16px; }
+  .footer { margin-top: 12px; }
+}

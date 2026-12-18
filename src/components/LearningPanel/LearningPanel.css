@@ -1,0 +1,108 @@
+/* Docked: fills the space right of the tree; motion sets `left` (tree width + gap) and slides it in. */
+.learning-panel { position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: 3; }
+
+.learning-panel-card {
+  height: 100%;
+  overflow: hidden;
+  border: 1px solid #efedf6;
+  border-radius: 24px;
+  background: #fff;
+  box-shadow: 0 12px 40px #5145980d;
+}
+
+/* Keep lines at a comfortable reading length on wide screens. */
+.panel-header,
+.panel-body { box-sizing: border-box; width: 100%; max-width: 880px; margin-inline: auto; }
+
+.panel-scroll { height: 100%; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #e0dbf5 transparent; }
+
+.panel-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 18px 12px 18px;
+  border-bottom: 1px solid #f2f0f8;
+  background: #ffffffeb;
+  backdrop-filter: blur(10px);
+}
+
+.panel-header {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 18px 24px 4px;
+}
+
+.breadcrumb { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; font-size: 12px; color: #b3b0c8; }
+.breadcrumb-item { display: inline-flex; align-items: center; gap: 2px; }
+
+.breadcrumb-link {
+  padding: 3px 6px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  font: inherit;
+  color: #8a87a6;
+  cursor: pointer;
+  transition: background .18s, color .18s;
+}
+
+.breadcrumb-link:hover { background: #f4f1ff; color: #5c46c2; }
+.breadcrumb-link:focus-visible { outline: 2px solid #ac94ff; outline-offset: 1px; }
+.breadcrumb-separator { color: #d3d0e2; }
+
+.panel-close {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border: 1px solid #ebe9f4;
+  border-radius: 10px;
+  background: #fff;
+  color: #8a87a6;
+  cursor: pointer;
+  transition: background .18s, color .18s, border-color .18s;
+}
+
+.panel-close svg { width: 13px; height: 13px; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
+.panel-close:hover { border-color: #d7ceff; background: #faf8ff; color: #5c46c2; }
+.panel-close:focus-visible { outline: 2px solid #ac94ff; outline-offset: 1px; }
+
+.panel-title-row { display: flex; align-items: center; gap: 12px; }
+.panel-title { margin: 0; font: 700 22px Manrope, sans-serif; letter-spacing: -.6px; color: #242443; }
+.panel-description { margin: 0; font-size: 13.5px; line-height: 1.6; color: #75738f; }
+
+.panel-body { display: flex; flex-direction: column; gap: 10px; padding: 20px 24px 28px; }
+
+.quick-reminder {
+  margin-bottom: 8px;
+  padding: 16px 18px;
+  border: 1px solid #ece6ff;
+  border-radius: 16px;
+  background: #f9f7ff;
+}
+
+.quick-reminder-label {
+  margin: 0 0 6px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1.1px;
+  text-transform: uppercase;
+  color: #8b70ec;
+}
+
+.quick-reminder p { margin: 0; font-size: 13.5px; line-height: 1.65; color: #3e3d5a; }
+
+.panel-empty { margin: 8px 0 0; text-align: center; font-size: 12.5px; color: #a9a6c0; }
+
+/* Narrow screens: the panel becomes a drawer over the tree. */
+@media (max-width: 999px) {
+  .learning-panel { position: fixed; left: auto; z-index: 20; width: min(560px, 100vw); }
+  .learning-panel-card { border-radius: 0; box-shadow: -16px 0 40px #3730611f; }
+}
