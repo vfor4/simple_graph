@@ -12,6 +12,7 @@ const root = realpathSync.native(process.cwd())
 
 export default defineConfig({
   root,
+  base: '/simple_graph/',
   resolve: { dedupe: ['react', 'react-dom'] },
   plugins: [
     react(),
