@@ -30,7 +30,16 @@
     "leaf": "Topic",
     "backTo": "Back to {{topic}}",
     "hintFocus": "Click a topic to open its lesson",
-    "hintBack": "Click the path or press Esc to go back"
+    "hintPan": "Drag to move around",
+    "expand_one": "Show {{count}} subtopic of {{topic}}",
+    "expand_other": "Show {{count}} subtopics of {{topic}}",
+    "collapse": "Hide subtopics of {{topic}}",
+    "view": {
+      "label": "Tree view",
+      "outline": "List",
+      "map": "Map",
+      "path": "Path"
+    }
   },
   "panel": {
     "breadcrumb": "Breadcrumb",

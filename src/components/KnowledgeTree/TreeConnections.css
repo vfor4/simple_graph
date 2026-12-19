@@ -1,3 +1,8 @@
 .tree-connections { position: absolute; inset: 0; overflow: visible; pointer-events: none; }
 .tree-connections path { fill: none; stroke: var(--accent-pale); stroke-width: 2; stroke-linecap: round; }
 .tree-connections path.rail { stroke: var(--border-accent-soft); }
+
+/* Map edges take their branch color; the hovered trail is drawn stronger. */
+.tree-connections path[class*='branch-'] { stroke: var(--branch); stroke-opacity: .35; transition: stroke-opacity .2s, stroke-width .2s; }
+.tree-connections path.rail { stroke: var(--border-accent-soft); stroke-opacity: 1; }
+.tree-connections path.is-trail { stroke-opacity: .9; stroke-width: 3; }

@@ -1,0 +1,3 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: "Xác thực & bảo mật"
+description: "Xác thực giữa các service, dữ liệu nhạy cảm và chống lạm dụng."

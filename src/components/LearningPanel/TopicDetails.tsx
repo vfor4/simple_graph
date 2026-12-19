@@ -64,61 +64,64 @@ export function TopicDetails({ trail, onClose, onNavigate }: Props) {
     },
   ]
 
+  // A parent topic with no lesson of its own (e.g. Java) only groups its subtopics: show its header, no body.
+  const overview = !!current.children?.length && !text?.reminder && !text?.questions && sections.every((section) => !section.body)
+
   return (
     <>
-      {/* Only this bar is sticky, so the reading area stays large while scrolling. */}
-      <div className="panel-topbar">
-        <nav className="breadcrumb" aria-label={t('panel.breadcrumb')}>
-          {ancestors.map((node, index) => (
-            <span key={node.id} className="breadcrumb-item">
-              {index > 0 && <span className="breadcrumb-separator" aria-hidden="true">/</span>}
-              <button type="button" className="breadcrumb-link" onClick={() => onNavigate(node.id)}>{topic.title(node.id)}</button>
-            </span>
-          ))}
-        </nav>
-        <button type="button" className="panel-close" onClick={onClose} aria-label={t('panel.close')} title={t('panel.close')}>
-          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg>
-        </button>
-      </div>
-
       <header className="panel-header">
+        {ancestors.length > 0 && (
+          <nav className="breadcrumb" aria-label={t('panel.breadcrumb')}>
+            {ancestors.map((node, index) => (
+              <span key={node.id} className="breadcrumb-item">
+                {index > 0 && <span className="breadcrumb-separator" aria-hidden="true">/</span>}
+                <button type="button" className="breadcrumb-link" onClick={() => onNavigate(node.id)}>{topic.title(node.id)}</button>
+              </span>
+            ))}
+          </nav>
+        )}
         <div className="panel-title-row">
           <TopicIcon id={current.id} />
           <h2 className="panel-title">{topic.title(current.id)}</h2>
+          <button type="button" className="panel-close" onClick={onClose} aria-label={t('panel.close')} title={t('panel.close')}>
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg>
+          </button>
         </div>
         <p className="panel-description">{topic.description(current.id)}</p>
-        <LessonTabs value={tab} onChange={setTab} />
+        {!overview && <LessonTabs value={tab} onChange={setTab} />}
       </header>
 
-      <div className="panel-body" role="tabpanel" id={`lesson-tabpanel-${tab}`} aria-labelledby={`lesson-tab-${tab}`}>
-        {tab === 'concept' ? (
-          <>
-            <section className="quick-reminder">
-              <h3 className="quick-reminder-label">{t('panel.reminder')}</h3>
-              <p><RichText text={text?.reminder ?? topic.description(current.id)} /></p>
-            </section>
+      {!overview && (
+        <div className="panel-body" role="tabpanel" id={`lesson-tabpanel-${tab}`} aria-labelledby={`lesson-tab-${tab}`}>
+          {tab === 'concept' ? (
+            <>
+              <section className="quick-reminder">
+                <h3 className="quick-reminder-label">{t('panel.reminder')}</h3>
+                <p><RichText text={text?.reminder ?? topic.description(current.id)} /></p>
+              </section>
 
-            {sections.map(({ id, meta, body }) => (
-              <Accordion
-                key={id}
-                title={t(`panel.sections.${id}`)}
-                meta={meta}
-                open={openSections.has(id)}
-                disabled={!body}
-                onToggle={() => toggle(id)}
-              >
-                {body}
-              </Accordion>
-            ))}
+              {sections.map(({ id, meta, body }) => (
+                <Accordion
+                  key={id}
+                  title={t(`panel.sections.${id}`)}
+                  meta={meta}
+                  open={openSections.has(id)}
+                  disabled={!body}
+                  onToggle={() => toggle(id)}
+                >
+                  {body}
+                </Accordion>
+              ))}
 
-            {sections.every((section) => !section.body) && <p className="panel-empty">{t('panel.emptyTopic')}</p>}
-          </>
-        ) : text?.questions ? (
-          <QuestionsTab questions={text.questions} code={code} />
-        ) : (
-          <p className="panel-empty">{t('panel.emptyQuestions')}</p>
-        )}
-      </div>
+              {sections.every((section) => !section.body) && <p className="panel-empty">{t('panel.emptyTopic')}</p>}
+            </>
+          ) : text?.questions ? (
+            <QuestionsTab questions={text.questions} code={code} />
+          ) : (
+            <p className="panel-empty">{t('panel.emptyQuestions')}</p>
+          )}
+        </div>
+      )}
     </>
   )
 }

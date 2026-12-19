@@ -3,7 +3,7 @@ import type { PlacedNode } from './layout'
 import { spring } from '../../lib/motion'
 import './TreeConnections.css'
 
-interface Props { nodes: PlacedNode[]; width: number; height: number }
+interface Props { nodes: PlacedNode[]; width: number; height: number; trail: ReadonlySet<string> }
 
 /** Every edge is a single cubic curve so motion can morph one into another when a node changes role. */
 function edgePath(parent: PlacedNode, child: PlacedNode) {
@@ -18,11 +18,13 @@ function edgePath(parent: PlacedNode, child: PlacedNode) {
   return `M ${x1} ${y1} C ${x1 + bend} ${y1}, ${x2 - bend} ${y2}, ${x2} ${y2}`
 }
 
-export function TreeConnections({ nodes, width, height }: Props) {
+export function TreeConnections({ nodes, width, height, trail }: Props) {
   const byId = new Map(nodes.map((item) => [item.node.id, item]))
   const edges = nodes.flatMap((child) => {
     const parent = child.parentId ? byId.get(child.parentId) : undefined
-    return parent ? [{ id: child.node.id, d: edgePath(parent, child), rail: parent.role === 'path' }] : []
+    if (!parent) return []
+    const classes = [`branch-${child.branch}`, parent.role === 'path' && 'rail', trail.has(child.node.id) && 'is-trail']
+    return [{ id: child.node.id, d: edgePath(parent, child), className: classes.filter(Boolean).join(' ') }]
   })
   return (
     <svg className="tree-connections" width={width} height={height} aria-hidden="true">
@@ -30,7 +32,7 @@ export function TreeConnections({ nodes, width, height }: Props) {
         {edges.map((edge) => (
           <motion.path
             key={edge.id}
-            className={edge.rail ? 'rail' : undefined}
+            className={edge.className}
             initial={{ pathLength: 0, opacity: 0, d: edge.d }}
             animate={{ pathLength: 1, opacity: 1, d: edge.d }}
             exit={{ opacity: 0, transition: { duration: 0.15 } }}

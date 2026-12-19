@@ -69,3 +69,18 @@
 .role-path:hover { background: var(--surface); }
 .role-path .topic-icon { width: 28px; height: 28px; border-radius: 9px; font-size: 14px; }
 .role-path .topic-meta { max-height: 0; margin-top: 0; opacity: 0; }
+
+/* Each top-level branch has its own color; the root uses the accent. */
+.branch--1 { --branch: var(--accent-mid); --branch-soft: var(--accent-soft); }
+.branch-0 { --branch: var(--orange); --branch-soft: var(--orange-soft); }
+.branch-1 { --branch: var(--green); --branch-soft: var(--green-soft); }
+.branch-2 { --branch: var(--accent-mid); --branch-soft: var(--accent-soft); }
+.branch-3 { --branch: var(--amber); --branch-soft: var(--amber-soft); }
+
+/* Map: compact cards with a branch-colored edge */
+.role-map { gap: 9px; padding: 0 12px 0 7px; border-radius: 14px; font-size: 13px; box-shadow: inset 3px 0 0 var(--branch), 0 4px 12px var(--shadow-soft); }
+.role-map:hover { box-shadow: inset 3px 0 0 var(--branch), 0 8px 22px var(--shadow); }
+.role-map .topic-icon { width: 30px; height: 30px; border-radius: 10px; font-size: 15px; }
+.role-map .topic-meta { font-size: 10.5px; margin-top: 1px; }
+.role-map.is-trail { border-color: var(--branch); }
+.role-map.is-current { border-color: var(--branch); box-shadow: inset 3px 0 0 var(--branch), 0 0 0 4px var(--branch-soft), 0 8px 22px var(--shadow); }

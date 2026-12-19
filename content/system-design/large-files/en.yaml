@@ -1,0 +1,31 @@
+# English text. Format: content/schema/lesson.schema.json
+title: "Files & Large Data"
+description: "Uploading, exporting, importing and serving big files."
+questions:
+  common:
+    - question: How would you handle a user uploading a huge file (several GB)?
+      answer:
+        - "Don't send it through the app servers. The client asks the API for an upload session and gets pre-signed URLs, then uploads directly to object storage (S3, GCS, Azure Blob)."
+        - "Upload in chunks (multipart upload, e.g. 5–100 MB parts), several in parallel. A failed chunk is retried on its own, and after a disconnect the client asks which parts arrived and resumes from there."
+        - "Send a checksum per chunk and for the whole file so the server can verify integrity; the file hash also enables deduplication."
+        - "When the client calls `complete`, mark the upload as done in the database and publish an event; workers then scan for viruses, generate thumbnails or transcode asynchronously, and the status moves from `processing` to `ready`."
+        - "Enforce size limits and quotas, check the real file type, and clean up abandoned uploads with a scheduled job."
+    - question: How would you let users download or export a very large report or dataset?
+      answer:
+        - "Don't build it inside the request. Return `202 Accepted` with a job id, and generate the file in a background worker."
+        - "The worker streams rows from the database in batches (cursor or keyset pagination) and writes them to object storage, so memory stays flat."
+        - "When the file is ready, notify the user (email, in-app notification, or a status endpoint they poll) and give a time-limited pre-signed download URL."
+        - "Downloads from storage or a CDN support range requests, so a broken download can resume. Delete old exports with a lifecycle rule."
+    - question: How would you import a CSV with millions of rows?
+      answer:
+        - "Upload the file to object storage first, then process it asynchronously in a job, never inside the HTTP request."
+        - "Stream and parse the file line by line, and write in batches (e.g. 1,000 rows per insert, or the database's bulk loader such as `COPY`), not one insert per row."
+        - "Validate each row and collect errors into a report instead of failing the whole import on the first bad row."
+        - "Track progress (rows done, rows failed) and make the job restartable: record the last processed offset, and make writes idempotent (upsert on a natural key) so re-running a chunk is safe."
+        - "Load into a staging table first if the data must be checked or merged before it becomes visible."
+    - question: How would you serve images and videos quickly to users around the world?
+      answer:
+        - "Store the originals in object storage and serve them through a CDN, so users download from an edge location near them, and the origin is hit only on a cache miss."
+        - "Use long cache lifetimes with versioned file names (content hash in the URL), so a changed file gets a new URL instead of needing a cache purge."
+        - "Generate several sizes and modern formats (WebP, AVIF) for images; for video, transcode into multiple bitrates and stream with HLS or DASH so the player adapts to the connection."
+        - "For private content, use signed URLs or signed cookies with an expiry."

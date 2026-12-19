@@ -30,7 +30,16 @@
     "leaf": "Chủ đề",
     "backTo": "Quay lại {{topic}}",
     "hintFocus": "Nhấn vào chủ đề để mở bài học",
-    "hintBack": "Nhấn vào lộ trình hoặc Esc để quay lại"
+    "hintPan": "Kéo để di chuyển",
+    "expand_one": "Hiện {{count}} chủ đề con của {{topic}}",
+    "expand_other": "Hiện {{count}} chủ đề con của {{topic}}",
+    "collapse": "Ẩn chủ đề con của {{topic}}",
+    "view": {
+      "label": "Kiểu hiển thị",
+      "outline": "Danh sách",
+      "map": "Bản đồ",
+      "path": "Lộ trình"
+    }
   },
   "panel": {
     "breadcrumb": "Đường dẫn",

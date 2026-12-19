@@ -57,3 +57,65 @@
 @media (max-width: 700px) {
   .tree-hint { right: 12px; bottom: 12px; padding: 9px; font-size: 10px; }
 }
+
+/* Map mode: the background can be dragged to pan. */
+.tree-shell.is-map .tree-scroll { cursor: grab; }
+.tree-shell.is-map .tree-scroll.is-dragging { cursor: grabbing; user-select: none; }
+
+/* "+N" / "−" chip beside a map node that has subtopics; positioned by motion. */
+.map-toggle {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 2;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: 11px;
+  background: var(--surface);
+  color: var(--text-muted);
+  font: 700 11px 'DM Sans', sans-serif;
+  cursor: pointer;
+  transition: border-color .2s, color .2s, background .2s;
+}
+
+.map-toggle.is-collapsed { border-color: var(--branch); background: var(--branch-soft); color: var(--branch); }
+.map-toggle:hover { border-color: var(--branch); color: var(--branch); }
+.map-toggle:focus-visible { outline: 2px solid var(--accent-bright); outline-offset: 2px; }
+
+/* List / Graph switch, bottom-left of the tree. */
+.view-switch {
+  position: absolute;
+  left: 14px;
+  bottom: 14px;
+  z-index: 3;
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  background: var(--surface);
+  box-shadow: 0 4px 13px var(--shadow-soft);
+}
+
+.view-switch button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--text-muted);
+  font: 600 12px 'DM Sans', sans-serif;
+  cursor: pointer;
+  transition: background .2s, color .2s;
+}
+
+.view-switch button:hover { color: var(--accent-strong); }
+.view-switch button.is-active { background: var(--accent-soft); color: var(--accent-strong); }
+.view-switch button:focus-visible { outline: 2px solid var(--accent-bright); outline-offset: 1px; }
+
+/* List view: room under the last row for the switch; centered at a readable width when it has the whole column. */
+.tree-shell.is-outline .topic-outline { max-width: 760px; margin: 0 auto; padding-bottom: 72px; }

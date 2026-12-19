@@ -1,0 +1,31 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: "Tệp & dữ liệu lớn"
+description: "Tải lên, xuất, nhập và phân phối tệp lớn."
+questions:
+  common:
+    - question: Bạn xử lý thế nào khi người dùng tải lên một tệp rất lớn (vài GB)?
+      answer:
+        - "Không gửi tệp qua app server. Client xin API một phiên upload và nhận các pre-signed URL, rồi tải thẳng lên object storage (S3, GCS, Azure Blob)."
+        - "Tải lên theo từng phần (multipart upload, ví dụ mỗi phần 5–100 MB), nhiều phần song song. Phần nào lỗi thì chỉ thử lại phần đó, và sau khi mất kết nối, client hỏi những phần nào đã tới rồi tiếp tục từ đó."
+        - "Gửi checksum cho từng phần và cho cả tệp để server kiểm tra tính toàn vẹn; hash của tệp còn giúp loại bỏ trùng lặp."
+        - "Khi client gọi `complete`, đánh dấu upload đã xong trong database và phát một event; worker sau đó quét virus, tạo thumbnail hoặc chuyển mã bất đồng bộ, và trạng thái chuyển từ `processing` sang `ready`."
+        - "Áp giới hạn kích thước và hạn mức, kiểm tra loại tệp thật, và dọn các upload bị bỏ dở bằng một tác vụ định kỳ."
+    - question: Bạn cho người dùng tải xuống hoặc xuất một báo cáo hay bộ dữ liệu rất lớn thế nào?
+      answer:
+        - "Không tạo tệp trong request. Trả về `202 Accepted` kèm job id, và tạo tệp trong một worker chạy nền."
+        - "Worker đọc dữ liệu từ database theo lô (cursor hoặc keyset pagination) và ghi dạng stream vào object storage, nên bộ nhớ không tăng."
+        - "Khi tệp sẵn sàng, báo cho người dùng (email, thông báo trong ứng dụng, hoặc endpoint trạng thái để họ hỏi lại) và đưa một pre-signed URL có thời hạn để tải."
+        - "Tải từ storage hoặc CDN hỗ trợ range request, nên tải bị đứt có thể tiếp tục. Xóa các bản xuất cũ bằng lifecycle rule."
+    - question: Bạn nhập một tệp CSV có hàng triệu dòng thế nào?
+      answer:
+        - "Tải tệp lên object storage trước, rồi xử lý bất đồng bộ trong một job, không bao giờ trong HTTP request."
+        - "Đọc và phân tích tệp theo từng dòng, ghi theo lô (ví dụ 1.000 dòng mỗi lần insert, hoặc công cụ nạp hàng loạt của database như `COPY`), không insert từng dòng một."
+        - "Kiểm tra từng dòng và gom lỗi vào một báo cáo thay vì làm hỏng cả lần nhập ở dòng lỗi đầu tiên."
+        - "Theo dõi tiến độ (số dòng xong, số dòng lỗi) và cho phép job chạy lại: lưu vị trí đã xử lý cuối cùng, và làm cho thao tác ghi idempotent (upsert theo khóa tự nhiên) để chạy lại một phần là an toàn."
+        - "Nạp vào bảng tạm (staging) trước nếu dữ liệu cần được kiểm tra hoặc gộp trước khi hiển thị."
+    - question: Bạn phân phối ảnh và video nhanh cho người dùng khắp thế giới thế nào?
+      answer:
+        - "Lưu bản gốc trong object storage và phân phối qua CDN, để người dùng tải từ điểm edge gần họ, và origin chỉ bị gọi khi cache miss."
+        - "Dùng thời gian cache dài với tên tệp có phiên bản (hash nội dung trong URL), để tệp thay đổi có URL mới thay vì phải xóa cache."
+        - "Tạo nhiều kích thước và định dạng hiện đại (WebP, AVIF) cho ảnh; với video, chuyển mã thành nhiều bitrate và stream bằng HLS hoặc DASH để trình phát thích ứng với đường truyền."
+        - "Với nội dung riêng tư, dùng signed URL hoặc signed cookie có thời hạn."
