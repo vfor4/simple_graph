@@ -3,7 +3,7 @@
     "title": "Khu vườn kiến thức",
     "name": "khu vườn kiến thức",
     "home": "Trang chủ Khu vườn kiến thức",
-    "tagline": "Không gian học tập của bạn",
+    "tagline": "Bắt đền đi, trả lại tâm trí đây",
     "footer": "NEVER GIVE UP"
   },
   "language": {
@@ -51,7 +51,9 @@
     "tabs": {
       "label": "Chế độ bài học",
       "concept": "Khái niệm",
-      "questions": "Câu hỏi"
+      "conceptHint": "Hiểu cách hoạt động",
+      "questions": "Câu hỏi",
+      "questionsHint": "Kiểm tra hiểu biết"
     },
     "sections": {
       "animation": "Hoạt ảnh",

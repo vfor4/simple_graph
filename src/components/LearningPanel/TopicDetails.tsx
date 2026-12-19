@@ -87,8 +87,7 @@ export function TopicDetails({ trail, onClose, onNavigate }: Props) {
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg>
           </button>
         </div>
-        <p className="panel-description">{topic.description(current.id)}</p>
-        {!overview && <LessonTabs value={tab} onChange={setTab} />}
+        {!overview && <LessonTabs value={tab} onChange={setTab} questionCount={(text?.questions?.common?.length ?? 0) + (text?.questions?.deep?.length ?? 0)} />}
       </header>
 
       {!overview && (

@@ -1,0 +1,59 @@
+.watching-eye {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+
+/* The eyeball: lit from the upper left, shaded toward the rim so it reads as a sphere. */
+.watching-eye-ball {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, var(--eye-sclera) 0, var(--eye-sclera) 38%, var(--eye-sclera-shade) 100%);
+  box-shadow:
+    inset -1.5px -2px 3px var(--shadow),
+    0 0 0 1px var(--eye-lid),
+    0 2px 5px var(--shadow);
+}
+
+.watching-eye-track {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.watching-eye-iris {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 50%, var(--eye-iris-deep) 0, var(--eye-iris) 55%, var(--eye-iris-deep) 100%);
+}
+
+.watching-eye-pupil {
+  width: 4.5px;
+  height: 4.5px;
+  border-radius: 50%;
+  background: var(--eye-pupil);
+}
+
+/* Reflection of a fixed light source: stays put while the iris moves underneath. */
+.watching-eye-glint {
+  position: absolute;
+  top: 4px;
+  left: 5px;
+  width: 4px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--eye-glint);
+  pointer-events: none;
+}

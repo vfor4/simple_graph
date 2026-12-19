@@ -3,7 +3,7 @@
     "title": "Knowledge Garden",
     "name": "knowledge garden",
     "home": "Knowledge Garden home",
-    "tagline": "Your learning space",
+    "tagline": "Meo meo meo meo, trả lại tâm trí tôi đây",
     "footer": "NEVER GIVE UP"
   },
   "language": {
@@ -51,7 +51,9 @@
     "tabs": {
       "label": "Lesson view",
       "concept": "Concept",
-      "questions": "Questions"
+      "conceptHint": "Learn how it works",
+      "questions": "Questions",
+      "questionsHint": "Test your understanding"
     },
     "sections": {
       "animation": "Animation",
