@@ -19,7 +19,7 @@ const isLanguage = (value: string | null): value is Language => LANGUAGES.includ
 function detectLanguage(): Language {
   const stored = localStorage.getItem(STORAGE_KEY)
   if (isLanguage(stored)) return stored
-  return navigator.language.toLowerCase().startsWith('vi') ? 'vi' : 'en'
+  return 'vi'
 }
 
 const syncDocument = (language: string) => {
