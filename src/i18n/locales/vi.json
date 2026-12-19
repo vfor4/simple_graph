@@ -45,30 +45,15 @@
     "breadcrumb": "Đường dẫn",
     "close": "Đóng bài học",
     "reminder": "Ghi nhớ nhanh",
-    "comingSoon": "Sắp có",
     "emptyTopic": "Bài học chi tiết cho chủ đề này đang được chuẩn bị.",
-    "emptyQuestions": "Câu hỏi luyện tập cho chủ đề này đang được chuẩn bị.",
-    "tabs": {
-      "label": "Chế độ bài học",
-      "concept": "Khái niệm",
-      "conceptHint": "Hiểu cách hoạt động",
-      "questions": "Câu hỏi",
-      "questionsHint": "Kiểm tra hiểu biết"
-    },
     "sections": {
+      "label": "Các phần bài học",
       "animation": "Hoạt ảnh",
       "explanation": "Giải thích",
       "examples": "Ví dụ code",
       "pitfalls": "Lỗi thường gặp",
-      "useCases": "Tình huống sử dụng"
-    },
-    "counts": {
-      "steps_one": "{{count}} bước",
-      "steps_other": "{{count}} bước",
-      "examples_one": "{{count}} ví dụ",
-      "examples_other": "{{count}} ví dụ",
-      "items_one": "{{count}} mục",
-      "items_other": "{{count}} mục"
+      "useCases": "Tình huống sử dụng",
+      "questions": "Câu hỏi"
     }
   },
   "explanation": {

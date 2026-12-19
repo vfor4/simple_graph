@@ -67,7 +67,6 @@
 .panel-body { display: flex; flex-direction: column; gap: 10px; padding: 20px 24px 28px; }
 
 .quick-reminder {
-  margin-bottom: 8px;
   padding: 16px 18px;
   border: 1px solid var(--border-accent-soft);
   border-radius: 16px;
@@ -91,4 +90,13 @@
 @media (max-width: 999px) {
   .learning-panel { position: fixed; left: auto; z-index: 20; width: min(560px, 100vw); }
   .learning-panel-card { border-radius: 0; box-shadow: -16px 0 40px var(--shadow); }
+}
+
+.panel-subheading {
+  margin: 4px 0 10px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1.1px;
+  text-transform: uppercase;
+  color: var(--text-subtle);
 }

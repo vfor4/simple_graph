@@ -45,30 +45,15 @@
     "breadcrumb": "Breadcrumb",
     "close": "Close lesson",
     "reminder": "Quick reminder",
-    "comingSoon": "Soon",
     "emptyTopic": "A detailed lesson for this topic is on the way.",
-    "emptyQuestions": "Practice questions for this topic are on the way.",
-    "tabs": {
-      "label": "Lesson view",
-      "concept": "Concept",
-      "conceptHint": "Learn how it works",
-      "questions": "Questions",
-      "questionsHint": "Test your understanding"
-    },
     "sections": {
+      "label": "Lesson sections",
       "animation": "Animation",
       "explanation": "Explanation",
       "examples": "Code examples",
       "pitfalls": "Common pitfalls",
-      "useCases": "Common use cases"
-    },
-    "counts": {
-      "steps_one": "{{count}} step",
-      "steps_other": "{{count}} steps",
-      "examples_one": "{{count}} example",
-      "examples_other": "{{count}} examples",
-      "items_one": "{{count}} item",
-      "items_other": "{{count}} items"
+      "useCases": "Common use cases",
+      "questions": "Questions"
     }
   },
   "explanation": {
