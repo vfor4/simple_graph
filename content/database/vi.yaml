@@ -1,0 +1,3 @@
+# Vietnamese text (English copy, to translate). Format: content/schema/lesson.schema.json
+title: Databases (PostgreSQL)
+description: "What a Java developer needs to know about relational databases, with PostgreSQL as the example."

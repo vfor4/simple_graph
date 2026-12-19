@@ -1,0 +1,3 @@
+# English text. Format: content/schema/lesson.schema.json
+title: Java and PostgreSQL
+description: "Connecting Java applications to PostgreSQL efficiently and safely."

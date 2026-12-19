@@ -1,0 +1,98 @@
+# Vietnamese text (English copy, to translate). Format: content/schema/lesson.schema.json
+title: Table Partitioning
+description: "Splitting one large table into smaller physical tables by range, list or hash, and when it actually helps."
+reminder: "A partitioned table is a parent with no rows of its own and child partitions that hold the data, each for a range (`created_at` by month), a list of values or a hash bucket. Queries that filter on the partition key read only the matching partitions (pruning), and old data can be removed by dropping a partition instead of deleting rows. It helps very large, time-based tables; it does not make small tables or queries without the key faster."
+explanation:
+  intro: "Some tables grow without end: events, logs, measurements, audit records. At hundreds of gigabytes, indexes no longer fit in memory, `VACUUM` takes hours, and deleting old data is a project of its own. Partitioning keeps each piece small while the application still sees one table."
+  details:
+    - "Declarative partitioning (PostgreSQL 10+): `CREATE TABLE ... PARTITION BY RANGE (created_at)`, then one `PARTITION OF` table per range. Inserts are routed to the correct partition automatically; a `DEFAULT` partition catches rows that fit no range. Indexes created on the parent are created on each partition."
+    - "Partition pruning: when a query has a condition on the partition key, the planner (or the executor, for parameters) skips partitions that cannot contain matching rows. Queries without the key must visit every partition, which can be slower than one big table."
+    - "Retention becomes cheap: `DETACH PARTITION` and `DROP TABLE` remove a month of data in seconds, with no dead tuples, no `VACUUM` and little WAL, instead of a `DELETE` of millions of rows. Bulk loads can fill a separate table and then `ATTACH` it."
+    - "Range partitioning fits time series; list partitioning fits a small set of values such as region or tenant tier; hash partitioning spreads rows evenly when there is no natural range. Maintenance like `VACUUM` and index rebuilds runs per partition, on smaller pieces."
+    - "Constraints: primary keys and unique constraints must include the partition key, because uniqueness is only enforced per partition. Rows that change their key move between partitions. Each partition is a real table, so thousands of partitions slow down planning."
+  rules:
+    - "Partition only big tables (hundreds of GB) or tables that need bulk retention."
+    - "Choose a partition key that almost every query filters on."
+    - "Create future partitions in advance, automatically (pg_partman or a scheduled job)."
+    - "Keep the number of partitions moderate: tens to a few hundred."
+  takeaways:
+    - "Partitioning is first a data management tool (retention, maintenance), and only second a performance tool."
+    - "Check pruning with `EXPLAIN`; a missing key condition turns one scan into many."
+    - "With JPA, the application usually needs no changes, but the primary key must include the partition key."
+  note: "Partitioning splits a table inside one server. Sharding splits data across several servers, which PostgreSQL does not do by itself; extensions such as Citus or application-level routing are needed for that."
+examples:
+  - title: A table partitioned by month
+    description: "Parent, monthly partitions, a default partition, and the primary key rule."
+    code: rangePartition
+  - title: Partition pruning
+    description: "A query that reads one partition and one that reads them all."
+    code: pruning
+  - title: Retention by dropping partitions
+    description: "Removing a month of data in seconds instead of a huge `DELETE`."
+    code: retention
+pitfalls:
+  - title: Queries without the partition key
+    why: "Without a condition on the key, every partition is scanned and every partition's index is searched, which can be slower than one large table."
+    fix: "Choose the key from the most common access pattern, and make queries filter on it."
+    code: pruning
+  - title: Partitioning too early or too finely
+    why: "A few million rows do not need partitions, and thousands of small partitions make planning, locking and maintenance slower."
+    fix: "Use indexes first; partition when size or retention demands it, with coarse partitions such as months."
+    code: listHash
+  - title: Forgetting future partitions
+    why: "Without a matching partition, inserts fail, or all rows land in the default partition, which then blocks creating the proper partition until its rows are moved."
+    fix: "Create partitions ahead with pg_partman or a scheduled job, and alert when the default partition receives rows."
+    code: rangePartition
+useCases:
+  - title: Event and audit logs with retention
+    scenario: "An audit table grows by 50 million rows per month and must keep 12 months."
+    why: "Monthly range partitions make queries on recent data fast and turn monthly cleanup into dropping one table."
+    code: retention
+  - title: Multi-region data
+    scenario: "Orders are always queried by region, and regions have very different volumes."
+    why: "List partitioning by region keeps each region's data and indexes separate and small."
+    code: listHash
+questions:
+  common:
+    - question: What is table partitioning in PostgreSQL?
+      answer:
+        - "Splitting one logical table into several physical tables (partitions) by a partition key."
+        - "The application queries the parent; PostgreSQL routes inserts and reads only the relevant partitions."
+        - "Types: range, list and hash."
+      code: rangePartition
+    - question: When should you partition a table?
+      answer:
+        - "When it is very large (hundreds of GB) and most queries filter on a natural key such as time."
+        - "When old data must be removed or archived in bulk regularly."
+        - "Not as a substitute for indexes on moderately sized tables."
+      code: retention
+    - question: What is partition pruning?
+      answer:
+        - "Skipping partitions that cannot contain matching rows, based on conditions on the partition key."
+        - "It happens at planning time for constants and at execution time for parameters."
+        - "It requires the key to appear unwrapped in the `WHERE` clause."
+      code: pruning
+    - question: What is the difference between partitioning and sharding?
+      answer:
+        - "Partitioning splits a table into pieces on the same database server."
+        - "Sharding distributes data across several servers to scale writes and storage beyond one machine."
+        - "PostgreSQL partitions natively; sharding needs extensions such as Citus or routing in the application."
+  deep:
+    - question: Why must the primary key include the partition key?
+      answer:
+        - "PostgreSQL enforces unique indexes per partition; there is no global index across partitions."
+        - "Uniqueness across all partitions is only guaranteed when the key determines the partition, so each value can live in one partition only."
+        - "So a primary key on `id` alone is rejected; use `(id, created_at)`."
+      code: rangePartition
+    - question: Why is dropping a partition better than DELETE for retention?
+      answer:
+        - "`DELETE` touches every row, creates dead tuples that `VACUUM` must clean, and writes a lot of WAL for replicas."
+        - "Dropping or detaching a partition is a metadata operation that removes the whole file at once."
+        - "`DETACH PARTITION ... CONCURRENTLY` (PostgreSQL 14+) does it without blocking queries."
+      code: retention
+    - question: What are the downsides of partitioning?
+      answer:
+        - "Queries without the partition key scan every partition."
+        - "No global unique constraints; keys must include the partition key."
+        - "More objects to manage: future partitions must be created, and many partitions increase planning time and lock overhead."
+      code: pruning

@@ -1,0 +1,94 @@
+# English text. Format: content/schema/lesson.schema.json
+title: B-tree Indexes
+description: "How PostgreSQL's default index works, which queries it speeds up, and why it is sometimes ignored."
+reminder: "A B-tree index keeps a column's values sorted in a balanced tree, so PostgreSQL finds a value, a range or the first rows in order with a few page reads instead of scanning the table. It is used only when the query compares the bare column with `=`, `<`, `>`, `BETWEEN`, `IN` or a prefix `LIKE`, and when the condition is selective enough. Every index slows down writes and takes space."
+explanation:
+  intro: "Without an index, PostgreSQL must read every row of a table to answer `WHERE email = ?` (a sequential scan). An index is a separate, sorted structure that points to rows. B-tree is the default type created by `CREATE INDEX`, primary keys and unique constraints."
+  details:
+    - "The tree is balanced: every leaf is at the same depth, usually 3 or 4 levels even for hundreds of millions of rows. Leaves hold sorted keys with the location (TID) of each row in the table, and are linked so a range can be read in order."
+    - "An Index Scan walks the tree, then fetches each matching row from the table (the heap). A Bitmap Index Scan first collects all matching locations, sorts them by page and reads each page once, which is better when many rows match. An Index Only Scan answers from the index alone, if all needed columns are in it and the pages are marked all-visible."
+    - "The planner estimates the cost of each option from table statistics. If a condition matches a large share of the rows, random reads through the index cost more than one sequential pass, so it chooses a Seq Scan even though an index exists. That is usually correct."
+    - "The index stores the column's values. A function or cast on the column (`lower(email)`, `created_at::date`), a leading wildcard (`LIKE '%x'`) or an implicit type conversion means the stored values cannot be used; create an expression index or rewrite the condition."
+    - "PostgreSQL creates indexes for primary keys and unique constraints, but not for foreign keys. Foreign keys are used in joins and checked when the parent row is deleted, so they almost always need an index."
+  rules:
+    - "Index columns that appear in selective `WHERE`, `JOIN` and `ORDER BY` clauses."
+    - "Always index foreign key columns."
+    - "Keep the indexed column bare in conditions; use expression indexes for `lower(...)` and similar."
+    - "Create indexes on live tables with `CREATE INDEX CONCURRENTLY`."
+  takeaways:
+    - "More indexes are not free: each one is updated on every insert and on updates of its columns, and uses disk and cache."
+    - "Find unused indexes with `pg_stat_user_indexes` (`idx_scan = 0`) and drop them."
+    - "Check whether an index is used with `EXPLAIN`, not by assumption."
+  note: "Other index types exist for other problems: GIN for JSONB, arrays and full-text search, GiST for ranges and geometry, BRIN for very large tables ordered by time, Hash for equality only."
+examples:
+  - title: How a B-tree finds rows
+    description: "The structure, the operations it supports, and its cost."
+    code: howItWorks
+  - title: Why an index is not used
+    description: "Functions, wildcards, casts, low selectivity and stale statistics."
+    code: notUsed
+  - title: Index types in PostgreSQL
+    description: "When B-tree is not the right tool: GIN, GiST, BRIN and Hash."
+    code: indexTypes
+pitfalls:
+  - title: Missing index on a foreign key
+    why: "PostgreSQL does not index foreign keys automatically, so joins on them scan the child table, and deleting a parent row scans it too, while holding locks."
+    fix: "Create an index on every foreign key column (or make it the first column of a composite index)."
+    code: fkIndex
+  - title: A function on the indexed column
+    why: "`WHERE lower(email) = ?` or `WHERE created_at::date = ?` cannot use a plain index on the column, so the query scans the table."
+    fix: "Rewrite the condition as a range on the bare column, or create an expression index on exactly the same expression."
+    code: notUsed
+  - title: Creating an index with a plain CREATE INDEX in production
+    why: "It blocks inserts, updates and deletes on the table until the build finishes, which can take minutes on a large table."
+    fix: "Use `CREATE INDEX CONCURRENTLY`, outside a transaction, and check afterwards that the index is valid."
+    code: fkIndex
+useCases:
+  - title: Login by email
+    scenario: "Users log in with an email address, typed in any case."
+    why: "A unique expression index on `lower(email)` makes the lookup fast and enforces case-insensitive uniqueness."
+    code: notUsed
+  - title: Latest orders of a customer
+    scenario: "A page shows a customer's orders, newest first."
+    why: "An index on `(customer_id, created_at DESC)` finds the customer's rows already sorted, so `LIMIT 20` reads only 20 entries."
+questions:
+  common:
+    - question: What is an index and how does a B-tree index work?
+      answer:
+        - "An index is a separate sorted structure that maps column values to row locations, so lookups do not scan the whole table."
+        - "A B-tree is a balanced tree: PostgreSQL walks from the root to a leaf in a few page reads, and leaves are linked for range scans."
+        - "It supports equality, ranges, sorting, `IN`, `IS NULL` and prefix `LIKE`."
+      code: howItWorks
+    - question: Why is my index not used?
+      answer:
+        - "The condition wraps the column in a function or cast, uses a leading wildcard, or compares different types."
+        - "The condition is not selective: reading most of the table sequentially is cheaper."
+        - "Statistics are stale or the table is small; check with `EXPLAIN ANALYZE` and run `ANALYZE`."
+      code: notUsed
+    - question: What are the costs of indexes?
+      answer:
+        - "Every insert, delete and update of an indexed column must also update each index, so writes get slower."
+        - "They take disk space and compete for memory (shared buffers)."
+        - "Updates of indexed columns also prevent HOT updates, which increases bloat."
+    - question: Does PostgreSQL index foreign keys automatically?
+      answer:
+        - "No: it indexes primary keys and unique constraints only."
+        - "Foreign key columns need an index for joins and for the check done when a referenced row is deleted or its key updated."
+      code: fkIndex
+  deep:
+    - question: What is the difference between Index Scan, Bitmap Index Scan and Index Only Scan?
+      answer:
+        - "Index Scan: walks the index and fetches each row from the table in index order; best for few rows or for ordered output."
+        - "Bitmap Index Scan + Bitmap Heap Scan: collects matching row locations, then reads table pages in physical order; best for a moderate number of rows, and can combine several indexes with AND/OR."
+        - "Index Only Scan: all needed columns are in the index and the visibility map says the pages are all-visible, so the table is not read."
+    - question: When does the planner prefer a sequential scan even though an index exists?
+      answer:
+        - "When it estimates that many rows match: sequential reads of the whole table are cheaper than many random reads."
+        - "When the table is small enough to fit in a few pages."
+        - "When statistics are wrong; then the choice may be bad, and `ANALYZE` or better statistics fix it."
+    - question: How do you add an index to a large table in production?
+      answer:
+        - "`CREATE INDEX CONCURRENTLY`: it builds the index without blocking writes, at the cost of two table scans and more time."
+        - "It cannot run inside a transaction block (so not inside a normal Flyway migration with a transaction)."
+        - "If it fails, it leaves an `INVALID` index that must be dropped and recreated."
+      code: fkIndex

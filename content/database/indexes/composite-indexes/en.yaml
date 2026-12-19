@@ -1,0 +1,99 @@
+# English text. Format: content/schema/lesson.schema.json
+title: Composite, Partial and Covering Indexes
+description: "Designing indexes for real queries: multi-column order, indexing a subset of rows, and answering from the index alone."
+reminder: "A composite index on `(a, b, c)` is sorted by `a`, then `b`, then `c`, so it serves conditions on a leftmost prefix (`a`, `a,b`, `a,b,c`) but not `b` alone. Put equality columns first and the range or sort column last. A partial index (`WHERE status = 'PENDING'`) indexes only the rows you query; a covering index (`INCLUDE (...)`) holds extra columns so the query never touches the table."
+explanation:
+  intro: "Single-column indexes are rarely the best fit for real queries, which filter on several columns and sort the result. Designing an index means starting from the query: which columns are compared with `=`, which with a range, how the result is ordered, and which columns are returned."
+  details:
+    - "A composite index is sorted like a phone book: by the first column, then by the second within equal first values, and so on. A search can use the columns from the left as long as each is compared with equality; the first range condition is the last column that narrows the search, and later columns are only used as filters."
+    - "So the usual order is: equality columns first, then the one range or `ORDER BY` column. `(customer_id, created_at)` serves `WHERE customer_id = ? ORDER BY created_at DESC LIMIT 20` by reading 20 entries; `(created_at, customer_id)` does not."
+    - "A partial index has a `WHERE` clause and contains only matching rows. It is small, cheap to maintain and stays in memory. It is ideal for queues (`status = 'PENDING'`) and for uniqueness among a subset, such as unique emails among non-deleted users. The query's condition must imply the index's condition."
+    - "A covering index contains every column a query needs, so PostgreSQL can use an Index Only Scan without visiting the table. `INCLUDE (col)` (PostgreSQL 11+) adds columns to the leaves without making them part of the sort key. Index Only Scans depend on the visibility map, so they work best on tables that `VACUUM` keeps up with."
+    - "An index on `(a, b)` makes an index on `(a)` redundant. Two separate single-column indexes can be combined with a BitmapAnd, but one composite index is usually faster."
+  rules:
+    - "Equality columns first, then the range or sort column."
+    - "One composite index that matches the query beats several single-column ones."
+    - "Use a partial index when queries always target the same small subset of rows."
+    - "Drop indexes that are a leftmost prefix of another index, or that are never scanned."
+  takeaways:
+    - "Design indexes from the most frequent and most expensive queries, found in `pg_stat_statements`."
+    - "Column selectivity matters less than query shape: what is compared with `=`, what is a range, what is sorted."
+    - "Verify every index with `EXPLAIN (ANALYZE, BUFFERS)` before and after."
+  note: "PostgreSQL 18 added skip scan for B-tree, which lets a query use an index even without a condition on its leading column when that column has few distinct values. [verify: skip scan availability and limits in your PostgreSQL version] Do not design for it; the leftmost-prefix rule is still the one to follow."
+examples:
+  - title: Column order in a composite index
+    description: "Which conditions can use `(customer_id, status, created_at)` and which cannot."
+    code: columnOrder
+  - title: Partial indexes
+    description: "A small index for a job queue, and uniqueness among non-deleted rows."
+    code: partialIndex
+  - title: Covering indexes with INCLUDE
+    description: "Turning an Index Scan into an Index Only Scan."
+    code: coveringIndex
+pitfalls:
+  - title: Wrong column order
+    why: "An index on `(created_at, customer_id)` cannot narrow the search for `WHERE customer_id = ?`; PostgreSQL scans the table or the whole index."
+    fix: "Order columns by how queries use them: equality first, range or sort last."
+    code: columnOrder
+  - title: Redundant and unused indexes
+    why: "Every index costs write time, disk and memory; `(a)` next to `(a, b)` adds that cost for no benefit."
+    fix: "Drop indexes that are a leftmost prefix of another, and those with `idx_scan = 0` over a long period (check replicas too)."
+    code: redundant
+  - title: Partial index that never matches
+    why: "With a prepared statement `WHERE status = ?`, the generic plan cannot prove the value is `'PENDING'`, so the partial index is not used."
+    fix: "Write the literal from the index predicate in the query, or use a full index."
+    code: partialIndex
+useCases:
+  - title: Job queue table
+    scenario: "Workers poll millions of rows for the few pending jobs, oldest first."
+    why: "A partial index on `created_at WHERE status = 'PENDING'` stays tiny and returns the oldest pending jobs instantly."
+    code: partialIndex
+  - title: Customer order history
+    scenario: "`WHERE customer_id = ? ORDER BY created_at DESC LIMIT 20` runs thousands of times a minute."
+    why: "`(customer_id, created_at DESC)` with `INCLUDE (total, status)` answers it from the index alone, already sorted."
+    code: coveringIndex
+questions:
+  common:
+    - question: How does a composite index work, and does column order matter?
+      answer:
+        - "It is sorted by the first column, then the second, and so on, like a phone book by last name then first name."
+        - "It can be searched by a leftmost prefix of its columns; `(a, b)` helps `WHERE a = ?` and `WHERE a = ? AND b = ?`, not `WHERE b = ?`."
+        - "So yes: put equality columns first and the range or sort column last."
+      code: columnOrder
+    - question: What is a partial index?
+      answer:
+        - "An index with a `WHERE` clause that contains only rows matching it."
+        - "Smaller and cheaper to maintain; used when the query's condition implies the index condition."
+        - "Common uses: queues (`status = 'PENDING'`) and unique constraints on a subset (`WHERE deleted_at IS NULL`)."
+      code: partialIndex
+    - question: What is a covering index?
+      answer:
+        - "An index containing every column the query needs, so the answer comes from the index alone (Index Only Scan)."
+        - "In PostgreSQL, add non-key columns with `INCLUDE (...)`."
+        - "It needs an up-to-date visibility map, maintained by `VACUUM`, to skip table reads."
+      code: coveringIndex
+    - question: Two single-column indexes or one composite index?
+      answer:
+        - "PostgreSQL can combine single-column indexes with a bitmap AND/OR, which is flexible."
+        - "A composite index matching the query is faster and can also provide sorted output for `ORDER BY ... LIMIT`."
+        - "Use composite indexes for frequent query shapes; single ones for rare, varied filters."
+      code: redundant
+  deep:
+    - question: Why does a range condition in the middle of a composite index limit its use?
+      answer:
+        - "Inside a range on column b, the values of column c are not sorted globally, only within each b value."
+        - "So the search can narrow on a and the b range, but c can only be checked entry by entry."
+        - "Put the range column last, or make the earlier condition an equality."
+      code: columnOrder
+    - question: Why might an Index Only Scan still read the table?
+      answer:
+        - "The index has no visibility information; PostgreSQL checks the visibility map to know whether all rows on a page are visible to everyone."
+        - "Pages changed since the last `VACUUM` are not marked all-visible, so the row must be fetched from the table (`Heap Fetches` in `EXPLAIN ANALYZE`)."
+        - "Frequent autovacuum on hot tables keeps Index Only Scans effective."
+      code: coveringIndex
+    - question: How would you design an index for a given query?
+      answer:
+        - "List the equality conditions, the range condition, the `ORDER BY` and the selected columns."
+        - "Build `(equality columns..., range or sort column)`, add `INCLUDE` for selected columns if the query is hot, and consider a partial index for a fixed filter."
+        - "Check with `EXPLAIN (ANALYZE, BUFFERS)` and drop indexes it makes redundant."
+      code: columnOrder

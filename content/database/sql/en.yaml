@@ -1,0 +1,3 @@
+# English text. Format: content/schema/lesson.schema.json
+title: SQL
+description: "Writing queries that combine and filter data correctly."

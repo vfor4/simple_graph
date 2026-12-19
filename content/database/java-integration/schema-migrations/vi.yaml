@@ -1,0 +1,97 @@
+# Vietnamese text (English copy, to translate). Format: content/schema/lesson.schema.json
+title: Schema Migrations with Flyway
+description: "Versioning database changes with the code, and changing a live PostgreSQL schema without downtime."
+reminder: "Schema changes live in versioned SQL files (`V1__create_orders.sql`, `V2__...`) that Flyway (or Liquibase) applies in order and records in a history table, so every environment has the same schema. Never edit an applied migration; add a new one. In production, each change must work with both the old and the new application version, must not hold strong locks for long, and large data changes must run in batches."
+explanation:
+  intro: "The database schema is part of the application, but it is stateful: you cannot redeploy it from scratch. Migration tools turn schema changes into an ordered list of scripts kept in Git, applied automatically, the same way everywhere, from a developer's laptop to production."
+  details:
+    - "Flyway scans `db/migration` for versioned scripts `V<version>__<description>.sql` and applies those not yet in `flyway_schema_history`, in version order, each in a transaction (PostgreSQL supports transactional DDL). It stores a checksum of each script; if an applied script changes, validation fails at startup. Repeatable scripts `R__...` run again whenever they change, which suits views and functions."
+    - "Spring Boot runs Flyway on startup when it is on the classpath. Hibernate should not touch the schema: set `spring.jpa.hibernate.ddl-auto` to `validate` or `none`. Liquibase offers the same idea with changelogs in XML, YAML or SQL, plus rollbacks and preconditions."
+    - "Zero-downtime deployments run old and new versions side by side. Breaking changes (rename, drop, type change, new NOT NULL column without default) are split into expand → migrate → contract steps across several releases, so every intermediate state works with both versions."
+    - "Most `ALTER TABLE` forms take an `ACCESS EXCLUSIVE` lock. Even a fast change can block the table if it has to wait behind a long query, because new queries then queue behind it. A `lock_timeout` makes the migration fail and retry instead of freezing traffic."
+    - "Some changes are instant (adding a nullable column, or a column with a constant default since PostgreSQL 11); others rewrite or scan the whole table (changing a column type, a volatile default, adding a validated constraint). Use `CREATE INDEX CONCURRENTLY` and `NOT VALID` + `VALIDATE CONSTRAINT` to avoid long locks."
+  rules:
+    - "Never modify a migration that has run anywhere shared; write a new one."
+    - "Make every migration backward compatible with the application version still running."
+    - "Set `lock_timeout` in migrations that alter busy tables."
+    - "Backfill large tables in batches, outside a single huge transaction."
+  takeaways:
+    - "Run migrations in CI against a real PostgreSQL (for example with Testcontainers) to catch errors before production."
+    - "Keep schema migrations fast; move long data migrations to a separate job."
+    - "Prefer forward fixes to rollbacks: a new migration that corrects the problem is usually safer than undoing one."
+  note: "When several instances start at the same time, Flyway takes a database lock so only one applies migrations; the others wait. Long migrations therefore delay every instance's startup, and can fail health checks."
+examples:
+  - title: Flyway basics
+    description: "File naming, the history table, checksums, and turning off Hibernate's schema generation."
+    code: flywayBasics
+  - title: Expand and contract
+    description: "Renaming a column across three releases without breaking running instances."
+    code: expandContract
+  - title: DDL and locks
+    description: "Which changes are instant, which rewrite the table, and how to avoid long locks."
+    code: lockingDdl
+pitfalls:
+  - title: Editing an applied migration
+    why: "Flyway compares checksums; every environment that already applied the old version fails validation at startup, and environments differ in what they ran."
+    fix: "Leave applied migrations unchanged and add a new migration with the fix."
+    code: flywayBasics
+  - title: Breaking changes in one step
+    why: "Renaming or dropping a column while old instances still use it makes them fail immediately during a rolling deploy."
+    fix: "Use expand → migrate → contract across releases."
+    code: expandContract
+  - title: Huge UPDATE or locking ALTER on a busy table
+    why: "A single update of millions of rows holds locks and creates massive bloat; an `ALTER` waiting for a lock blocks every query queued behind it."
+    fix: "Backfill in batches, set `lock_timeout`, use `CONCURRENTLY` and `NOT VALID` variants."
+    code: backfill
+useCases:
+  - title: Adding a required column
+    scenario: "Orders need a new mandatory `channel` column."
+    why: "Since PostgreSQL 11, `ADD COLUMN ... NOT NULL DEFAULT 'WEB'` is instant; older approaches needed add, backfill and set NOT NULL."
+    code: lockingDdl
+  - title: Consistent environments
+    scenario: "Developers, CI, staging and production keep drifting apart because changes were applied by hand."
+    why: "Flyway applies the same ordered scripts everywhere and refuses to start when they disagree."
+    code: flywayBasics
+questions:
+  common:
+    - question: Why use a migration tool like Flyway or Liquibase?
+      answer:
+        - "Schema changes are versioned in Git next to the code that needs them."
+        - "They are applied automatically, in order, the same way in every environment, and recorded in a history table."
+        - "It replaces manual scripts and Hibernate's `ddl-auto=update`, which is unsafe in production."
+      code: flywayBasics
+    - question: What happens if you change a migration that has already been applied?
+      answer:
+        - "Flyway detects a checksum mismatch and fails validation on startup."
+        - "The fix is a new migration; `flyway repair` only realigns checksums and should be a deliberate exception."
+      code: flywayBasics
+    - question: How do you rename a column without downtime?
+      answer:
+        - "Expand: add the new column, write to both, backfill existing rows."
+        - "Migrate: switch reads to the new column once all instances write both."
+        - "Contract: stop writing the old column, then drop it in a later release."
+      code: expandContract
+    - question: Should Hibernate generate the schema in production?
+      answer:
+        - "No: `ddl-auto=update` cannot rename, migrate data or handle locks, and its changes are not reviewed or versioned."
+        - "Use migrations and set `ddl-auto=validate` (or `none`), so Hibernate only checks that the mapping matches."
+      code: flywayBasics
+  deep:
+    - question: Why can a fast ALTER TABLE take a production system down?
+      answer:
+        - "It needs an `ACCESS EXCLUSIVE` lock and must wait for running queries on the table to finish."
+        - "While it waits, all new queries on the table queue behind it, so the table is effectively blocked."
+        - "Set a short `lock_timeout` and retry, and avoid running migrations while long queries are active."
+      code: lockingDdl
+    - question: How do you add a foreign key or index to a large table safely?
+      answer:
+        - "Index: `CREATE INDEX CONCURRENTLY`, in its own migration without a transaction."
+        - "Foreign key: add it `NOT VALID` (no scan of existing rows), then `VALIDATE CONSTRAINT`, which takes a weaker lock."
+        - "Do the same for `CHECK` constraints."
+      code: lockingDdl
+    - question: How do you backfill millions of rows?
+      answer:
+        - "In batches of a few thousand rows, each in its own transaction, until no rows remain."
+        - "This keeps locks short, lets `VACUUM` work, and keeps replicas in sync."
+        - "Run it as a background job rather than a startup migration if it takes long."
+      code: backfill

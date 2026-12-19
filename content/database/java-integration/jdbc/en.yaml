@@ -1,0 +1,101 @@
+# English text. Format: content/schema/lesson.schema.json
+title: JDBC Essentials
+description: "The API under every Java database library: connections, prepared statements, batching, and SQL injection."
+reminder: "JDBC is the standard Java API for SQL databases; JPA, jOOQ and Spring's `JdbcClient` all run on it. Get a `Connection` from a pooled `DataSource`, run SQL through a `PreparedStatement` with `?` parameters, read a `ResultSet`, and close everything with try-with-resources. Parameters are what prevents SQL injection; batching is what makes bulk writes fast."
+explanation:
+  intro: "Even if you mostly use JPA, the problems you debug (slow inserts, leaked connections, injection, transaction behavior) are JDBC problems. Knowing the layer underneath explains what Hibernate and Spring do for you and where they cannot help."
+  details:
+    - "`DataSource.getConnection()` returns a connection, in practice from a pool such as HikariCP. Closing it returns it to the pool. A connection is not thread-safe and carries the transaction: with `autoCommit=true` (the default) each statement commits on its own; with `setAutoCommit(false)` you call `commit()` or `rollback()`."
+    - "`PreparedStatement` sends the SQL with `?` placeholders and the values separately. The values can never change the structure of the query, which prevents SQL injection, and the driver can reuse a server-side prepared statement. Placeholders only stand for values; table names, column names and `ASC`/`DESC` must come from a whitelist."
+    - "`executeQuery` returns a `ResultSet`, a cursor over rows that you advance with `next()`; by default the PostgreSQL driver loads all rows into memory, unless you set a fetch size inside a transaction. `executeUpdate` returns the number of affected rows, which is how you detect \"nothing was updated\"."
+    - "Batching (`addBatch`/`executeBatch`) sends many parameter sets in fewer round trips. With the PostgreSQL driver's `reWriteBatchedInserts=true`, a batch of inserts becomes multi-row inserts, often an order of magnitude faster than single inserts."
+    - "Spring's `JdbcClient` (6.1+) and `JdbcTemplate` handle connections, statements and exceptions for you, use named parameters, map rows to records, join Spring transactions and translate `SQLException` into `DataAccessException` subclasses."
+  rules:
+    - "Never concatenate user input into SQL; use parameters, and whitelists for identifiers."
+    - "Close `ResultSet`, `Statement` and `Connection` with try-with-resources, always."
+    - "Use batches for bulk inserts and updates, committed in chunks."
+    - "Set a fetch size (inside a transaction) to stream large result sets instead of loading them all."
+  takeaways:
+    - "For straightforward SQL in Spring, `JdbcClient` is simpler than both raw JDBC and JPA."
+    - "Check the row count returned by updates and deletes to detect missing rows and lost races."
+    - "SQL injection also happens in JPQL and native `@Query` strings built by concatenation."
+  note: "The PostgreSQL driver switches a statement to a server-side prepared statement after it has run `prepareThreshold` times (5 by default). This saves parsing, but connection poolers in transaction mode (PgBouncer before 1.21) did not support it, which is why some setups set `prepareThreshold=0`."
+examples:
+  - title: A query with plain JDBC
+    description: "Connection, PreparedStatement, ResultSet and try-with-resources."
+    code: basics
+  - title: SQL injection and how parameters stop it
+    description: "A classic injection, the parameterized version, and safe dynamic sorting."
+    code: sqlInjection
+  - title: Batch inserts
+    description: "From 10,000 round trips to a few, and the driver option that rewrites batches."
+    code: batching
+  - title: JdbcClient in Spring
+    description: "The same queries with named parameters, record mapping and exception translation."
+    code: jdbcClient
+pitfalls:
+  - title: Building SQL from strings
+    why: "Concatenated input can change the query's structure: `' OR '1'='1` returns every row, and worse inputs modify data."
+    fix: "Use `?` or named parameters for every value; validate identifiers against a fixed list."
+    code: sqlInjection
+  - title: Connection leaks
+    why: "A connection not closed on an exception path never returns to the pool; after a few failures the pool is empty and every request times out."
+    fix: "Use try-with-resources or Spring's JDBC helpers, and enable HikariCP's `leakDetectionThreshold` to find leaks."
+    code: basics
+  - title: Row-by-row inserts
+    why: "Each insert is a network round trip and, with autocommit, a commit; 100,000 rows take minutes instead of seconds."
+    fix: "Batch with `addBatch`, commit in chunks, and enable `reWriteBatchedInserts=true`; for very large loads use `COPY`."
+    code: batching
+useCases:
+  - title: Bulk import
+    scenario: "A nightly job imports 2 million rows from a partner file."
+    why: "Batched prepared statements with rewritten inserts, or the driver's `CopyManager`, load data in seconds."
+    code: batching
+  - title: Reporting queries
+    scenario: "Complex read-only queries with joins and window functions for a dashboard."
+    why: "`JdbcClient` with the SQL written out is clearer and faster than forcing them through JPA entities."
+    code: jdbcClient
+questions:
+  common:
+    - question: What is the difference between Statement and PreparedStatement?
+      answer:
+        - "`Statement` runs a complete SQL string; values must be concatenated into it."
+        - "`PreparedStatement` has placeholders, and values are sent separately and typed."
+        - "So `PreparedStatement` prevents SQL injection and lets the database reuse the parsed plan."
+      code: sqlInjection
+    - question: What is SQL injection and how do you prevent it?
+      answer:
+        - "Input that is concatenated into SQL and changes its structure, for example `' OR '1'='1`."
+        - "Prevent it with parameters for all values, also in JPQL and native queries."
+        - "Parameters cannot be used for identifiers, so choose column names and sort directions from a whitelist."
+      code: sqlInjection
+    - question: How do you insert many rows efficiently?
+      answer:
+        - "Batch them: `addBatch()` per row and `executeBatch()` every few hundred or thousand rows, inside one transaction or chunks."
+        - "For PostgreSQL, add `reWriteBatchedInserts=true`; for huge loads use `COPY`."
+        - "With Hibernate, set `hibernate.jdbc.batch_size` and use sequence-based ids."
+      code: batching
+    - question: How are transactions handled in plain JDBC?
+      answer:
+        - "Each connection starts in autocommit mode: every statement is its own transaction."
+        - "Call `setAutoCommit(false)`, run the statements, then `commit()`, or `rollback()` on error."
+        - "Spring's `@Transactional` does this for you on the connection bound to the current thread."
+      code: batching
+  deep:
+    - question: Why does Hibernate not batch inserts for entities with IDENTITY ids?
+      answer:
+        - "With `GenerationType.IDENTITY` the id is generated by the database during the insert, and Hibernate needs it immediately to manage the entity."
+        - "So it must execute each insert on its own to read the generated key."
+        - "With a `SEQUENCE` and an `allocationSize`, Hibernate assigns ids in advance and can batch the inserts."
+      code: batching
+    - question: How do you read a result set of millions of rows without running out of memory?
+      answer:
+        - "By default the PostgreSQL driver fetches all rows into memory at once."
+        - "Inside a transaction (`autoCommit=false`), set `setFetchSize(1000)` so the driver uses a cursor and fetches in chunks."
+        - "Process rows as a stream and avoid collecting them into a list."
+    - question: What does Spring add on top of JDBC?
+      answer:
+        - "Resource handling: connections, statements and result sets are always closed."
+        - "Integration with `@Transactional`: the same connection is used for all calls in a transaction."
+        - "Exception translation: vendor `SQLException` codes become `DuplicateKeyException`, `DataIntegrityViolationException`, `CannotAcquireLockException` and so on."
+      code: jdbcClient

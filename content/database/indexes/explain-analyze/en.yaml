@@ -1,0 +1,98 @@
+# English text. Format: content/schema/lesson.schema.json
+title: EXPLAIN ANALYZE
+description: "Reading PostgreSQL query plans to find out why a query is slow."
+reminder: "`EXPLAIN` shows the plan PostgreSQL chose, with estimated costs and row counts; `EXPLAIN (ANALYZE, BUFFERS)` also runs the query and adds actual times, actual rows, loops and pages read. Read the plan from the innermost node outwards, compare estimated and actual rows, and look for big sequential scans, huge loop counts and sorts that spill to disk. `ANALYZE` executes the statement, so wrap writes in a transaction you roll back."
+explanation:
+  intro: "SQL says what you want, not how to get it. PostgreSQL's planner considers many plans (scan types, join orders, join algorithms) and picks the cheapest according to its statistics. When a query is slow, the plan tells you what it actually did and where the time went."
+  details:
+    - "A plan is a tree. Each node (scan, join, sort, aggregate) receives rows from its children and passes rows to its parent. The most indented nodes run first. With `ANALYZE`, each node shows `actual time=first..last` in milliseconds, `rows` and `loops`; time and rows are averages per loop, so a node with `loops=10000` costs ten thousand times what it shows."
+    - "`cost=startup..total` is the planner's estimate in arbitrary units, useful only to compare plans. The important comparison is estimated `rows` against actual `rows`: a difference of 10× or more means the planner's statistics are wrong, and the plan built on them may be wrong too."
+    - "`BUFFERS` shows how many 8 KB pages were found in PostgreSQL's cache (`shared hit`) or read from the OS or disk (`read`). It reveals the real amount of work, which matters more than timing on a warm cache."
+    - "Common causes of slow plans: a missing or unusable index (Seq Scan with many `Rows Removed by Filter`), stale statistics after bulk changes (bad row estimates), a Nested Loop chosen because the planner expected one row, and sorts or hashes larger than `work_mem` spilling to disk."
+    - "Statistics come from `ANALYZE`, which autovacuum runs periodically. After large imports or deletes, run it manually. For correlated columns, extended statistics (`CREATE STATISTICS`) improve estimates."
+  rules:
+    - "Always use `EXPLAIN (ANALYZE, BUFFERS)` on real data with real parameter values; plans on a tiny dev database mean little."
+    - "Compare estimated and actual rows at every node first."
+    - "Run `EXPLAIN ANALYZE` on `INSERT`, `UPDATE` or `DELETE` only inside `BEGIN ... ROLLBACK`."
+    - "Find which queries to analyze with `pg_stat_statements`, not by guessing."
+  takeaways:
+    - "Most fixes are one of: add or reorder an index, rewrite a condition so the index applies, refresh statistics, or reduce the rows fetched."
+    - "Tools such as explain.depesz.com or explain.dalibo.com make large plans readable."
+    - "`auto_explain` logs plans of slow queries in production, where the problem actually appears."
+  note: "A prepared statement may switch to a generic plan after five executions, chosen without knowing parameter values. If a query is fast in psql but slow from Java, compare with `EXPLAIN` of a prepared statement or check `plan_cache_mode`."
+examples:
+  - title: Reading a plan
+    description: "A hash join annotated node by node: costs, estimates, actual rows, loops and buffers."
+    code: readingPlan
+  - title: Node types and red flags
+    description: "What each scan and join type means, and the patterns that indicate a problem."
+    code: scanTypes
+  - title: From a slow Java request to a plan
+    description: "Finding slow queries, logging plans, and running EXPLAIN ANALYZE safely."
+    code: fromJava
+pitfalls:
+  - title: Running EXPLAIN ANALYZE on a write
+    why: "`ANALYZE` really executes the statement, so `EXPLAIN ANALYZE DELETE ...` deletes the rows."
+    fix: "Wrap it in `BEGIN; ... ROLLBACK;`, or use plain `EXPLAIN` for writes."
+    code: fromJava
+  - title: Trusting plans after bulk changes
+    why: "After a large import, statistics still describe the old table; the planner expects few rows and picks a nested loop that runs hundreds of thousands of times."
+    fix: "Run `ANALYZE` on the table right after bulk loads, and add extended statistics for correlated columns."
+    code: badEstimate
+  - title: Analyzing with unrealistic data or parameters
+    why: "On a small dev database every plan is a fast Seq Scan, and a value that matches 10 rows behaves differently from one that matches 10 million."
+    fix: "Analyze on a production-like copy with the actual parameter values from the logs."
+    code: fromJava
+useCases:
+  - title: A slow endpoint
+    scenario: "A product search endpoint takes 3 seconds after the catalog grew."
+    why: "`EXPLAIN ANALYZE` shows a Seq Scan removing 2 million rows by filter, which points to the missing index."
+    code: readingPlan
+  - title: A query slow only after an import
+    scenario: "A nightly import makes the morning reports slow until midday."
+    why: "The plan shows estimated rows=1 against actual rows=480000; `ANALYZE` after the import fixes it."
+    code: badEstimate
+questions:
+  common:
+    - question: How do you find out why a query is slow in PostgreSQL?
+      answer:
+        - "Find it in `pg_stat_statements` or the slow query log."
+        - "Run `EXPLAIN (ANALYZE, BUFFERS)` with real parameters on realistic data."
+        - "Look for the node with the most time, bad row estimates, large sequential scans, high loop counts and disk sorts."
+      code: fromJava
+    - question: What is the difference between EXPLAIN and EXPLAIN ANALYZE?
+      answer:
+        - "`EXPLAIN` shows the chosen plan with estimates only, without running the query."
+        - "`EXPLAIN ANALYZE` runs the query and adds actual times, rows and loops; `BUFFERS` adds pages read."
+        - "Because it executes, use it on writes only inside a transaction that you roll back."
+      code: readingPlan
+    - question: What is the difference between a Seq Scan and an Index Scan?
+      answer:
+        - "Seq Scan reads every page of the table in order and filters rows."
+        - "Index Scan walks an index to the matching entries and fetches only those rows, with random reads."
+        - "Seq Scan wins when most rows are needed or the table is small; Index Scan when few rows match."
+      code: scanTypes
+    - question: What does cost mean in a plan?
+      answer:
+        - "An estimate in arbitrary units (roughly sequential page reads), shown as startup cost..total cost."
+        - "It is used to compare alternative plans, not to predict milliseconds."
+        - "Actual times come only from `EXPLAIN ANALYZE`."
+      code: readingPlan
+  deep:
+    - question: The estimated rows are 1 and the actual rows are 500,000. What happened and what do you do?
+      answer:
+        - "The planner's statistics do not match the data: often a bulk load or delete that autovacuum has not analyzed yet, or correlated columns."
+        - "With a wrong estimate it picks plans that fit tiny inputs, such as nested loops."
+        - "Run `ANALYZE`, raise the column's statistics target for skewed data, or create extended statistics."
+      code: badEstimate
+    - question: Why is a query fast in psql but slow from the Java application?
+      answer:
+        - "The JDBC driver uses server-side prepared statements after a few executions, and PostgreSQL may then switch to a generic plan that ignores the actual parameter value."
+        - "Type mismatches from the driver (for example a parameter sent as `varchar` or `numeric`) can also prevent index use."
+        - "Reproduce with `PREPARE`/`EXECUTE`, check `plan_cache_mode`, and log plans with `auto_explain`."
+    - question: What does a Sort with Disk mean in a plan?
+      answer:
+        - "The sort needed more memory than `work_mem` and used temporary files (external merge)."
+        - "Options: an index that already returns rows in the required order, fewer rows sorted (filter earlier, `LIMIT`), or a higher `work_mem` for that session."
+        - "Raising `work_mem` globally is risky: it applies per sort and hash node, per connection."
+      code: scanTypes

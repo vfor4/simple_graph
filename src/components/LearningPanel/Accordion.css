@@ -17,7 +17,7 @@
 }
 
 .accordion-trigger:focus-visible { outline: 2px solid var(--accent-bright); outline-offset: -2px; }
-.accordion-title { flex: 1; font: 600 14px Manrope, sans-serif; color: var(--text-strong); }
+.accordion-title { flex: 1; font: 600 14px 'Be Vietnam Pro', sans-serif; color: var(--text-strong); }
 .accordion-meta { font-size: 11px; color: var(--text-subtle); }
 
 .accordion-chevron {

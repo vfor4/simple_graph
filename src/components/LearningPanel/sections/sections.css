@@ -76,7 +76,7 @@
   background: var(--surface-subtle);
 }
 
-.item-title { display: flex; align-items: center; gap: 9px; margin: 0; font: 600 13.5px Manrope, sans-serif; color: var(--text-strong); }
+.item-title { display: flex; align-items: center; gap: 9px; margin: 0; font: 600 13.5px 'Be Vietnam Pro', sans-serif; color: var(--text-strong); }
 
 .item-index {
   display: grid;

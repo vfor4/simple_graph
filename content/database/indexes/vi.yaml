@@ -1,0 +1,3 @@
+# Vietnamese text (English copy, to translate). Format: content/schema/lesson.schema.json
+title: Indexes and Query Plans
+description: "How PostgreSQL finds rows quickly, and how to see what it actually does."

@@ -13,8 +13,7 @@
   display: flex;
   align-items: center;
   gap: 11px;
-  font: 700 16px Manrope, sans-serif;
-  letter-spacing: -.4px;
+  font: 700 16px 'Be Vietnam Pro', sans-serif;
   color: var(--text-strong);
   text-decoration: none;
 }

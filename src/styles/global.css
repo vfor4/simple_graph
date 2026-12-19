@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
 
 /*
  * Theme tokens. Every color in the app's CSS is one of these variables.
@@ -68,7 +68,7 @@
   --shadow-soft: #5145980d;
   --shadow: #6553a51a;
 
-  font-family: 'DM Sans', sans-serif;
+  font-family: 'Be Vietnam Pro', sans-serif;
   font-weight: 400;
   color: var(--text-strong);
   background: var(--bg);

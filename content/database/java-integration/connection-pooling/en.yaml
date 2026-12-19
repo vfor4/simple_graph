@@ -1,0 +1,99 @@
+# English text. Format: content/schema/lesson.schema.json
+title: Connection Pooling with HikariCP
+description: "Why applications reuse database connections, how to size the pool, and how pools fail under load."
+reminder: "Opening a PostgreSQL connection is expensive (a TCP and TLS handshake, authentication and a new server process), so applications keep a pool of open connections and borrow them. Spring Boot uses HikariCP with 10 connections by default. The pool size limits how many transactions can run at once, so it must be small, shared fairly across instances, and never held during slow non-database work."
+explanation:
+  intro: "Every query needs a connection. Opening one per request would add milliseconds of latency and overload PostgreSQL, which starts a new operating-system process for each connection. A pool opens connections once and lends them out; when they are all in use, callers wait."
+  details:
+    - "`DataSource.getConnection()` takes an idle connection from the pool, or waits up to `connection-timeout` for one to be returned; `close()` gives it back. In Spring, a connection is taken when a transaction starts (or the first query runs) and returned when it ends."
+    - "Bigger pools are not faster. A database server can only run as many queries in parallel as it has CPU cores and I/O capacity; past that, more connections add contention, context switching and memory use. HikariCP's guideline is about cores × 2 plus disks, for the whole database, which is far smaller than most people expect."
+    - "All application instances share PostgreSQL's `max_connections` (100 by default). Six instances with 30 connections each need 180, so scaling out can suddenly fail with \"too many clients\". For many instances, use a server-side pooler such as PgBouncer in transaction mode."
+    - "Pool exhaustion is usually not a pool-size problem but a holding-time problem: transactions that include HTTP calls, file processing or waiting for locks, leaked connections, or Open Session in View keeping a connection for the whole web request."
+    - "`max-lifetime` retires connections periodically so that network devices or the database do not close them silently; `leak-detection-threshold` logs where a connection was borrowed if it is held too long."
+  rules:
+    - "Start with a small fixed-size pool (10–20) and size it from measurements, not guesses."
+    - "Keep `instances × pool size` well below PostgreSQL's `max_connections`."
+    - "Never hold a connection (an open transaction) during remote calls or slow computation."
+    - "Set a short `connection-timeout` so overload fails fast instead of piling up requests."
+  takeaways:
+    - "Disable `spring.jpa.open-in-view` so connections are held only for transactions."
+    - "Watch Hikari's active, pending and acquire-time metrics; pending > 0 for long periods means callers are queuing."
+    - "With virtual threads, many more requests can wait for the pool at once; the pool becomes the main throttle, so keep it sized for the database."
+  note: "HikariCP recommends a fixed-size pool (`minimum-idle` equal to `maximum-pool-size`) so the application does not create connections during load spikes, when it can least afford it."
+examples:
+  - title: HikariCP configuration in Spring Boot
+    description: "The settings that matter, and the error when the pool is exhausted."
+    code: hikariConfig
+  - title: Sizing the pool
+    description: "The core-count guideline, the shared `max_connections` budget, and PgBouncer."
+    code: poolSizing
+  - title: What holds a connection
+    description: "A checkout that holds a connection during an HTTP call, and the shorter version."
+    code: holdingConnections
+pitfalls:
+  - title: Making the pool bigger to fix timeouts
+    why: "If requests wait because each one holds a connection for seconds, more connections only move the queue into PostgreSQL and make every query slower."
+    fix: "Shorten what holds connections: transactions only around SQL, no remote calls inside, Open Session in View disabled, slow queries fixed."
+    code: holdingConnections
+  - title: Exceeding max_connections when scaling out
+    why: "Each new instance adds a full pool; at some point new connections are refused with \"sorry, too many clients already\"."
+    fix: "Budget connections per instance, reduce the pool size, or put PgBouncer in front."
+    code: poolSizing
+  - title: Connection leaks
+    why: "Manual JDBC code that does not close connections on every path, or long streams of results never closed, drain the pool until everything times out."
+    fix: "Use try-with-resources or Spring's templates, and enable `leak-detection-threshold` to find the borrower."
+    code: hikariConfig
+useCases:
+  - title: Kubernetes deployment with autoscaling
+    scenario: "A service scales from 3 to 20 pods during peaks."
+    why: "Pool size × maximum pods must fit `max_connections`; a small pool per pod or PgBouncer keeps the database safe."
+    code: poolSizing
+  - title: "Diagnosing \"Connection is not available\""
+    scenario: "Under load, requests fail after 30 seconds with Hikari timeout errors."
+    why: "The error message shows active, idle and waiting counts; leak detection and transaction timing show what holds the connections."
+    code: hikariConfig
+questions:
+  common:
+    - question: Why do we use a connection pool?
+      answer:
+        - "Creating a database connection is slow: network handshake, TLS, authentication and, in PostgreSQL, a new server process."
+        - "A pool keeps connections open and reuses them, so each request only borrows one."
+        - "It also limits the number of concurrent database sessions, protecting the database."
+      code: hikariConfig
+    - question: How do you choose the pool size?
+      answer:
+        - "Start small: roughly CPU cores × 2 of the database server, shared across all application instances."
+        - "Make sure instances × pool size stays below `max_connections`."
+        - "Adjust from metrics: acquire time, pending threads and database CPU."
+      code: poolSizing
+    - question: What happens when all connections in the pool are busy?
+      answer:
+        - "New requests wait up to `connection-timeout` (30 s by default in HikariCP)."
+        - "Then they fail with `SQLTransientConnectionException: Connection is not available, request timed out`."
+        - "The usual cause is connections held too long, not a pool that is too small."
+      code: hikariConfig
+    - question: What is a connection leak and how do you find one?
+      answer:
+        - "A connection borrowed and never returned, usually because it was not closed on an exception path."
+        - "The pool slowly runs dry and requests start timing out."
+        - "HikariCP's `leakDetectionThreshold` logs the stack trace of the code that borrowed it."
+      code: hikariConfig
+  deep:
+    - question: Why can a larger pool make the application slower?
+      answer:
+        - "The database can only execute as many queries in parallel as it has cores and I/O capacity."
+        - "Extra connections add context switching, lock contention and memory per backend process, so each query takes longer."
+        - "A small pool with a short queue in the application usually gives better throughput and latency."
+      code: poolSizing
+    - question: How does @Transactional affect connection usage?
+      answer:
+        - "The connection is bound to the thread for the whole transactional method, including time spent outside SQL."
+        - "Remote calls or heavy processing inside it hold the connection idle and reduce throughput to pool size divided by method duration."
+        - "Open Session in View extends this to the whole web request; disable it."
+      code: holdingConnections
+    - question: When do you need PgBouncer?
+      answer:
+        - "When many application instances or short-lived processes would need more connections than PostgreSQL should run."
+        - "In transaction mode it shares a few server connections among many clients, assigning one only for the duration of a transaction."
+        - "Session-level features (session `SET`, advisory session locks, `LISTEN`) do not work across transactions in that mode."
+      code: poolSizing

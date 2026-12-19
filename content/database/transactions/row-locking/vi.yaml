@@ -1,0 +1,97 @@
+# Vietnamese text (English copy, to translate). Format: content/schema/lesson.schema.json
+title: Row Locking
+description: "Locking rows explicitly with SELECT ... FOR UPDATE, building queues with SKIP LOCKED, and avoiding deadlocks."
+reminder: "`SELECT ... FOR UPDATE` locks the selected rows until the transaction ends: other transactions that try to lock or update them wait, while plain `SELECT`s still read their snapshot. Use it for read-check-write logic that must not interleave. `NOWAIT` and `lock_timeout` avoid waiting forever, `SKIP LOCKED` lets several workers take different rows from a queue, and locking rows in a consistent order prevents deadlocks."
+explanation:
+  intro: "MVCC means readers do not block, but sometimes you need the opposite: \"nobody may change this row until I am done\". `UPDATE` and `DELETE` lock the rows they change automatically; `SELECT ... FOR UPDATE` lets you take the same lock before deciding what to write."
+  details:
+    - "Row locks are held until `COMMIT` or `ROLLBACK`, never released earlier. A second transaction that wants a conflicting lock on the same row waits; when the first commits, the second re-reads the latest version of the row (in READ COMMITTED) and continues."
+    - "There are four strengths. `FOR UPDATE` is exclusive. `FOR NO KEY UPDATE` is what an ordinary `UPDATE` takes, and still allows foreign key checks from child rows. `FOR SHARE` lets others share the lock but not modify. `FOR KEY SHARE` is what foreign key checks take; it only blocks deleting the row or changing its key."
+    - "`NOWAIT` fails immediately if a row is locked; `SET LOCAL lock_timeout` fails after a delay. `SKIP LOCKED` silently ignores locked rows, which is exactly what queue workers need: each worker takes the next free jobs without waiting for the others."
+    - "A deadlock happens when transactions wait for each other in a cycle, for example T1 locks row 1 then wants row 2 while T2 locks row 2 then wants row 1. PostgreSQL checks for cycles after `deadlock_timeout` (1 second) and aborts one transaction with `40P01`."
+    - "In JPA, `@Lock(LockModeType.PESSIMISTIC_WRITE)` generates a locking select; `@Version` is the optimistic alternative, which takes no lock and detects conflicts when writing."
+  rules:
+    - "Lock only inside a transaction and keep that transaction short: locks are held until it ends."
+    - "Always lock rows in the same order (for example by primary key) to avoid deadlocks."
+    - "Set a lock timeout in interactive paths; waiting is better reported than hidden."
+    - "Prefer an atomic `UPDATE ... WHERE` when the check and the change fit in one statement."
+  takeaways:
+    - "Pessimistic locks suit high-contention rows (a hot account); optimistic locking suits rare conflicts and long user edits."
+    - "`FOR UPDATE SKIP LOCKED` turns a table into a reliable work queue without a message broker."
+    - "Retrying after a deadlock or lock timeout is safe, because the failed transaction was rolled back."
+  note: "Advisory locks (`pg_advisory_xact_lock(key)`) lock an application-defined number instead of a row. They are useful for \"only one instance may run this job\" or for locking something that does not exist as a row yet."
+examples:
+  - title: SELECT ... FOR UPDATE
+    description: "Who waits and who does not, the four lock strengths, and not waiting forever."
+    code: forUpdate
+  - title: A job queue with SKIP LOCKED
+    description: "Several workers taking different jobs from the same table at once."
+    code: skipLocked
+  - title: Locking with Spring Data JPA
+    description: "`@Lock(PESSIMISTIC_WRITE)` with a timeout, and the optimistic `@Version` alternative."
+    code: jpaLocking
+pitfalls:
+  - title: Deadlocks from inconsistent lock order
+    why: "Two transfers in opposite directions lock the two accounts in opposite order and wait for each other until PostgreSQL aborts one."
+    fix: "Lock rows in a fixed order, by id, ideally in one `SELECT ... ORDER BY id FOR UPDATE`; retry on `40P01`."
+    code: deadlock
+  - title: Locking outside a transaction or holding locks too long
+    why: "In autocommit mode the lock ends with the statement and protects nothing; inside a long transaction it blocks every other writer of that row for the whole time."
+    fix: "Lock inside a short `@Transactional` method, and do slow work (remote calls) before or after it."
+    code: jpaLocking
+  - title: Queue workers without SKIP LOCKED
+    why: "All workers select the same oldest rows; with `FOR UPDATE` they wait in line, without it they process the same job twice."
+    fix: "Use `FOR UPDATE SKIP LOCKED` with a `LIMIT`, and mark jobs done in the same transaction."
+    code: skipLocked
+useCases:
+  - title: Account withdrawal
+    scenario: "Check the balance and withdraw, while other withdrawals may run at the same time."
+    why: "Locking the account row makes check and update one indivisible step for that account."
+    code: jpaLocking
+  - title: Background job processing
+    scenario: "Five instances of a service process emails stored in a table."
+    why: "`SKIP LOCKED` distributes jobs among instances without duplicates or a broker."
+    code: skipLocked
+questions:
+  common:
+    - question: What does SELECT ... FOR UPDATE do?
+      answer:
+        - "It locks the returned rows until the transaction ends."
+        - "Other transactions that try to update, delete or lock those rows wait; plain reads continue from their snapshot."
+        - "Use it to make read-check-write logic safe under concurrency."
+      code: forUpdate
+    - question: What is the difference between pessimistic and optimistic locking?
+      answer:
+        - "Pessimistic: lock the row when reading (`FOR UPDATE`), others wait; good under high contention."
+        - "Optimistic: no lock; a version column is checked when writing (`WHERE version = ?`), and a conflict fails and is retried; good when conflicts are rare."
+        - "In JPA: `@Lock(PESSIMISTIC_WRITE)` versus `@Version`."
+      code: jpaLocking
+    - question: What is SKIP LOCKED used for?
+      answer:
+        - "It makes a locking select skip rows that are already locked instead of waiting."
+        - "Several workers can then take different jobs from one table concurrently."
+        - "Crashed workers' transactions roll back, so their jobs become available again."
+      code: skipLocked
+    - question: What is a deadlock and how do you avoid it?
+      answer:
+        - "Two or more transactions each hold a lock the other needs, so none can continue."
+        - "PostgreSQL detects it and aborts one with `40P01`."
+        - "Avoid it by locking in a consistent order and keeping transactions short; retry the victim."
+      code: deadlock
+  deep:
+    - question: In READ COMMITTED, what does a waiting UPDATE do after the lock is released?
+      answer:
+        - "It re-reads the newest committed version of the row and re-checks its `WHERE` condition on it."
+        - "If the row still matches, it updates the new version; if not (or it was deleted), it skips it."
+        - "That is why `UPDATE ... SET stock = stock - 1 WHERE stock > 0` is safe without explicit locks."
+      code: forUpdate
+    - question: Why are there FOR NO KEY UPDATE and FOR KEY SHARE locks?
+      answer:
+        - "Foreign key checks lock the referenced parent row so it cannot be deleted while a child is inserted."
+        - "If they used a full exclusive lock, inserting order lines would block every update of the order."
+        - "`FOR KEY SHARE` (taken by FK checks) only conflicts with key changes and deletes, and normal updates take `FOR NO KEY UPDATE`, so the two can proceed together."
+    - question: When would you use an advisory lock?
+      answer:
+        - "To serialize work that is not tied to an existing row: a scheduled job that must run on one instance only, or creating something that does not exist yet."
+        - "`pg_advisory_xact_lock(key)` is released at the end of the transaction; session-level advisory locks must be released explicitly."
+        - "With a connection pool, prefer the transaction-level variant so locks never leak to the next user of the connection."

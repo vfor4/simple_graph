@@ -1,0 +1,96 @@
+# English text. Format: content/schema/lesson.schema.json
+title: Joins
+description: "Combining rows from several tables: inner, outer, semi- and anti-joins, and the traps around NULL."
+reminder: "`INNER JOIN` keeps only rows that match on both sides; `LEFT JOIN` keeps every row of the left table and fills the right side with NULLs; `FULL JOIN` keeps both. A condition on the right table of a `LEFT JOIN` belongs in `ON`, not `WHERE`. For \"rows without a match\" use `NOT EXISTS`, never `NOT IN` on a nullable column."
+explanation:
+  intro: "Relational data is split across tables, and joins put it back together. Most join bugs do not raise errors: they return too few rows (an outer join turned inner), too many rows (fan-out), or none at all (`NOT IN` with a NULL)."
+  details:
+    - "A join conceptually forms all pairs of rows (the cross product) and keeps the pairs where the `ON` condition is true. `INNER JOIN` returns only those pairs. `LEFT JOIN` also returns each left row that had no partner, with NULLs for the right columns. `RIGHT JOIN` is the mirror; `FULL JOIN` is both."
+    - "`ON` decides which rows match; `WHERE` filters the result after the join. For an inner join the two are equivalent, but for an outer join a `WHERE` condition on the right table removes the NULL-filled rows and silently turns it into an inner join."
+    - "A semi-join returns left rows that have at least one match, without duplicating them: `EXISTS`. An anti-join returns left rows with no match: `NOT EXISTS` or `LEFT JOIN ... WHERE right.id IS NULL`. PostgreSQL plans both as efficient hash or merge anti-joins."
+    - "`NOT IN (subquery)` follows SQL's three-valued logic: comparing with NULL is unknown, so a single NULL in the subquery makes the whole condition unknown for every row, and the query returns nothing."
+    - "Joining a parent to two child tables multiplies rows: 2 orders × 3 payments = 6 rows per customer, so `SUM` and `COUNT` are wrong. Aggregate each child separately first, or use subqueries."
+  rules:
+    - "Put conditions on the optional (right) side of a `LEFT JOIN` in `ON`."
+    - "Use `NOT EXISTS` for anti-joins; avoid `NOT IN` unless the column is `NOT NULL`."
+    - "Use `EXISTS` instead of `JOIN` + `DISTINCT` when you only need to know that a match exists."
+    - "Never join two one-to-many relations and aggregate in the same query."
+  takeaways:
+    - "Before writing a join, decide what one result row means (one customer? one order?), then check the row count."
+    - "Index the foreign key columns used in joins; PostgreSQL does not create them automatically."
+    - "Prefer `LEFT JOIN` over `RIGHT JOIN`; reorder the tables instead, so queries read left to right."
+  note: "PostgreSQL chooses the physical join algorithm itself: nested loop (small inputs, indexed lookups), hash join (large unsorted inputs) or merge join (sorted inputs). `EXPLAIN` shows which one it picked."
+examples:
+  - title: Join types on the same data
+    description: "Inner, left, right, full and cross joins on three customers and three orders."
+    code: joinTypes
+  - title: Anti-joins and the NOT IN trap
+    description: "`NOT EXISTS`, `LEFT JOIN ... IS NULL`, and why `NOT IN` returns nothing when a NULL appears."
+    code: antiJoin
+  - title: Fan-out when joining two child tables
+    description: "Why sums double, and how to aggregate first."
+    code: fanOut
+pitfalls:
+  - title: Filtering the right table in WHERE
+    why: "Rows without a match have NULL in the right columns; `WHERE o.status = 'PAID'` is not true for them, so they are removed and the `LEFT JOIN` behaves like an `INNER JOIN`."
+    fix: "Move the condition into the `ON` clause, or use `WHERE o.id IS NULL OR o.status = 'PAID'` if that is what you mean."
+    code: leftJoinFilter
+  - title: NOT IN with a nullable column
+    why: "`x NOT IN (1, NULL)` is `x <> 1 AND x <> NULL`, which is never true; one NULL row makes the query return zero rows, without an error."
+    fix: "Use `NOT EXISTS`, which is NULL-safe and usually plans better."
+    code: antiJoin
+  - title: Fan-out
+    why: "Joining two independent one-to-many relations creates every combination, so aggregates are multiplied."
+    fix: "Aggregate each child table in a subquery or CTE, then join one row per parent."
+    code: fanOut
+useCases:
+  - title: Reports that must show zeros
+    scenario: "A sales report must list every product, including those with no sales this month."
+    why: "`LEFT JOIN` from products to sales with the month condition in `ON`, then `COALESCE(SUM(...), 0)`."
+    code: leftJoinFilter
+  - title: Finding orphans and inactive users
+    scenario: "Find users who have not logged in this year, or orders whose customer was deleted."
+    why: "An anti-join with `NOT EXISTS` expresses \"no matching row\" directly and handles NULLs correctly."
+    code: antiJoin
+questions:
+  common:
+    - question: What is the difference between INNER JOIN and LEFT JOIN?
+      answer:
+        - "`INNER JOIN` returns only rows that have a match in both tables."
+        - "`LEFT JOIN` returns every row of the left table; where there is no match, the right columns are NULL."
+        - "So `LEFT JOIN` can return more rows, and counting with it needs `COUNT(right.id)`, not `COUNT(*)`."
+      code: joinTypes
+    - question: How do you find rows in one table with no match in another?
+      answer:
+        - "`NOT EXISTS (SELECT 1 FROM b WHERE b.a_id = a.id)`, or `LEFT JOIN b ... WHERE b.id IS NULL`."
+        - "Both become an anti-join in PostgreSQL."
+        - "Avoid `NOT IN`: a NULL in the subquery makes it return nothing."
+      code: antiJoin
+    - question: What is the difference between putting a condition in ON and in WHERE?
+      answer:
+        - "`ON` decides which rows match during the join; `WHERE` filters the joined result."
+        - "For inner joins the result is the same."
+        - "For outer joins, a `WHERE` condition on the optional side removes the unmatched rows and turns the join into an inner join."
+      code: leftJoinFilter
+    - question: Why did my SUM double after adding a join?
+      answer:
+        - "The new join is one-to-many, so each parent row now appears once per child row, and the summed column repeats."
+        - "Aggregate in a subquery before joining, or use `EXISTS` if you only needed to filter."
+      code: fanOut
+  deep:
+    - question: Why does NOT IN return no rows when the subquery contains NULL?
+      answer:
+        - "`x NOT IN (a, b, NULL)` expands to `x <> a AND x <> b AND x <> NULL`."
+        - "`x <> NULL` is unknown, and `true AND unknown` is unknown, so the condition is never true."
+        - "`NOT EXISTS` compares row by row with `=`, where NULL simply does not match, so it returns the expected rows."
+      code: antiJoin
+    - question: What join algorithms does PostgreSQL use, and when?
+      answer:
+        - "Nested loop: for each outer row, look up matching inner rows, ideally with an index; best when one side is small."
+        - "Hash join: build a hash table on the smaller input, then probe it with the other; good for large unsorted inputs and equality joins."
+        - "Merge join: walk two inputs sorted on the join key; good when both are already sorted, for example by an index."
+    - question: When is EXISTS better than JOIN with DISTINCT?
+      answer:
+        - "When you only need the parent rows that have a match: `EXISTS` stops at the first match and never duplicates rows."
+        - "`JOIN` produces one row per match and `DISTINCT` then sorts or hashes them away, which costs more and hides intent."
+      code: antiJoin
