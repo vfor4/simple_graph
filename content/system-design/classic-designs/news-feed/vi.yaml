@@ -1,0 +1,89 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: "News feed"
+description: "Thiết kế dòng thời gian bài đăng từ những người bạn theo dõi."
+reminder: "News feed hiển thị bài đăng từ các tài khoản mà người dùng theo dõi. Hoặc đẩy mỗi bài mới vào feed tính sẵn của mọi người theo dõi khi nó được ghi (fan-out on write: đọc nhanh, tốn kém với tài khoản có hàng triệu người theo dõi), hoặc dựng feed bằng cách kéo bài gần đây từ các tài khoản đang theo dõi lúc đọc (fan-out on read: ghi rẻ, đọc chậm). Hệ thống lớn dùng kết hợp: đẩy cho người dùng thường, kéo cho người nổi tiếng, gộp lúc đọc. Feed chỉ lưu id bài đăng và được bổ sung dữ liệu từ cache."
+explanation:
+  intro: "Yêu cầu cần làm rõ: người dùng đăng bài và xem feed bài đăng từ những người họ theo dõi; theo thời gian hay có xếp hạng; văn bản, ảnh, video? Quy mô: số người dùng, số người theo dõi trung bình và tối đa, số bài mỗi ngày, số lượt đọc feed mỗi ngày. Feed được đọc nhiều hơn số bài được viết rất nhiều, và việc đọc feed phải nhanh."
+  details:
+    - "Luồng ghi: post service lưu bài đăng (database cộng cache), lưu media trong object storage sau CDN, và phát sự kiện 'post created'."
+    - "Fan-out on write (đẩy): một fan-out worker tra những người theo dõi của tác giả và chèn id bài vào feed của từng người trong cache (ví dụ Redis sorted set theo thời gian, cắt còn vài trăm id mới nhất). Đọc feed khi đó là một lần đọc cache. Chi phí tỷ lệ với số người theo dõi, nên một bài của tài khoản có hàng chục triệu người theo dõi tạo hàng chục triệu thao tác ghi, và công sức bị phí cho người theo dõi không hoạt động."
+    - "Fan-out on read (kéo): lúc đọc, lấy bài gần đây của mọi người mà người dùng theo dõi và gộp lại. Ghi rẻ và không phí công cho người dùng không hoạt động, nhưng đọc chậm và tốn kém với người dùng theo dõi nhiều tài khoản."
+    - "Kết hợp: đẩy cho tác giả bình thường, và bỏ qua fan-out cho tài khoản vượt ngưỡng số người theo dõi; bài của họ được kéo và gộp khi người theo dõi đọc feed. Các bài nói công khai của kỹ sư Twitter mô tả cách này cho home timeline, với một Redis list cho mỗi người dùng."
+    - "Bổ sung dữ liệu (hydration): feed chỉ giữ id bài đăng (và có thể một điểm số). Feed service sau đó nạp bài đăng, tác giả, số lượt thích và URL media theo lô từ các cache riêng, nên một thay đổi trên bài không phải ghi vào hàng triệu feed."
+    - "Xếp hạng và phân trang: feed có xếp hạng chấm điểm các bài ứng viên (độ mới, mức thân với tác giả, tương tác) trước khi trả về một trang. Phân trang bằng cursor (timestamp hoặc điểm cuối cùng cộng id), không bằng số trang, vì bài mới liên tục xuất hiện ở đầu."
+  rules:
+    - "Lưu id, không lưu nội dung, trong feed tính sẵn, và giới hạn độ dài của chúng."
+    - "Fan-out bất đồng bộ từ hàng đợi, không bao giờ trong request đăng bài."
+    - "Xử lý riêng các tài khoản có nhiều người theo dõi: kéo, không đẩy."
+    - "Phân trang bằng cursor."
+  takeaways:
+    - "Đẩy tối ưu cho đọc, kéo tối ưu cho ghi; kết hợp lấy được phần lớn ưu điểm của cả hai."
+    - "Chỉ tính sẵn feed cho người dùng hoạt động; dựng lại feed của người dùng không hoạt động ở lần ghé thăm tiếp theo."
+    - "Xóa bài và thay đổi quyền riêng tư cũng phải xóa id khỏi feed, hoặc được lọc ra lúc bổ sung dữ liệu."
+  note: "Thiết kế này theo chương 11 ('Design a News Feed System') của System Design Interview, Volume 1 của Alex Xu; Designing Data-Intensive Applications (chương 1) dùng home timeline của Twitter làm ví dụ chính cho sự đánh đổi này."
+examples:
+  - title: Fan-out on write
+    description: "Worker đẩy id bài mới vào feed của từng người theo dõi trong Redis, bỏ qua tác giả nổi tiếng."
+    code: fanoutOnWrite
+  - title: Đọc feed kết hợp
+    description: "Gộp feed tính sẵn với bài gần đây của người nổi tiếng, rồi bổ sung dữ liệu theo lô."
+    code: readFeed
+pitfalls:
+  - title: Đẩy bài của người nổi tiếng tới mọi người theo dõi
+    why: "Một bài tạo hàng chục triệu thao tác ghi, làm chậm mọi việc fan-out khác hàng phút."
+    fix: "Bỏ qua fan-out khi vượt ngưỡng người theo dõi và kéo các bài đó lúc đọc."
+    code: fanoutOnWrite
+  - title: Sao chép toàn bộ nội dung bài vào feed
+    why: "Sửa, xóa và số lượt thích sẽ phải cập nhật trong hàng triệu mục feed, và bộ nhớ bùng nổ."
+    fix: "Chỉ lưu id bài và bổ sung dữ liệu từ cache bài đăng lúc đọc."
+    code: readFeed
+  - title: Phân trang bằng offset
+    why: "Bài mới xuất hiện ở đầu làm lệch mọi trang, nên người dùng thấy bản trùng hoặc bỏ lỡ bài."
+    fix: "Dùng cursor dựa trên timestamp hoặc điểm và id của mục cuối cùng."
+    code: readFeed
+  - title: Fan-out cho người dùng không hoạt động
+    why: "Phần lớn công sức và bộ nhớ dành cho các feed không ai đọc."
+    fix: "Chỉ duy trì feed cho người dùng hoạt động gần đây, và dựng lại feed bằng cách kéo khi người dùng không hoạt động quay lại."
+useCases:
+  - title: Feed hoạt động
+    scenario: "Một công cụ quản lý dự án hiển thị feed sự kiện từ các dự án người dùng theo dõi."
+    why: "Cùng sự đánh đổi đẩy/kéo; phần lớn feed kiểu này đủ nhỏ cho fan-out on write."
+    code: fanoutOnWrite
+  - title: Hộp thư thông báo
+    scenario: "Mỗi người dùng có một hộp thư sự kiện từ nhiều nguồn."
+    why: "Danh sách id tính sẵn theo người dùng, bổ sung dữ liệu lúc đọc, chính là cấu trúc này."
+    code: readFeed
+  - title: Kênh lớn trong ứng dụng chat
+    scenario: "Một kênh phát sóng có một triệu người đăng ký."
+    why: "Kéo lúc đọc thay vì đẩy mọi tin nhắn tới mọi người đăng ký."
+questions:
+  common:
+    - question: Fan-out on write hay fan-out on read?
+      answer:
+        - "Fan-out on write: tính sẵn feed của từng người theo dõi khi bài được tạo; đọc nhanh, nhưng mỗi thao tác ghi tốn một mục cho mỗi người theo dõi và bị phí cho người không hoạt động."
+        - "Fan-out on read: lắp feed khi được yêu cầu; ghi rẻ, nhưng đọc chậm với người dùng theo dõi nhiều tài khoản."
+        - "Phần lớn hệ thống lớn dùng kết hợp: đẩy cho tài khoản thường, kéo cho tài khoản có lượng người theo dõi khổng lồ, gộp lúc đọc."
+      code: fanoutOnWrite
+    - question: Bạn xử lý người nổi tiếng có 50 triệu người theo dõi thế nào?
+      answer:
+        - "Không fan-out bài của họ; điều đó nghĩa là 50 triệu thao tác ghi mỗi bài."
+        - "Lưu bài của họ trong timeline riêng, và khi người theo dõi mở feed, kéo bài gần đây của những người nổi tiếng họ theo dõi và gộp vào."
+        - "Cache mạnh tay các bài gần đây của người nổi tiếng, vì nhiều người đọc yêu cầu cùng những bài đó."
+      code: readFeed
+    - question: Bạn lưu gì trong cache feed?
+      answer:
+        - "Chỉ id bài đăng (và timestamp hoặc điểm), trong sorted set hoặc list theo người dùng, giới hạn vài trăm mục."
+        - "Nội dung bài, hồ sơ tác giả và bộ đếm nằm trong cache riêng và được lấy theo lô lúc đọc (hydration)."
+        - "Điều này giữ feed nhỏ và nghĩa là sửa và xóa được phản ánh mà không cần ghi lại hàng triệu mục."
+  deep:
+    - question: Bạn thêm xếp hạng thay cho feed theo thời gian thế nào?
+      answer:
+        - "Thu thập ứng viên (từ feed tính sẵn và các nguồn kéo), rồi chấm điểm từng cái bằng một mô hình dùng các tín hiệu như độ mới, quan hệ với tác giả và mức tương tác."
+        - "Trả về các kết quả đứng đầu và phân trang bằng cursor gắn với bản chụp đã xếp hạng đó, để các trang nhất quán."
+        - "Xếp hạng thêm độ trễ, nên tính sẵn đặc trưng của ứng viên và giữ service chấm điểm nhanh."
+    - question: Người dùng xóa bài hoặc chặn ai đó. Feed phản ánh điều đó thế nào?
+      answer:
+        - "Xóa id khỏi các feed bất đồng bộ, việc này có thể mất thời gian với nhiều người theo dõi."
+        - "Trong lúc đó, lọc lúc bổ sung dữ liệu: bài đã xóa và tác giả bị chặn bị loại trước khi trả trang."
+        - "Lọc lúc bổ sung dữ liệu là lưới an toàn giúp kết quả đúng ngay cả khi việc dọn dẹp bị trễ."
+      code: readFeed

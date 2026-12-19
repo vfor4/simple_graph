@@ -1,0 +1,100 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: "Mở rộng database"
+description: "Index, read replica, phân vùng và sharding."
+reminder: "Mở rộng database theo từng bước, rẻ nhất trước: sửa truy vấn và index, thêm connection pool và cache, nâng cấp máy, thêm read replica cho tải đọc nhiều, phân vùng các bảng lớn, và chỉ sau đó mới sharding (chia dữ liệu ra nhiều database theo shard key). Mỗi bước thêm độ phức tạp: replica bị trễ, còn shard khiến truy vấn, join và transaction xuyên shard trở nên khó."
+explanation:
+  intro: "Database thường là phần khó mở rộng nhất của hệ thống, vì nó giữ trạng thái. Application server có thể nhân lên thoải mái; dữ liệu thì phải được sao chép (replication) hoặc chia ra (partitioning và sharding), và cả hai đều có chi phí."
+  details:
+    - "Bắt đầu với truy vấn: xem kế hoạch thực thi (`EXPLAIN ANALYZE` trong PostgreSQL), thêm index khớp với mệnh đề WHERE và ORDER BY, tránh mẫu truy vấn N+1, và dùng keyset pagination thay cho OFFSET lớn. Connection pool (HikariCP) giữ số kết nối tới database nhỏ và ổn định."
+    - "Mở rộng theo chiều dọc (máy lớn hơn) là bước đơn giản nhất và thường đủ trong thời gian dài; giới hạn của nó là chi phí và kích thước tối đa của một máy."
+    - "Read replica: primary xử lý ghi và truyền các thay đổi tới replica phục vụ đọc. Replication thường bất đồng bộ, nên replica bị trễ; người dùng có thể không thấy thao tác ghi của chính mình nếu lần đọc kế tiếp tới replica (vấn đề read-your-writes). Replica cũng cho phép failover nhanh."
+    - "Partitioning chia một bảng lớn thành các phần nhỏ hơn bên trong một database, ví dụ theo tháng. PostgreSQL hỗ trợ phân vùng theo range, list và hash; truy vấn lọc theo khóa phân vùng chỉ chạm các phân vùng liên quan, và phân vùng cũ có thể bị xóa tức thì."
+    - "Sharding chia dữ liệu ra nhiều database độc lập theo shard key (user id, tenant id). Thao tác ghi mở rộng theo số shard, nhưng truy vấn không có shard key phải hỏi mọi shard, join và transaction xuyên shard khó, và khóa chọn kém tạo ra shard nóng."
+    - "Resharding: với `hash(key) % N`, thay đổi N di chuyển gần như mọi dòng. Các hệ thống tránh điều này bằng nhiều shard logic nhỏ ánh xạ lên ít server hơn, một dịch vụ danh bạ, hoặc consistent hashing, để thêm năng lực chỉ di chuyển một phần dữ liệu."
+  rules:
+    - "Đo trước: tìm các truy vấn chậm trước khi thêm phần cứng hay replica."
+    - "Đánh index cho các truy vấn bạn chạy; mỗi index thêm làm chậm thao tác ghi."
+    - "Chỉ gửi tới replica những lượt đọc chịu được độ trễ."
+    - "Chọn shard key có mặt trong hầu hết truy vấn và rải tải đều."
+    - "Hoãn sharding chừng nào index, replica, cache và partitioning còn đủ."
+  takeaways:
+    - "Tải đọc nhiều: cache cộng với read replica."
+    - "Bảng rất lớn với truy cập theo thời gian: partitioning, và xóa hoặc lưu trữ các phân vùng cũ."
+    - "Khối lượng ghi hoặc kích thước dữ liệu vượt một máy: sharding, hoặc database được xây để tự shard (ví dụ Cassandra, CockroachDB, Vitess cho MySQL)."
+  note: "Thay đổi schema trên bảng lớn cũng cần cẩn thận: dùng cách expand-and-contract (thêm cột mới, ghi vào cả hai, backfill theo lô, chuyển lượt đọc, rồi xóa cột cũ), để mỗi bước tương thích ngược và không cần downtime."
+examples:
+  - title: Keyset pagination
+    description: "Phân trang theo khóa cuối cùng đã thấy vẫn nhanh ở trang 10.000, không như OFFSET."
+    code: keysetPagination
+  - title: Định tuyến lượt đọc tới replica
+    description: "Transaction chỉ đọc tới replica, thao tác ghi tới primary."
+    code: readReplicas
+  - title: Bộ định tuyến shard đơn giản
+    description: "Chọn shard theo user id, và vì sao modulo thuần khiến resharding khó."
+    code: sharding
+pitfalls:
+  - title: Đọc thao tác ghi của chính mình từ replica bị trễ
+    why: "Người dùng lưu một thay đổi, trang tiếp theo đọc từ replica chưa nhận được nó, và thay đổi như bị mất."
+    fix: "Đọc từ primary trong một thời gian ngắn sau khi người dùng ghi, hoặc cho dữ liệu của chính người dùng đó, hoặc chờ replica bắt kịp vị trí của thao tác ghi."
+    code: readReplicas
+  - title: Phân trang với OFFSET lớn
+    why: "Database đọc và bỏ đi mọi dòng bị bỏ qua, nên các trang sâu ngày càng chậm và có thể timeout."
+    fix: "Dùng keyset pagination với index trên các cột sắp xếp."
+    code: keysetPagination
+  - title: Shard key tạo điểm nóng
+    why: "Shard theo ngày tạo đẩy mọi thao tác ghi mới vào một shard; shard theo quốc gia dồn phần lớn dữ liệu vào shard của quốc gia lớn nhất."
+    fix: "Chọn khóa có nhiều giá trị khác nhau với tải đều, như user hoặc tenant id, và lên kế hoạch tách một tenant khi nó vượt quá shard của mình."
+    code: sharding
+  - title: Sharding quá sớm
+    why: "Sharding khiến join, transaction, ràng buộc unique và thay đổi schema khó hơn nhiều, thường cho mức tải mà một database có index tốt vẫn xử lý được."
+    fix: "Tận dụng hết tối ưu truy vấn, cache, mở rộng chiều dọc, replica và partitioning trước."
+useCases:
+  - title: Danh mục sản phẩm đọc nhiều
+    scenario: "Chín mươi lăm phần trăm request là đọc dữ liệu sản phẩm."
+    why: "Read replica cộng với cache hấp thụ lượt đọc, trong khi một primary xử lý lượng ghi nhỏ."
+    code: readReplicas
+  - title: Bảng sự kiện hoặc log tăng hàng triệu dòng mỗi ngày
+    scenario: "Truy vấn xem dữ liệu gần đây, và dữ liệu cũ hơn một năm có thể bị xóa."
+    why: "Phân vùng range theo tháng giữ truy vấn trên các phân vùng nhỏ, và xóa một phân vùng cũ là tức thì, không như một lệnh DELETE khổng lồ."
+  - title: Nền tảng SaaS nhiều tenant
+    scenario: "Hàng nghìn công ty khách hàng, dữ liệu không bao giờ cần join giữa các công ty."
+    why: "Sharding theo tenant id giữ truy vấn của mỗi tenant trên một shard và cho nền tảng tăng trưởng bằng cách thêm shard."
+    code: sharding
+questions:
+  common:
+    - question: Bảng database đã lên tới hàng tỷ dòng và truy vấn chậm. Bạn làm gì?
+      answer:
+        - "Kiểm tra các truy vấn chậm và kế hoạch thực thi trước; thêm hoặc sửa index, và bỏ phân trang OFFSET lớn."
+        - "Lưu trữ hoặc xóa dữ liệu không còn cần, và phân vùng bảng (ví dụ theo tháng) để truy vấn chỉ chạm các phân vùng gần đây."
+        - "Chuyển tải đọc sang cache và read replica."
+        - "Nếu thao tác ghi hoặc tổng kích thước vẫn vượt một máy, shard theo khóa như user hoặc tenant id."
+    - question: Replication, partitioning và sharding khác nhau thế nào?
+      answer:
+        - "Replication sao chép cùng dữ liệu ra nhiều máy: mở rộng lượt đọc và cho phép failover, nhưng không mở rộng ghi."
+        - "Partitioning chia một bảng thành các phần trong một database, để truy vấn và quản lý dữ liệu trên bảng lớn rẻ hơn."
+        - "Sharding chia dữ liệu ra nhiều database, mỗi cái giữ một tập con: mở rộng ghi và lưu trữ, đổi lại khó truy vấn và transaction xuyên shard."
+    - question: Bạn phân trang một danh sách hàng triệu bản ghi thế nào?
+      answer:
+        - "Tránh OFFSET cho trang sâu: database đọc và bỏ đi mọi dòng bị bỏ qua."
+        - "Dùng keyset (cursor) pagination: `WHERE (created_at, id) < (:lastCreatedAt, :lastId) ORDER BY created_at DESC, id DESC LIMIT 20`, với index trên các cột đó."
+        - "Trả về một cursor mờ cho client; đếm tổng trên bảng khổng lồ rất tốn, nên hiển thị số ước lượng hoặc không hiển thị."
+      code: keysetPagination
+    - question: Read replica mang lại những vấn đề gì?
+      answer:
+        - "Replication lag: replica hơi chậm hơn, nên lượt đọc có thể trả dữ liệu cũ."
+        - "Read-your-writes: người dùng có thể không thấy thay đổi của chính mình; định tuyến lượt đọc của họ tới primary một lúc sau khi ghi."
+        - "Monotonic reads: hai lượt đọc tới hai replica khác nhau có thể 'quay ngược thời gian'; giữ một người dùng trên cùng một replica."
+      code: readReplicas
+  deep:
+    - question: Bạn chọn shard key thế nào?
+      answer:
+        - "Nó nên có mặt trong hầu hết truy vấn, để phần lớn truy vấn tới một shard."
+        - "Nó nên có nhiều giá trị khác nhau và rải đều cả dữ liệu lẫn lưu lượng."
+        - "Dữ liệu được đọc hoặc thay đổi cùng nhau (một người dùng và đơn hàng của họ) nên chung khóa, để join và transaction nằm trong một shard."
+        - "Tránh khóa tăng đơn điệu như timestamp với range sharding, vì nó đẩy mọi thao tác ghi mới vào shard cuối."
+      code: sharding
+    - question: Bạn migrate schema database không downtime thế nào?
+      answer:
+        - "Dùng expand and contract: trước tiên thêm cột hoặc bảng mới (expand) theo cách code cũ bỏ qua được."
+        - "Deploy code ghi vào cả cũ lẫn mới, backfill các dòng hiện có theo lô nhỏ, rồi chuyển lượt đọc sang cấu trúc mới."
+        - "Khi không còn gì dùng cấu trúc cũ, xóa nó (contract). Mỗi bước tương thích với phiên bản trước, nên deploy và rollback đều an toàn."

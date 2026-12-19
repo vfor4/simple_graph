@@ -1,0 +1,85 @@
+# English text. Format: content/schema/lesson.schema.json
+title: "Rate Limiter"
+description: "Design a rate limiter shared by many API servers."
+reminder: "Put the limiter in front of the API (API gateway or middleware), identify each client (API key, user id, IP), look up the matching rule, and check a counter in a shared store such as Redis with an atomic Lua script. Use a token bucket or sliding window counter; reject with 429 and Retry-After. Discuss what happens when Redis is slow or down (fail open vs closed), and how limits work across regions."
+explanation:
+  intro: "Requirements to clarify: client-side or server-side (server-side); limit by user, IP or API key; how many rules and how often they change; a distributed environment with many API servers; very low added latency; accurate enough, but not necessarily exact; clients must be told they were throttled."
+  details:
+    - "Placement: an API gateway or a middleware layer in each service sees every request before business logic runs, so rejected requests are cheap. Managed gateways (for example Amazon API Gateway) already offer throttling; a custom limiter is needed for business-specific rules."
+    - "Rules: stored as configuration (endpoint, key type, tier, limit, window), cached in every limiter instance and refreshed periodically, so limits change without deploying code. Several rules can apply to one request: per user, per endpoint and a global limit."
+    - "Counters: kept in Redis because it is fast, in memory, and supports atomic operations and expiry. The algorithm runs as a Lua script, so reading and updating a counter cannot interleave with another server's request."
+    - "Algorithm: a token bucket allows bursts and needs two values per key; the sliding window counter uses two counters per key and approximates a true sliding window closely, without the double-limit burst of fixed windows."
+    - "Response: allowed requests pass with optional quota headers; rejected requests get `429 Too Many Requests` and `Retry-After`. Optionally, rejected work is queued for later instead of dropped."
+    - "Scaling: shard counters across a Redis cluster by key; for multiple regions, enforce limits per region or synchronize counters asynchronously, accepting approximate global limits."
+  rules:
+    - "Update counters atomically; never read, decide and write in separate round trips."
+    - "Keep the limiter fast and on a short timeout; it is on every request's path."
+    - "Decide fail-open or fail-closed explicitly, per rule."
+    - "Make rules configurable and observable: log and count rejections per rule."
+  takeaways:
+    - "Edge placement and Redis with Lua are the core of the standard answer."
+    - "Sliding window counter or token bucket are the usual algorithm choices."
+    - "Per-region enforcement trades accuracy for latency in multi-region setups."
+  note: "This design is chapter 4 of Alex Xu's System Design Interview, Volume 1; Cloudflare's blog post 'How we built rate limiting capable of scaling to millions of domains' describes the sliding window counter in production, with measured accuracy."
+examples:
+  - title: Sliding window counter in Redis
+    description: "Two counters per client, combined with a weighted overlap, in one atomic Lua script."
+    code: slidingWindowCounter
+  - title: Configurable rules
+    description: "Rules per endpoint, key type and tier, checked from most to least specific."
+    code: rules
+pitfalls:
+  - title: Race conditions between servers
+    why: "Two API servers read the same count, both see room for one more request, and both allow it."
+    fix: "Do the whole check-and-update in one Lua script or atomic command."
+    code: slidingWindowCounter
+  - title: A limiter that becomes the bottleneck
+    why: "Every request waits on Redis; a slow or overloaded Redis slows down the whole API."
+    fix: "Use short timeouts, a connection pool, Redis Cluster for scale, and a local fallback limiter."
+  - title: Hard-coded limits
+    why: "Changing a limit during an incident or for a customer needs a code change and a deploy."
+    fix: "Load rules from configuration and refresh them periodically."
+    code: rules
+useCases:
+  - title: The same building block elsewhere
+    scenario: "Limiting outgoing calls to a third-party API, or sends per user in a notification system."
+    why: "The same rule + counter + atomic script design applies to any shared quota."
+    code: slidingWindowCounter
+  - title: Tiered API products
+    scenario: "Free, pro and enterprise customers get different quotas."
+    why: "Rules keyed by tier let product teams change limits without engineering work."
+    code: rules
+  - title: Security limits
+    scenario: "Login, password reset and OTP endpoints are targets for brute force."
+    why: "Strict per-IP and per-account rules, failing closed, protect them even under attack."
+    code: rules
+questions:
+  common:
+    - question: Where would you place the rate limiter?
+      answer:
+        - "Server-side, never only in the client, since clients can be modified."
+        - "In the API gateway or as middleware in front of the services, so rejected requests do not reach business logic."
+        - "With a managed gateway, use its throttling for simple limits, and a custom limiter for business rules."
+    - question: Why Redis, and how do you avoid race conditions?
+      answer:
+        - "Redis is in memory and fast, shared by all API servers, and supports expiry for window keys."
+        - "Run the read-decide-update logic as one Lua script (Redis executes scripts atomically), or use atomic commands such as INCR."
+        - "Separate GET and SET calls would let concurrent requests on different servers all pass the check."
+      code: slidingWindowCounter
+    - question: Which algorithm would you choose?
+      answer:
+        - "Token bucket when short bursts are acceptable: simple, two values per key, widely used."
+        - "Sliding window counter when the limit should hold over any window: two counters per key, a close approximation of an exact sliding window."
+        - "Avoid plain fixed windows when boundary bursts of up to twice the limit are a problem."
+      code: slidingWindowCounter
+  deep:
+    - question: How does the rate limiter work across several data centers?
+      answer:
+        - "A single central Redis adds cross-region latency to every request, which is usually unacceptable."
+        - "Split the limit per region, or count locally and replicate counts asynchronously, accepting temporary over-admission."
+        - "Routing each client to a home region keeps its counters local and accurate."
+    - question: How do you monitor and tune the limiter?
+      answer:
+        - "Record allowed and rejected requests per rule and per client."
+        - "Too many rejections of legitimate traffic means limits are too strict; failures under bursts mean you may need a token bucket or higher capacity."
+        - "Alert when the limiter's own latency or error rate rises, since it sits on every request."

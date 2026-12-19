@@ -1,0 +1,103 @@
+# English text. Format: content/schema/lesson.schema.json
+title: "Object Storage & CDN"
+description: "Uploading, exporting and serving large files."
+reminder: "Store files in object storage (Amazon S3, Google Cloud Storage, Azure Blob Storage), not in the database or on app servers' disks, and keep only metadata in the database. Let clients upload and download directly with short-lived presigned URLs, use multipart upload for big files, and serve public content through a CDN so users fetch it from a nearby edge location. Fingerprinted URLs can be cached for a year; private content uses signed URLs."
+explanation:
+  intro: "Files are large, mostly immutable and read far more often than written. Object storage and CDNs are built for exactly that, and keep heavy traffic away from application servers and databases."
+  details:
+    - "Object storage keeps objects (bytes plus metadata) in buckets under keys, with practically unlimited capacity and very high durability. Since December 2020, Amazon S3 provides strong read-after-write consistency for all objects. The database stores what the application needs to know: owner, key, size, type, status."
+    - "Presigned URLs: the server signs a URL granting one operation (PUT or GET) on one object for a limited time. The client then transfers the bytes directly to or from storage, so app servers handle only small metadata requests. With Signature Version 4, an S3 presigned URL is valid for at most 7 days, and never longer than the credentials that signed it."
+    - "Multipart upload: a large object is uploaded as independent parts, in parallel, each retried on its own; after a disconnect the client lists the uploaded parts and resumes. In S3, parts are 5 MiB to 5 GiB (the last part may be smaller), with at most 10,000 parts, and a single PUT is limited to 5 GB. Incomplete uploads keep their parts until aborted, so add a lifecycle rule to clean them up."
+    - "A CDN (CloudFront, Cloudflare, Akamai) caches content at edge locations close to users. A request is served from the edge if the object is cached there (a hit); otherwise the edge fetches it from the origin once (a miss). Cache lifetime is controlled with HTTP headers such as `Cache-Control: max-age`."
+    - "Invalidation: purging CDN caches is slow and sometimes costs money, so instead put a version or content hash in the file name. A changed file gets a new URL, and old URLs can be cached for a year with `immutable`."
+    - "Media: generate several image sizes and modern formats (WebP, AVIF); for video, transcode into several bitrates and stream with HLS or DASH, so players switch quality to fit the connection. Downloads support HTTP range requests, so interrupted downloads resume."
+  rules:
+    - "Never stream large files through application servers when presigned URLs can do the job."
+    - "Keep the bucket private; grant access per object with short-lived signed URLs."
+    - "Validate size and type before issuing an upload URL, and verify the stored object after upload."
+    - "Put a version or hash in public asset URLs instead of purging caches."
+    - "Clean up incomplete multipart uploads and old exports with lifecycle rules."
+  takeaways:
+    - "Uploads: presigned URL for small files, presigned multipart upload for large ones, then an event to start processing."
+    - "Downloads and exports: generate in the background, store in object storage, hand out a presigned GET URL."
+    - "Public assets and media: object storage as the origin, a CDN in front, long cache lifetimes with fingerprinted URLs."
+  note: "Exact limits change over time and differ between providers; the S3 numbers here come from the Amazon S3 User Guide ('Amazon S3 multipart upload limits' and 'Download and upload objects with presigned URLs'), which is the place to check before quoting them."
+examples:
+  - title: Presigned upload URL
+    description: "The API checks the request, records the upload and returns a 15-minute URL for one object."
+    code: presignedUpload
+  - title: Multipart upload for large files
+    description: "Start, upload parts in parallel with presigned URLs, resume with ListParts, then complete."
+    code: multipartUpload
+  - title: Cache headers for assets and API responses
+    description: "Fingerprinted assets are cached for a year; changing content gets a short TTL and an ETag."
+    code: cacheHeaders
+pitfalls:
+  - title: Uploading through the application server
+    why: "Large uploads hold threads and connections for minutes, may be buffered in memory, and hit proxy timeouts and body-size limits."
+    fix: "Let clients upload directly to object storage with presigned URLs."
+    code: presignedUpload
+  - title: Storing files in the database
+    why: "Large binary columns bloat the database, slow down backups and replication, and use the most expensive storage for the least structured data."
+    fix: "Store the bytes in object storage and only the key and metadata in the database."
+  - title: Trusting the client's file name and type
+    why: "A file named photo.jpg can contain HTML or an executable, and a path in the name can overwrite other files."
+    fix: "Generate the storage key on the server, check the real content type, scan uploads, and serve user content from a separate domain."
+  - title: Purging the CDN on every change
+    why: "Purges take time to reach every edge, may be rate-limited or billed, and users can keep seeing old content in the meantime."
+    fix: "Use versioned or content-hashed URLs, so a change is simply a new URL."
+    code: cacheHeaders
+useCases:
+  - title: Video upload platform
+    scenario: "Users upload videos of several gigabytes from unreliable mobile connections."
+    why: "Multipart upload with presigned part URLs lets the app resume after a disconnect, and an upload-complete event starts transcoding."
+    code: multipartUpload
+  - title: Global e-commerce images
+    scenario: "Product images must load fast for customers on several continents."
+    why: "Images resized into several formats are served by a CDN from edge locations near each customer."
+    code: cacheHeaders
+  - title: Private documents
+    scenario: "Invoices and contracts must be downloadable only by their owner."
+    why: "The bucket stays private, and after an authorization check the API returns a presigned GET URL that expires in minutes."
+    code: presignedUpload
+questions:
+  common:
+    - question: How would you handle a user uploading a huge file (several GB)?
+      answer:
+        - "Don't send it through the app servers. The client asks the API for an upload session and gets pre-signed URLs, then uploads directly to object storage (S3, GCS, Azure Blob)."
+        - "Upload in chunks (multipart upload, e.g. 5–100 MB parts), several in parallel. A failed chunk is retried on its own, and after a disconnect the client asks which parts arrived and resumes from there."
+        - "Send a checksum per chunk and for the whole file so the server can verify integrity; the file hash also enables deduplication."
+        - "When the client calls `complete`, mark the upload as done in the database and publish an event; workers then scan for viruses, generate thumbnails or transcode asynchronously, and the status moves from `processing` to `ready`."
+        - "Enforce size limits and quotas, check the real file type, and clean up abandoned uploads with a scheduled job."
+    - question: How would you let users download or export a very large report or dataset?
+      answer:
+        - "Don't build it inside the request. Return `202 Accepted` with a job id, and generate the file in a background worker."
+        - "The worker streams rows from the database in batches (cursor or keyset pagination) and writes them to object storage, so memory stays flat."
+        - "When the file is ready, notify the user (email, in-app notification, or a status endpoint they poll) and give a time-limited pre-signed download URL."
+        - "Downloads from storage or a CDN support range requests, so a broken download can resume. Delete old exports with a lifecycle rule."
+    - question: How would you import a CSV with millions of rows?
+      answer:
+        - "Upload the file to object storage first, then process it asynchronously in a job, never inside the HTTP request."
+        - "Stream and parse the file line by line, and write in batches (e.g. 1,000 rows per insert, or the database's bulk loader such as `COPY`), not one insert per row."
+        - "Validate each row and collect errors into a report instead of failing the whole import on the first bad row."
+        - "Track progress (rows done, rows failed) and make the job restartable: record the last processed offset, and make writes idempotent (upsert on a natural key) so re-running a chunk is safe."
+        - "Load into a staging table first if the data must be checked or merged before it becomes visible."
+    - question: How would you serve images and videos quickly to users around the world?
+      answer:
+        - "Store the originals in object storage and serve them through a CDN, so users download from an edge location near them, and the origin is hit only on a cache miss."
+        - "Use long cache lifetimes with versioned file names (content hash in the URL), so a changed file gets a new URL instead of needing a cache purge."
+        - "Generate several sizes and modern formats (WebP, AVIF) for images; for video, transcode into multiple bitrates and stream with HLS or DASH so the player adapts to the connection."
+        - "For private content, use signed URLs or signed cookies with an expiry."
+  deep:
+    - question: Why not store uploaded files in the database?
+      answer:
+        - "Large binary data bloats tables, backups and replication streams, and uses expensive database storage and I/O for data that is never queried by content."
+        - "Object storage is cheaper per gigabyte, scales without limit, and serves bytes directly to clients and CDNs through presigned URLs."
+        - "Keep the metadata (owner, key, size, status) in the database, where it can be queried and joined."
+      code: presignedUpload
+    - question: What can go wrong with multipart uploads, and how do you handle it?
+      answer:
+        - "Abandoned uploads leave parts in storage that are billed but invisible as objects; a lifecycle rule with AbortIncompleteMultipartUpload removes them."
+        - "Parts must respect the limits (S3: 5 MiB minimum except the last, 10,000 parts maximum), so the part size must grow with the file size."
+        - "The client must keep each part's ETag and number to complete the upload; after a crash it can recover them with ListParts."
+      code: multipartUpload

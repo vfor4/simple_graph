@@ -1,3 +1,0 @@
-# Vietnamese text. Format: content/schema/lesson.schema.json
-title: "Độ tin cậy & nhất quán"
-description: "Idempotency, phụ thuộc bị lỗi, chỉnh sửa đồng thời và dữ liệu nhất quán."

@@ -1,0 +1,105 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: "Idempotency"
+description: "Làm cho việc thử lại an toàn để một thao tác chỉ có hiệu lực một lần."
+reminder: "Một thao tác là idempotent nếu thực hiện hai lần có cùng tác dụng như thực hiện một lần. Mạng có thể lỗi sau khi server đã làm xong việc nhưng trước khi client nhận được phản hồi, nên client thử lại, và nếu không có idempotency thì lần thử lại sẽ trừ tiền hai lần hoặc giao hàng hai lần. Hãy làm cho việc thử lại an toàn bằng idempotency key, ràng buộc unique hoặc cập nhật có điều kiện, và để database quyết định một cách nguyên tử."
+explanation:
+  intro: "Trong hệ thống phân tán, bạn thường không biết một request đã thất bại hay chỉ phản hồi của nó bị mất. Cách phản ứng an toàn là thử lại, và điều đó chỉ an toàn nếu thao tác là idempotent: lặp lại nó không thay đổi gì sau lần thành công đầu tiên."
+  details:
+    - "HTTP định nghĩa `GET`, `PUT` và `DELETE` là idempotent, còn `POST` và `PATCH` thì không. `PUT /users/42` với cùng body để lại cùng một trạng thái dù chạy bao nhiêu lần; `POST /payments` tạo một khoản thanh toán mới mỗi lần. Idempotent không có nghĩa là phản hồi giống hệt: `DELETE` lần hai có thể trả về `404`, nhưng trạng thái vẫn như nhau."
+    - "Idempotency key: client tạo một id duy nhất (thường là UUID) cho một thao tác logic và gửi nó kèm mọi lần thử lại, ví dụ trong header `Idempotency-Key`. Server lưu key cùng kết quả; khi key đó đến lần nữa, server trả về kết quả đã lưu thay vì làm lại."
+    - "Key phải được giành quyền một cách nguyên tử, bằng cách insert vào bảng có ràng buộc unique. Kiểm tra rồi mới insert sẽ để hai lần thử lại đồng thời cùng vượt qua bước kiểm tra. Khi lần đầu vẫn đang chạy, lần thứ hai nhận `409 Conflict` (hoặc chờ), và request dùng lại key với body khác bị từ chối."
+    - "Idempotency tự nhiên: dữ liệu thường đã có khóa nghiệp vụ duy nhất (mã đơn hàng, id sự kiện), nên ràng buộc unique hoặc upsert làm cho thao tác ghi an toàn mà không cần bảng key riêng. Gán một giá trị tuyệt đối (`status = 'SHIPPED'`) là idempotent; cộng thêm một lượng (`balance = balance + 10`) thì không."
+    - "Cập nhật có điều kiện làm cho việc chuyển trạng thái trở nên idempotent: `UPDATE … WHERE status = 'PENDING'` chỉ khớp ở lần đầu. Số phiên bản (optimistic locking) làm điều tương tự cho các cập nhật nói chung."
+    - "Các message broker như Kafka, RabbitMQ và SQS thường giao ít nhất một lần, nên consumer nhận bản trùng sau khi bị crash hoặc rebalance. Consumer ghi lại id của từng message đã xử lý, trong cùng transaction database với các tác dụng phụ, và bỏ qua những id đã thấy."
+  rules:
+    - "Mọi thao tác thay đổi trạng thái mà có thể bị thử lại đều phải idempotent, hoặc phải tắt thử lại cho nó."
+    - "Giành key một cách nguyên tử bằng ràng buộc unique, không bao giờ kiểm tra riêng rồi mới insert."
+    - "Lưu kết quả cùng với key, và lưu cả hai trong cùng transaction với công việc khi chúng nằm trong cùng một database."
+    - "Giới hạn phạm vi key theo bên gọi (người dùng hoặc API client), và cho key hết hạn sau một khoảng lưu giữ, ví dụ 24 giờ."
+    - "Coi việc dùng lại key với body request khác là lỗi của client."
+  takeaways:
+    - "Dùng idempotency key cho các endpoint `POST` phía client có tạo hoặc trừ tiền: thanh toán, đơn hàng, chuyển khoản."
+    - "Dùng khóa nghiệp vụ duy nhất và upsert cho việc nhập dữ liệu, đồng bộ và message consumer."
+    - "Chuyển key xuống các service phía sau nếu chúng hỗ trợ (cổng thanh toán thường hỗ trợ), để cả chuỗi đều idempotent."
+    - "Kết hợp idempotency với thử lại theo exponential backoff và jitter ở phía client."
+  note: "Nhìn chung, không thể giao đúng một lần (exactly-once delivery) qua mạng; điều các hệ thống cung cấp là giao ít nhất một lần cộng với xử lý idempotent, hai thứ này cùng nhau cho tác dụng đúng một lần."
+examples:
+  - title: Idempotency key cho endpoint thanh toán
+    description: "Key được giành bằng ràng buộc unique; lần thử lại nhận phản hồi đã lưu, lần thử lại đồng thời nhận 409."
+    code: idempotencyKey
+  - title: Consumer loại bỏ trùng lặp
+    description: "Bảng sự kiện đã xử lý, ghi trong cùng transaction với công việc, biến việc giao ít nhất một lần thành tác dụng đúng một lần."
+    code: dedupConsumer
+  - title: Giá trị tuyệt đối và cập nhật có điều kiện
+    description: "Phép cộng thêm lặp lại ở mỗi lần thử; giá trị tuyệt đối và chuyển trạng thái `WHERE status = …` thì không."
+    code: conditionalUpdate
+pitfalls:
+  - title: Kiểm tra rồi mới insert key
+    why: "Hai lần thử lại đến cùng lúc đều thấy key chưa tồn tại, và cả hai đều làm việc."
+    fix: "Insert key trước, dưới ràng buộc unique, và để database từ chối lần thứ hai."
+    code: checkThenAct
+  - title: Lưu key sau khi làm việc, trong một bước riêng
+    why: "Nếu tiến trình crash sau khi trừ tiền nhưng trước khi lưu key, lần thử lại không thấy key và trừ tiền lần nữa."
+    fix: "Giành key trước khi làm việc và ghi kết quả trong cùng transaction. Với lời gọi tới hệ thống bên ngoài, chuyển cùng key đó cho họ để họ cũng loại bỏ trùng lặp."
+  - title: Tạo key ở phía server
+    why: "Key tạo theo từng request sẽ mới ở mỗi lần thử lại, nên không bao giờ khớp và không bảo vệ được gì."
+    fix: "Client tạo key một lần cho mỗi thao tác logic và dùng lại nó cho mọi lần thử lại của thao tác đó."
+  - title: Tự động thử lại các thao tác không idempotent
+    why: "HTTP client, proxy và message consumer thử lại khi timeout; một `POST` hay cập nhật `balance + amount` khi đó bị áp dụng hai lần."
+    fix: "Làm cho thao tác idempotent trước, hoặc tắt tự động thử lại cho nó."
+    code: conditionalUpdate
+useCases:
+  - title: Nút thanh toán bị bấm hai lần
+    scenario: "Người dùng bấm Thanh toán hai lần, hoặc ứng dụng di động thử lại sau timeout, và server nhận hai request thanh toán giống nhau."
+    why: "Cả hai request mang cùng idempotency key, nên request thứ hai trả về kết quả của lần thanh toán đầu thay vì trừ tiền lần nữa."
+    code: idempotencyKey
+  - title: Event consumer
+    scenario: "Order service phát sự kiện OrderPaid; shipping service crash sau khi tạo đơn giao hàng nhưng trước khi commit offset, và nhận lại sự kiện đó."
+    why: "Bảng sự kiện đã xử lý cho thấy id sự kiện đã được xử lý, nên không tạo đơn giao hàng thứ hai."
+    code: dedupConsumer
+  - title: Nhập và đồng bộ dữ liệu có thể chạy lại
+    scenario: "Lần nhập dữ liệu khách hàng hằng đêm thất bại giữa chừng và được chạy lại từ đầu."
+    why: "Upsert theo khóa tự nhiên của khách hàng làm cho việc xử lý lại các dòng đã nhập trở nên vô hại."
+questions:
+  common:
+    - question: Idempotent nghĩa là gì, và những phương thức HTTP nào là idempotent?
+      answer:
+        - "Một thao tác là idempotent nếu thực hiện nhiều lần có cùng tác dụng lên server như thực hiện một lần."
+        - "`GET`, `HEAD`, `PUT`, `DELETE` và `OPTIONS` là idempotent theo định nghĩa; `POST` và `PATCH` thì không."
+        - "Đó là về trạng thái, không phải phản hồi: `DELETE` lần hai có thể trả về `404`, nhưng không có gì bị xóa thêm."
+    - question: Làm sao đảm bảo một khoản thanh toán không bị trừ hai lần khi người dùng bấm hai lần hoặc request bị thử lại?
+      answer:
+        - "Client tạo idempotency key (một UUID) khi người dùng bắt đầu thanh toán và gửi nó kèm mọi lần thử."
+        - "Server insert key vào bảng có ràng buộc unique trước khi trừ tiền. Chỉ một request thành công; bản trùng nhận phản hồi đã lưu, hoặc `409` nếu lần đầu vẫn đang chạy."
+        - "Kết quả được lưu cùng key, và cùng key đó được chuyển cho nhà cung cấp thanh toán để họ cũng loại bỏ trùng lặp."
+        - "Ở phía client, vô hiệu hóa nút sau lần bấm đầu, nhưng đừng bao giờ chỉ dựa vào điều đó."
+      code: idempotencyKey
+    - question: Làm sao để message consumer an toàn trước các message trùng lặp?
+      answer:
+        - "Giả định giao ít nhất một lần: bản trùng xảy ra sau crash, timeout và rebalance."
+        - "Gán cho mỗi message một id duy nhất, và ghi các id đã xử lý vào bảng có ràng buộc unique."
+        - "Insert id và áp dụng các tác dụng phụ trong cùng một transaction database; nếu insert gặp bản trùng, bỏ qua message."
+        - "Khi có thể, làm cho chính tác dụng phụ idempotent (upsert, cập nhật có điều kiện), để bản trùng vô hại ngay cả khi không có bảng."
+      code: dedupConsumer
+    - question: PUT và POST khác nhau thế nào về idempotency?
+      answer:
+        - "`PUT` thay thế resource tại một URL mà client biết bằng trạng thái cho trước, nên lặp lại nó vẫn để lại cùng trạng thái."
+        - "`POST` yêu cầu server tạo một thứ gì đó hoặc chạy một hành động; mỗi lần gọi có thể tạo một resource mới."
+        - "Để `POST` an toàn khi thử lại, thêm idempotency key, hoặc để client chọn id và dùng `PUT`."
+  deep:
+    - question: Hai lần thử lại với cùng key đến cùng lúc. Thiết kế của bạn xử lý thế nào?
+      answer:
+        - "Cả hai cố insert key; ràng buộc unique chỉ cho đúng một cái thành công. Cái còn lại nhận lỗi trùng khóa."
+        - "Bên thua đọc bản ghi: nếu nó vẫn đang xử lý, trả về `409 Conflict` (hoặc chờ một chút rồi hỏi lại); nếu đã xong, trả về phản hồi đã lưu."
+        - "Kiểm tra bằng `SELECT` trước sẽ không hiệu quả: cả hai request có thể vượt qua nó trước khi bên nào kịp insert."
+      code: checkThenAct
+    - question: Server crash sau khi trừ tiền thẻ nhưng trước khi lưu kết quả. Bạn khôi phục thế nào?
+      answer:
+        - "Key đã được giành trước khi trừ tiền, nên bản ghi bị kẹt ở trạng thái đang xử lý. Sau một khoảng timeout, lần thử lại hoặc một job khôi phục có thể tiếp quản nó."
+        - "Không được trừ tiền lại một cách đơn giản: hỏi nhà cung cấp thanh toán về kết quả, hoặc lặp lại lệnh trừ với cùng idempotency key của nhà cung cấp, để họ loại bỏ trùng lặp."
+        - "Đây là lý do key phải được chuyển xuống phía sau: chỉ ghi chép cục bộ không thể làm cho một tác dụng phụ bên ngoài trở nên idempotent."
+    - question: Một hệ thống có thể đảm bảo giao đúng một lần không?
+      answer:
+        - "Nhìn chung là không qua một mạng không tin cậy: bên gửi không phân biệt được message bị mất với xác nhận bị mất, nên phải chấp nhận rủi ro mất message (nhiều nhất một lần) hoặc gửi lại (ít nhất một lần)."
+        - "Các hệ thống đạt được tác dụng đúng một lần bằng cách kết hợp giao ít nhất một lần với xử lý idempotent hoặc loại bỏ trùng lặp."
+        - "Ngữ nghĩa exactly-once của Kafka bao phủ việc đọc và ghi bên trong Kafka thông qua transaction; tác dụng phụ ở hệ thống khác vẫn cần idempotency."

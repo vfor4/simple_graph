@@ -1,0 +1,103 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: "Object storage & CDN"
+description: "Tải lên, xuất và phân phối tệp lớn."
+reminder: "Lưu tệp trong object storage (Amazon S3, Google Cloud Storage, Azure Blob Storage), không lưu trong database hay trên đĩa của app server, và chỉ giữ metadata trong database. Để client tải lên và tải xuống trực tiếp bằng presigned URL có thời hạn ngắn, dùng multipart upload cho tệp lớn, và phân phối nội dung công khai qua CDN để người dùng lấy từ điểm edge gần họ. URL có dấu vân tay có thể cache một năm; nội dung riêng tư dùng URL có chữ ký."
+explanation:
+  intro: "Tệp thì lớn, hầu như không thay đổi và được đọc nhiều hơn ghi rất nhiều. Object storage và CDN được xây dựng cho đúng điều đó, và giữ lưu lượng nặng tránh xa application server và database."
+  details:
+    - "Object storage giữ các object (byte cộng metadata) trong bucket theo key, với dung lượng gần như vô hạn và độ bền rất cao. Từ tháng 12 năm 2020, Amazon S3 cung cấp nhất quán mạnh read-after-write cho mọi object. Database lưu những gì ứng dụng cần biết: chủ sở hữu, key, kích thước, loại, trạng thái."
+    - "Presigned URL: server ký một URL cấp quyền một thao tác (PUT hoặc GET) trên một object trong thời gian giới hạn. Client sau đó truyền byte trực tiếp tới hoặc từ storage, nên app server chỉ xử lý các request metadata nhỏ. Với Signature Version 4, presigned URL của S3 có hiệu lực tối đa 7 ngày, và không bao giờ lâu hơn thông tin xác thực đã ký nó."
+    - "Multipart upload: một object lớn được tải lên thành các phần độc lập, song song, mỗi phần thử lại riêng; sau khi mất kết nối, client liệt kê các phần đã tải và tiếp tục. Trên S3, mỗi phần từ 5 MiB tới 5 GiB (phần cuối có thể nhỏ hơn), tối đa 10.000 phần, và một lệnh PUT đơn lẻ giới hạn 5 GB. Upload chưa hoàn tất giữ các phần cho tới khi bị hủy, nên thêm lifecycle rule để dọn chúng."
+    - "CDN (CloudFront, Cloudflare, Akamai) cache nội dung ở các điểm edge gần người dùng. Request được phục vụ từ edge nếu object đã được cache ở đó (hit); nếu không, edge lấy nó từ origin một lần (miss). Thời gian cache được điều khiển bằng header HTTP như `Cache-Control: max-age`."
+    - "Vô hiệu hóa: xóa cache CDN chậm và đôi khi tốn tiền, nên thay vào đó hãy đặt phiên bản hoặc hash nội dung vào tên tệp. Tệp thay đổi có URL mới, và URL cũ có thể cache một năm với `immutable`."
+    - "Media: tạo nhiều kích thước ảnh và định dạng hiện đại (WebP, AVIF); với video, chuyển mã thành nhiều bitrate và stream bằng HLS hoặc DASH, để trình phát đổi chất lượng cho phù hợp đường truyền. Tải xuống hỗ trợ HTTP range request, nên tải bị gián đoạn có thể tiếp tục."
+  rules:
+    - "Không bao giờ truyền tệp lớn qua application server khi presigned URL làm được việc đó."
+    - "Giữ bucket ở chế độ riêng tư; cấp quyền theo từng object bằng URL có chữ ký thời hạn ngắn."
+    - "Kiểm tra kích thước và loại trước khi cấp URL tải lên, và xác minh object đã lưu sau khi tải lên."
+    - "Đặt phiên bản hoặc hash vào URL tài nguyên công khai thay vì xóa cache."
+    - "Dọn multipart upload chưa hoàn tất và các bản xuất cũ bằng lifecycle rule."
+  takeaways:
+    - "Tải lên: presigned URL cho tệp nhỏ, presigned multipart upload cho tệp lớn, rồi một sự kiện để bắt đầu xử lý."
+    - "Tải xuống và xuất dữ liệu: tạo ở nền, lưu trong object storage, cấp presigned GET URL."
+    - "Tài nguyên công khai và media: object storage làm origin, CDN phía trước, thời gian cache dài với URL có dấu vân tay."
+  note: "Giới hạn cụ thể thay đổi theo thời gian và khác nhau giữa các nhà cung cấp; các con số S3 ở đây lấy từ Amazon S3 User Guide ('Amazon S3 multipart upload limits' và 'Download and upload objects with presigned URLs'), là nơi nên kiểm tra trước khi trích dẫn."
+examples:
+  - title: Presigned URL để tải lên
+    description: "API kiểm tra request, ghi nhận upload và trả về URL 15 phút cho một object."
+    code: presignedUpload
+  - title: Multipart upload cho tệp lớn
+    description: "Bắt đầu, tải các phần song song bằng presigned URL, tiếp tục bằng ListParts, rồi hoàn tất."
+    code: multipartUpload
+  - title: Header cache cho tài nguyên và phản hồi API
+    description: "Tài nguyên có dấu vân tay được cache một năm; nội dung thay đổi được TTL ngắn và ETag."
+    code: cacheHeaders
+pitfalls:
+  - title: Tải lên qua application server
+    why: "Upload lớn giữ thread và kết nối trong nhiều phút, có thể bị đệm trong bộ nhớ, và chạm timeout cùng giới hạn kích thước body của proxy."
+    fix: "Để client tải thẳng lên object storage bằng presigned URL."
+    code: presignedUpload
+  - title: Lưu tệp trong database
+    why: "Cột nhị phân lớn làm phình database, làm chậm backup và replication, và dùng loại lưu trữ đắt nhất cho dữ liệu kém cấu trúc nhất."
+    fix: "Lưu byte trong object storage và chỉ lưu key cùng metadata trong database."
+  - title: Tin vào tên và loại tệp do client gửi
+    why: "Một tệp tên photo.jpg có thể chứa HTML hoặc tệp thực thi, và đường dẫn trong tên có thể ghi đè tệp khác."
+    fix: "Tạo key lưu trữ ở server, kiểm tra loại nội dung thật, quét tệp tải lên, và phục vụ nội dung người dùng từ một domain riêng."
+  - title: Xóa cache CDN mỗi lần thay đổi
+    why: "Lệnh xóa cần thời gian để tới mọi edge, có thể bị giới hạn hoặc tính phí, và người dùng vẫn có thể thấy nội dung cũ trong lúc đó."
+    fix: "Dùng URL có phiên bản hoặc hash nội dung, để mỗi thay đổi đơn giản là một URL mới."
+    code: cacheHeaders
+useCases:
+  - title: Nền tảng tải video
+    scenario: "Người dùng tải lên video vài gigabyte từ kết nối di động không ổn định."
+    why: "Multipart upload với presigned URL cho từng phần cho phép ứng dụng tiếp tục sau khi mất kết nối, và sự kiện upload hoàn tất khởi động việc chuyển mã."
+    code: multipartUpload
+  - title: Ảnh thương mại điện tử toàn cầu
+    scenario: "Ảnh sản phẩm phải tải nhanh cho khách hàng ở nhiều châu lục."
+    why: "Ảnh được thay đổi kích thước thành nhiều định dạng và được CDN phục vụ từ các điểm edge gần từng khách hàng."
+    code: cacheHeaders
+  - title: Tài liệu riêng tư
+    scenario: "Hóa đơn và hợp đồng chỉ được tải xuống bởi chủ sở hữu."
+    why: "Bucket giữ riêng tư, và sau khi kiểm tra quyền, API trả về presigned GET URL hết hạn sau vài phút."
+    code: presignedUpload
+questions:
+  common:
+    - question: Bạn xử lý thế nào khi người dùng tải lên một tệp rất lớn (vài GB)?
+      answer:
+        - "Không gửi tệp qua app server. Client xin API một phiên upload và nhận các pre-signed URL, rồi tải thẳng lên object storage (S3, GCS, Azure Blob)."
+        - "Tải lên theo từng phần (multipart upload, ví dụ mỗi phần 5–100 MB), nhiều phần song song. Phần nào lỗi thì chỉ thử lại phần đó, và sau khi mất kết nối, client hỏi những phần nào đã tới rồi tiếp tục từ đó."
+        - "Gửi checksum cho từng phần và cho cả tệp để server kiểm tra tính toàn vẹn; hash của tệp còn giúp loại bỏ trùng lặp."
+        - "Khi client gọi `complete`, đánh dấu upload đã xong trong database và phát một event; worker sau đó quét virus, tạo thumbnail hoặc chuyển mã bất đồng bộ, và trạng thái chuyển từ `processing` sang `ready`."
+        - "Áp giới hạn kích thước và hạn mức, kiểm tra loại tệp thật, và dọn các upload bị bỏ dở bằng một tác vụ định kỳ."
+    - question: Bạn cho người dùng tải xuống hoặc xuất một báo cáo hay bộ dữ liệu rất lớn thế nào?
+      answer:
+        - "Không tạo tệp trong request. Trả về `202 Accepted` kèm job id, và tạo tệp trong một worker chạy nền."
+        - "Worker đọc dữ liệu từ database theo lô (cursor hoặc keyset pagination) và ghi dạng stream vào object storage, nên bộ nhớ không tăng."
+        - "Khi tệp sẵn sàng, báo cho người dùng (email, thông báo trong ứng dụng, hoặc endpoint trạng thái để họ hỏi lại) và đưa một pre-signed URL có thời hạn để tải."
+        - "Tải từ storage hoặc CDN hỗ trợ range request, nên tải bị đứt có thể tiếp tục. Xóa các bản xuất cũ bằng lifecycle rule."
+    - question: Bạn nhập một tệp CSV có hàng triệu dòng thế nào?
+      answer:
+        - "Tải tệp lên object storage trước, rồi xử lý bất đồng bộ trong một job, không bao giờ trong HTTP request."
+        - "Đọc và phân tích tệp theo từng dòng, ghi theo lô (ví dụ 1.000 dòng mỗi lần insert, hoặc công cụ nạp hàng loạt của database như `COPY`), không insert từng dòng một."
+        - "Kiểm tra từng dòng và gom lỗi vào một báo cáo thay vì làm hỏng cả lần nhập ở dòng lỗi đầu tiên."
+        - "Theo dõi tiến độ (số dòng xong, số dòng lỗi) và cho phép job chạy lại: lưu vị trí đã xử lý cuối cùng, và làm cho thao tác ghi idempotent (upsert theo khóa tự nhiên) để chạy lại một phần là an toàn."
+        - "Nạp vào bảng tạm (staging) trước nếu dữ liệu cần được kiểm tra hoặc gộp trước khi hiển thị."
+    - question: Bạn phân phối ảnh và video nhanh cho người dùng khắp thế giới thế nào?
+      answer:
+        - "Lưu bản gốc trong object storage và phân phối qua CDN, để người dùng tải từ điểm edge gần họ, và origin chỉ bị gọi khi cache miss."
+        - "Dùng thời gian cache dài với tên tệp có phiên bản (hash nội dung trong URL), để tệp thay đổi có URL mới thay vì phải xóa cache."
+        - "Tạo nhiều kích thước và định dạng hiện đại (WebP, AVIF) cho ảnh; với video, chuyển mã thành nhiều bitrate và stream bằng HLS hoặc DASH để trình phát thích ứng với đường truyền."
+        - "Với nội dung riêng tư, dùng signed URL hoặc signed cookie có thời hạn."
+  deep:
+    - question: Vì sao không lưu tệp tải lên trong database?
+      answer:
+        - "Dữ liệu nhị phân lớn làm phình bảng, backup và luồng replication, và dùng lưu trữ cùng I/O đắt tiền của database cho dữ liệu không bao giờ được truy vấn theo nội dung."
+        - "Object storage rẻ hơn tính theo gigabyte, mở rộng không giới hạn, và phục vụ byte trực tiếp cho client và CDN qua presigned URL."
+        - "Giữ metadata (chủ sở hữu, key, kích thước, trạng thái) trong database, nơi nó có thể được truy vấn và join."
+      code: presignedUpload
+    - question: Multipart upload có thể gặp vấn đề gì, và bạn xử lý thế nào?
+      answer:
+        - "Upload bị bỏ dở để lại các phần trong storage bị tính phí nhưng không hiện ra như object; lifecycle rule với AbortIncompleteMultipartUpload xóa chúng."
+        - "Các phần phải tuân theo giới hạn (S3: tối thiểu 5 MiB trừ phần cuối, tối đa 10.000 phần), nên kích thước phần phải tăng theo kích thước tệp."
+        - "Client phải giữ ETag và số thứ tự của từng phần để hoàn tất upload; sau crash nó có thể lấy lại bằng ListParts."
+      code: multipartUpload

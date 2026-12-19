@@ -1,3 +1,0 @@
-# English text. Format: content/schema/lesson.schema.json
-title: "Reliability & Consistency"
-description: "Idempotency, failing dependencies, concurrent edits and consistent data."

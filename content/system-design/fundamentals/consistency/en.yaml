@@ -1,0 +1,98 @@
+# English text. Format: content/schema/lesson.schema.json
+title: "Consistency"
+description: "CAP, eventual consistency, concurrent updates and distributed transactions."
+reminder: "Consistency is about what readers see when data is copied or changed concurrently. The CAP theorem says that during a network partition a replicated system must choose between consistency (refuse some requests) and availability (answer with possibly stale data). Inside one database, prevent lost updates with optimistic locking (a version column) or pessimistic locking (`SELECT … FOR UPDATE`). Across services, avoid distributed transactions; use sagas with compensating actions and the outbox pattern."
+explanation:
+  intro: "As soon as data lives in more than one place (replicas, caches, several services) or is changed by several requests at once, you must decide what guarantees readers and writers get, and pay for stronger guarantees with latency or availability."
+  details:
+    - "Consistency models, from strong to weak: linearizability (every read sees the latest completed write, as if there were one copy), causal consistency (operations that depend on each other are seen in order), and eventual consistency (replicas converge if writes stop, but reads may be stale meanwhile). Useful guarantees in between are read-your-writes and monotonic reads."
+    - "CAP: Eric Brewer's conjecture, proved by Gilbert and Lynch in 2002. Network partitions cannot be ruled out, so the real choice is what to do during one: stay consistent (CP: reject or block requests that cannot reach a majority) or stay available (AP: answer from local data, possibly stale, and reconcile later). PACELC (Abadi) adds that even without partitions, there is a trade-off between latency and consistency."
+    - "Quorums: in a leaderless replicated store with N replicas, a write waits for W acknowledgements and a read asks R replicas. With R + W > N, every read set overlaps every write set, so a read sees the latest acknowledged write in normal operation (the approach used by Dynamo-style databases such as Cassandra)."
+    - "Concurrent updates in one database: two transactions that read a value, change it and write it back can overwrite each other (a lost update). Fix it with an atomic update (`SET stock = stock - 1 WHERE stock > 0`), optimistic locking (a version column checked on update, retry on conflict) or pessimistic locking (`SELECT … FOR UPDATE`, others wait)."
+    - "Across services: two-phase commit (2PC) makes several databases commit atomically, but participants block while the coordinator is down, and many brokers and NoSQL stores do not support it. The common alternative is a saga (Garcia-Molina and Salem, 1987): a sequence of local transactions, each with a compensating action that undoes it if a later step fails."
+  rules:
+    - "Decide, per piece of data, how stale it may be and what happens during a failure."
+    - "Use the database's atomic operations and constraints before application-level locking."
+    - "Prefer optimistic locking for low contention, pessimistic locking for hot rows that conflict often."
+    - "Across services, use sagas with idempotent steps and compensations, plus the outbox pattern for events."
+  takeaways:
+    - "Money, inventory and unique usernames need strong consistency at the point of decision."
+    - "Feeds, counters, recommendations and search indexes usually tolerate eventual consistency."
+    - "Design the user experience for eventual consistency: show a pending state instead of pretending a change is already everywhere."
+  note: "Martin Kleppmann's Designing Data-Intensive Applications (chapters 5, 7 and 9) is the standard reference for replication, transactions and consistency models, and explains why 'C' in ACID and 'C' in CAP mean different things."
+examples:
+  - title: Optimistic locking with @Version
+    description: "A conflicting update fails instead of silently overwriting, and the operation is retried with fresh data."
+    code: optimisticLocking
+  - title: Pessimistic locking for a transfer
+    description: "Rows are locked with SELECT … FOR UPDATE, in a fixed order to avoid deadlocks."
+    code: pessimisticLocking
+  - title: A saga with compensations
+    description: "Payment and inventory are separate services; a failure later in the flow undoes the earlier steps."
+    code: saga
+pitfalls:
+  - title: Read-modify-write without protection
+    why: "Two requests read the same value, both modify it, and the last write wins, losing the other change (lost update)."
+    fix: "Use an atomic conditional update, optimistic locking, or a row lock."
+    code: optimisticLocking
+  - title: Locking rows in different orders
+    why: "Transaction A locks row 1 then 2, transaction B locks 2 then 1; each waits for the other, and the database aborts one as a deadlock."
+    fix: "Always acquire locks in a consistent order, and keep transactions short."
+    code: pessimisticLocking
+  - title: Assuming a distributed transaction across services
+    why: "Calling service A and then service B inside one local @Transactional does not make B's changes roll back if A's commit fails."
+    fix: "Model the flow as a saga with compensating actions, and publish events with an outbox."
+    code: saga
+  - title: Non-idempotent compensations
+    why: "Compensations are retried after failures; a refund that runs twice pays the customer twice."
+    fix: "Give every step and compensation an idempotency key."
+useCases:
+  - title: Selling the last item in stock
+    scenario: "Many buyers try to buy the last few units at the same time."
+    why: "A conditional update or optimistic locking guarantees stock never goes below zero, and losers get a clear 'sold out'."
+    code: optimisticLocking
+  - title: Bank transfer within one database
+    scenario: "Money moves between two accounts stored in the same database."
+    why: "One local ACID transaction with row locks keeps both balances correct."
+    code: pessimisticLocking
+  - title: Order placement across microservices
+    scenario: "Orders, payments and inventory are owned by different services with their own databases."
+    why: "A saga coordinates the local transactions and compensates (refund, release stock) when a step fails."
+    code: saga
+questions:
+  common:
+    - question: Explain the CAP theorem.
+      answer:
+        - "A replicated system cannot guarantee both consistency (linearizability) and availability while a network partition separates its nodes."
+        - "Partitions happen, so the practical choice is: during a partition, reject some requests to stay consistent (CP), or keep answering with possibly stale data (AP)."
+        - "Without a partition, a system can have both; the trade-off then is latency versus consistency (PACELC)."
+    - question: How would you handle two users editing the same record at the same time?
+      answer:
+        - "Optimistic locking: store a version; an update with an old version fails, and the user or code retries with fresh data. Good for low contention, as in most forms."
+        - "Pessimistic locking: lock the row while editing (`SELECT … FOR UPDATE`), others wait. Good for hot rows with frequent conflicts, but locks must be short."
+        - "For simple counters, an atomic update (`SET qty = qty - 1 WHERE qty > 0`) avoids the problem entirely."
+      code: optimisticLocking
+    - question: How do you keep data consistent across two services or databases?
+      answer:
+        - "Avoid two-phase commit across services: it blocks on coordinator failure and couples the services."
+        - "Use a saga: a sequence of local transactions, with a compensating action for each step if a later one fails."
+        - "Publish events with the transactional outbox, and make every step idempotent because messages are redelivered."
+        - "Accept eventual consistency and show intermediate states (such as 'payment pending') to users."
+      code: saga
+    - question: What is eventual consistency?
+      answer:
+        - "If no new updates are made, all replicas eventually return the same value."
+        - "Meanwhile, reads may return stale data, and different replicas may disagree."
+        - "It allows high availability and low latency, and is fine for data like feeds, likes and search indexes, but not for decisions like charging money."
+  deep:
+    - question: What is the difference between optimistic and pessimistic locking, and when do you choose each?
+      answer:
+        - "Optimistic: no lock while reading; on write, check that the version did not change, otherwise fail and retry. Cheap when conflicts are rare, wasteful when they are frequent."
+        - "Pessimistic: lock the data when reading so others wait. Prevents conflicts up front, but reduces concurrency and risks deadlocks and long waits."
+        - "Choose optimistic for typical web edits with rare conflicts; pessimistic for short, high-contention operations such as decrementing a hot balance."
+      code: pessimisticLocking
+    - question: Orchestration or choreography for a saga?
+      answer:
+        - "Orchestration: a central orchestrator tells each service what to do and triggers compensations. The flow is explicit and easy to follow; the orchestrator is extra code and a central dependency."
+        - "Choreography: services react to each other's events with no central controller. Loosely coupled, but the overall flow is implicit and hard to trace as it grows."
+        - "Orchestration (often with a workflow engine such as Temporal or Camunda) is usually preferred for flows with more than a few steps."

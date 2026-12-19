@@ -1,0 +1,98 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: "Tính nhất quán"
+description: "CAP, nhất quán cuối cùng, cập nhật đồng thời và giao dịch phân tán."
+reminder: "Tính nhất quán là về việc người đọc thấy gì khi dữ liệu được sao chép hoặc bị thay đổi đồng thời. Định lý CAP nói rằng khi có phân mảnh mạng, hệ thống có bản sao phải chọn giữa nhất quán (từ chối một số request) và sẵn sàng (trả lời với dữ liệu có thể cũ). Trong một database, ngăn mất cập nhật bằng optimistic locking (cột version) hoặc pessimistic locking (`SELECT … FOR UPDATE`). Giữa các service, tránh transaction phân tán; dùng saga với hành động bù trừ và mẫu outbox."
+explanation:
+  intro: "Ngay khi dữ liệu nằm ở nhiều nơi (replica, cache, nhiều service) hoặc bị nhiều request thay đổi cùng lúc, bạn phải quyết định người đọc và người ghi nhận được đảm bảo gì, và trả giá cho đảm bảo mạnh hơn bằng độ trễ hoặc tính sẵn sàng."
+  details:
+    - "Các mô hình nhất quán, từ mạnh tới yếu: linearizability (mọi lượt đọc thấy thao tác ghi hoàn tất mới nhất, như thể chỉ có một bản), causal consistency (các thao tác phụ thuộc nhau được thấy đúng thứ tự), và eventual consistency (các replica hội tụ nếu ngừng ghi, nhưng trong lúc đó lượt đọc có thể cũ). Các đảm bảo hữu ích ở giữa là read-your-writes và monotonic reads."
+    - "CAP: giả thuyết của Eric Brewer, được Gilbert và Lynch chứng minh năm 2002. Không thể loại trừ phân mảnh mạng, nên lựa chọn thật sự là làm gì khi nó xảy ra: giữ nhất quán (CP: từ chối hoặc chặn request không tới được đa số) hoặc giữ sẵn sàng (AP: trả lời từ dữ liệu cục bộ, có thể cũ, rồi hòa giải sau). PACELC (Abadi) bổ sung rằng ngay cả khi không có phân mảnh, vẫn có đánh đổi giữa độ trễ và nhất quán."
+    - "Quorum: trong kho dữ liệu không có leader với N replica, thao tác ghi chờ W xác nhận và lượt đọc hỏi R replica. Với R + W > N, mọi tập đọc giao với mọi tập ghi, nên lượt đọc thấy thao tác ghi đã xác nhận mới nhất trong điều kiện bình thường (cách các database kiểu Dynamo như Cassandra sử dụng)."
+    - "Cập nhật đồng thời trong một database: hai transaction cùng đọc một giá trị, sửa rồi ghi lại có thể ghi đè lẫn nhau (lost update). Sửa bằng cập nhật nguyên tử (`SET stock = stock - 1 WHERE stock > 0`), optimistic locking (cột version được kiểm tra khi cập nhật, thử lại khi xung đột) hoặc pessimistic locking (`SELECT … FOR UPDATE`, bên khác phải chờ)."
+    - "Giữa các service: two-phase commit (2PC) làm cho nhiều database commit nguyên tử, nhưng các bên tham gia bị chặn khi coordinator sập, và nhiều broker cùng kho NoSQL không hỗ trợ nó. Giải pháp thay thế phổ biến là saga (Garcia-Molina và Salem, 1987): một chuỗi transaction cục bộ, mỗi cái có hành động bù trừ để hoàn tác nếu bước sau thất bại."
+  rules:
+    - "Quyết định, cho từng loại dữ liệu, nó được cũ đến mức nào và chuyện gì xảy ra khi có sự cố."
+    - "Dùng thao tác nguyên tử và ràng buộc của database trước khi dùng khóa ở tầng ứng dụng."
+    - "Ưu tiên optimistic locking khi ít tranh chấp, pessimistic locking cho các dòng nóng thường xung đột."
+    - "Giữa các service, dùng saga với các bước và hành động bù trừ idempotent, cộng với mẫu outbox cho sự kiện."
+  takeaways:
+    - "Tiền, tồn kho và tên người dùng duy nhất cần nhất quán mạnh tại điểm ra quyết định."
+    - "Feed, bộ đếm, gợi ý và chỉ mục tìm kiếm thường chịu được nhất quán cuối cùng."
+    - "Thiết kế trải nghiệm người dùng cho nhất quán cuối cùng: hiển thị trạng thái đang xử lý thay vì giả vờ thay đổi đã có ở khắp nơi."
+  note: "Cuốn Designing Data-Intensive Applications của Martin Kleppmann (chương 5, 7 và 9) là tài liệu tham khảo chuẩn về replication, transaction và mô hình nhất quán, và giải thích vì sao chữ 'C' trong ACID và chữ 'C' trong CAP mang nghĩa khác nhau."
+examples:
+  - title: Optimistic locking với @Version
+    description: "Cập nhật xung đột sẽ thất bại thay vì âm thầm ghi đè, và thao tác được thử lại với dữ liệu mới."
+    code: optimisticLocking
+  - title: Pessimistic locking cho chuyển khoản
+    description: "Các dòng bị khóa bằng SELECT … FOR UPDATE, theo thứ tự cố định để tránh deadlock."
+    code: pessimisticLocking
+  - title: Saga với hành động bù trừ
+    description: "Thanh toán và tồn kho là các service riêng; thất bại ở bước sau hoàn tác các bước trước."
+    code: saga
+pitfalls:
+  - title: Đọc-sửa-ghi không được bảo vệ
+    why: "Hai request đọc cùng một giá trị, cùng sửa nó, và thao tác ghi sau cùng thắng, làm mất thay đổi kia (lost update)."
+    fix: "Dùng cập nhật có điều kiện nguyên tử, optimistic locking, hoặc khóa dòng."
+    code: optimisticLocking
+  - title: Khóa các dòng theo thứ tự khác nhau
+    why: "Transaction A khóa dòng 1 rồi 2, transaction B khóa 2 rồi 1; mỗi bên chờ bên kia, và database hủy một bên vì deadlock."
+    fix: "Luôn lấy khóa theo một thứ tự thống nhất, và giữ transaction ngắn."
+    code: pessimisticLocking
+  - title: Tưởng có transaction phân tán giữa các service
+    why: "Gọi service A rồi service B trong một @Transactional cục bộ không làm cho thay đổi của B được rollback nếu commit của A thất bại."
+    fix: "Mô hình hóa luồng thành saga với hành động bù trừ, và phát sự kiện bằng outbox."
+    code: saga
+  - title: Hành động bù trừ không idempotent
+    why: "Hành động bù trừ bị thử lại sau sự cố; một lệnh hoàn tiền chạy hai lần trả tiền cho khách hai lần."
+    fix: "Gán idempotency key cho mọi bước và mọi hành động bù trừ."
+useCases:
+  - title: Bán món hàng cuối cùng trong kho
+    scenario: "Nhiều người mua cố mua vài đơn vị cuối cùng cùng lúc."
+    why: "Cập nhật có điều kiện hoặc optimistic locking đảm bảo tồn kho không bao giờ âm, và người thua nhận thông báo 'hết hàng' rõ ràng."
+    code: optimisticLocking
+  - title: Chuyển khoản trong một database
+    scenario: "Tiền chuyển giữa hai tài khoản lưu trong cùng một database."
+    why: "Một transaction ACID cục bộ với khóa dòng giữ cả hai số dư đúng."
+    code: pessimisticLocking
+  - title: Đặt hàng qua nhiều microservice
+    scenario: "Đơn hàng, thanh toán và tồn kho thuộc các service khác nhau với database riêng."
+    why: "Saga điều phối các transaction cục bộ và bù trừ (hoàn tiền, trả lại hàng) khi một bước thất bại."
+    code: saga
+questions:
+  common:
+    - question: Giải thích định lý CAP.
+      answer:
+        - "Một hệ thống có bản sao không thể đảm bảo cả nhất quán (linearizability) lẫn sẵn sàng khi phân mảnh mạng tách các node của nó."
+        - "Phân mảnh có xảy ra, nên lựa chọn thực tế là: khi có phân mảnh, từ chối một số request để giữ nhất quán (CP), hoặc tiếp tục trả lời với dữ liệu có thể cũ (AP)."
+        - "Khi không có phân mảnh, hệ thống có thể có cả hai; lúc đó đánh đổi là độ trễ với nhất quán (PACELC)."
+    - question: Bạn xử lý thế nào khi hai người dùng sửa cùng một bản ghi cùng lúc?
+      answer:
+        - "Optimistic locking: lưu một version; cập nhật với version cũ sẽ thất bại, và người dùng hoặc code thử lại với dữ liệu mới. Tốt khi ít tranh chấp, như phần lớn biểu mẫu."
+        - "Pessimistic locking: khóa dòng khi đang sửa (`SELECT … FOR UPDATE`), bên khác phải chờ. Tốt cho dòng nóng hay xung đột, nhưng khóa phải ngắn."
+        - "Với bộ đếm đơn giản, cập nhật nguyên tử (`SET qty = qty - 1 WHERE qty > 0`) tránh hẳn vấn đề."
+      code: optimisticLocking
+    - question: Làm sao giữ dữ liệu nhất quán giữa hai service hoặc hai database?
+      answer:
+        - "Tránh two-phase commit giữa các service: nó bị chặn khi coordinator sập và làm các service phụ thuộc chặt vào nhau."
+        - "Dùng saga: một chuỗi transaction cục bộ, với hành động bù trừ cho mỗi bước nếu bước sau thất bại."
+        - "Phát sự kiện bằng transactional outbox, và làm cho mọi bước idempotent vì message có thể được giao lại."
+        - "Chấp nhận nhất quán cuối cùng và hiển thị trạng thái trung gian (như 'đang chờ thanh toán') cho người dùng."
+      code: saga
+    - question: Nhất quán cuối cùng (eventual consistency) là gì?
+      answer:
+        - "Nếu không có cập nhật mới, mọi replica cuối cùng sẽ trả về cùng một giá trị."
+        - "Trong lúc đó, lượt đọc có thể trả dữ liệu cũ, và các replica có thể khác nhau."
+        - "Nó cho phép tính sẵn sàng cao và độ trễ thấp, phù hợp cho dữ liệu như feed, lượt thích và chỉ mục tìm kiếm, nhưng không cho quyết định như trừ tiền."
+  deep:
+    - question: Optimistic và pessimistic locking khác nhau thế nào, và khi nào chọn cái nào?
+      answer:
+        - "Optimistic: không khóa khi đọc; khi ghi, kiểm tra version không đổi, nếu đổi thì thất bại và thử lại. Rẻ khi xung đột hiếm, lãng phí khi xung đột thường xuyên."
+        - "Pessimistic: khóa dữ liệu khi đọc để bên khác chờ. Ngăn xung đột từ đầu, nhưng giảm mức đồng thời và có nguy cơ deadlock và chờ lâu."
+        - "Chọn optimistic cho các thao tác sửa web thông thường ít xung đột; pessimistic cho thao tác ngắn, tranh chấp cao như trừ một số dư nóng."
+      code: pessimisticLocking
+    - question: Orchestration hay choreography cho saga?
+      answer:
+        - "Orchestration: một orchestrator trung tâm bảo từng service phải làm gì và kích hoạt hành động bù trừ. Luồng rõ ràng, dễ theo dõi; orchestrator là code thêm và là một phụ thuộc trung tâm."
+        - "Choreography: các service phản ứng với sự kiện của nhau mà không có bộ điều khiển trung tâm. Ít phụ thuộc, nhưng luồng tổng thể ngầm định và khó lần theo khi lớn dần."
+        - "Orchestration (thường với workflow engine như Temporal hay Camunda) thường được ưu tiên cho luồng có nhiều hơn vài bước."

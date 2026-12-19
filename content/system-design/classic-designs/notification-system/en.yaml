@@ -1,0 +1,92 @@
+# English text. Format: content/schema/lesson.schema.json
+title: "Notification System"
+description: "Design push, email and SMS notifications at scale."
+reminder: "Services call a notification API with a recipient, a template and channels. The notification service checks user preferences and rate limits, then puts one job per channel on separate queues. Channel workers render the message and send it through third-party providers: APNs for iOS, FCM for Android, an email service, an SMS gateway. Delivery is at-least-once with retries, backoff and a dead-letter queue, deduplicated by a notification id, and every attempt is logged for tracking."
+explanation:
+  intro: "Requirements to clarify: which channels (mobile push, email, SMS, in-app)? Transactional (password reset, order shipped) or marketing? Volume (for example millions per day) and latency (soft real time: seconds are fine)? User preferences and opt-outs, templates and localization, delivery tracking."
+  details:
+    - "Providers: the system does not deliver to phones itself. iOS push goes through Apple Push Notification service (APNs), Android through Firebase Cloud Messaging (FCM), email through a provider such as Amazon SES or SendGrid, and SMS through a gateway such as Twilio. Each needs credentials, and devices register a token that the system stores per user and device."
+    - "Flow: calling services send a request to the notification service, which validates it, applies user settings (opt-outs, quiet hours) and per-user rate limits, and enqueues one job per channel. Separate queues per channel isolate failures: an SMS provider outage does not block push notifications."
+    - "Workers: channel workers render templates (localized), call the provider, and record the result. Transient errors are retried with exponential backoff; permanent errors (an invalid device token) remove the token; messages that keep failing go to a dead-letter queue."
+    - "Reliability: jobs are persisted in a durable queue so nothing is lost if a worker crashes. Delivery is at-least-once, so each notification carries an id and workers skip ids that were already sent, avoiding duplicates."
+    - "Tracking and analytics: log each state (queued, sent, delivered, opened, clicked, failed) for debugging and to measure engagement; providers report some of these through callbacks."
+    - "Bulk sends: a campaign to millions of users is split into batches by a scheduler and fed to the queues at a controlled rate, so it neither exceeds provider limits nor starves transactional notifications (give those a separate, higher-priority queue)."
+  rules:
+    - "Respect user preferences and legal opt-outs before sending anything."
+    - "Use separate queues per channel and per priority."
+    - "Retry transient failures with backoff; never retry invalid tokens or bad requests."
+    - "Deduplicate by notification id, because delivery is at-least-once."
+    - "Rate limit per user, so a bug or a campaign cannot spam someone."
+  takeaways:
+    - "The core design is an API, preference checks, queues per channel, workers and third-party providers."
+    - "Most of the difficulty is reliability: retries, deduplication, dead letters and monitoring of providers."
+    - "Transactional notifications must never wait behind marketing campaigns."
+  note: "This design follows chapter 10 ('Design a Notification System') of Alex Xu's System Design Interview, Volume 1. Exact provider limits and payload formats change, so check the APNs, FCM and email or SMS provider documentation when you build one."
+examples:
+  - title: Accepting a notification request
+    description: "Deduplicate by id, apply preferences and per-user limits, then enqueue a job per channel."
+    code: sendNotification
+  - title: A push worker
+    description: "Render per device, send via APNs or FCM, drop invalid tokens, retry transient errors."
+    code: pushWorker
+pitfalls:
+  - title: Sending synchronously inside the user request
+    why: "A slow or failing provider makes the original request slow or fail, and failed sends are lost."
+    fix: "Enqueue jobs and send from workers with retries."
+    code: sendNotification
+  - title: One queue for every channel and priority
+    why: "A provider outage or a large campaign backs up the queue, delaying password-reset codes behind marketing emails."
+    fix: "Separate queues per channel and a high-priority queue for transactional messages."
+    code: sendNotification
+  - title: Retrying everything
+    why: "Retrying invalid device tokens or malformed requests wastes capacity and can get the sender throttled by the provider."
+    fix: "Classify errors: retry only transient ones, remove invalid tokens, dead-letter the rest."
+    code: pushWorker
+  - title: No deduplication
+    why: "Worker retries and redelivered messages send the same notification twice."
+    fix: "Give each notification an id and record what has been sent per id and device."
+    code: pushWorker
+useCases:
+  - title: Transactional messages
+    scenario: "Order confirmations, password resets and one-time codes."
+    why: "A high-priority queue, retries and delivery tracking make sure they arrive quickly and are auditable."
+    code: sendNotification
+  - title: Marketing campaigns
+    scenario: "A promotion is sent to five million users."
+    why: "Batching and rate-controlled enqueuing keep within provider limits without affecting transactional traffic."
+  - title: Alerts from monitoring systems
+    scenario: "On-call engineers must be paged by push, SMS and phone when production breaks."
+    why: "Multiple channels with retries and escalation are the same design."
+    code: pushWorker
+questions:
+  common:
+    - question: Walk me through the design of a notification system.
+      answer:
+        - "Services call a notification API with user, template, parameters and channels."
+        - "The notification service checks preferences, opt-outs and per-user rate limits, then enqueues one job per channel."
+        - "Channel workers render the message and send it through APNs, FCM, an email provider or an SMS gateway, retrying transient errors."
+        - "Every attempt is logged so delivery can be tracked and debugged."
+      code: sendNotification
+    - question: How do you make sure notifications are not lost or sent twice?
+      answer:
+        - "Persist jobs in a durable queue and acknowledge only after sending, so crashes cause retries, not loss."
+        - "Retry transient failures with exponential backoff, and move repeated failures to a dead-letter queue."
+        - "Give each notification an id and skip ids already sent, since at-least-once delivery creates duplicates."
+      code: pushWorker
+    - question: How do you send a notification to 10 million users?
+      answer:
+        - "Do not loop in one request: a scheduler splits the audience into batches and enqueues them over time."
+        - "Workers scale horizontally and send at a rate within the providers' limits."
+        - "Campaign traffic uses its own lower-priority queue, so transactional notifications are never delayed."
+  deep:
+    - question: How do you handle a third-party provider outage?
+      answer:
+        - "Jobs stay in the queue and are retried with backoff, so nothing is lost while the provider is down."
+        - "Separate queues per channel keep other channels working."
+        - "For critical messages, fail over to a second provider (for example another SMS gateway), or fall back to another channel."
+    - question: How do device tokens work for mobile push?
+      answer:
+        - "The app registers with APNs or FCM, receives a device token, and sends it to your backend, which stores it per user and device."
+        - "Notifications are sent to the provider addressed by that token; a user with several devices has several tokens."
+        - "Tokens change or become invalid (app reinstalled or uninstalled); remove tokens the provider rejects and accept updates from the app."
+      code: pushWorker

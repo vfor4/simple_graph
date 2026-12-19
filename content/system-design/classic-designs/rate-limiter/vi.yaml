@@ -1,0 +1,85 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: "Bộ giới hạn tốc độ"
+description: "Thiết kế bộ giới hạn tốc độ dùng chung cho nhiều API server."
+reminder: "Đặt bộ giới hạn trước API (API gateway hoặc middleware), nhận diện từng client (API key, user id, IP), tìm quy tắc khớp, và kiểm tra bộ đếm trong kho dùng chung như Redis bằng Lua script nguyên tử. Dùng token bucket hoặc sliding window counter; từ chối bằng 429 kèm Retry-After. Thảo luận chuyện gì xảy ra khi Redis chậm hoặc sập (fail open hay closed), và giới hạn hoạt động thế nào giữa các vùng."
+explanation:
+  intro: "Yêu cầu cần làm rõ: phía client hay phía server (phía server); giới hạn theo user, IP hay API key; bao nhiêu quy tắc và thay đổi thường xuyên thế nào; môi trường phân tán với nhiều API server; độ trễ thêm vào rất thấp; đủ chính xác, nhưng không nhất thiết tuyệt đối; client phải được báo là đã bị giới hạn."
+  details:
+    - "Vị trí: API gateway hoặc tầng middleware trong mỗi service thấy mọi request trước khi logic nghiệp vụ chạy, nên request bị từ chối rất rẻ. Gateway được quản lý (ví dụ Amazon API Gateway) đã có sẵn throttling; cần bộ giới hạn tự viết cho các quy tắc riêng của nghiệp vụ."
+    - "Quy tắc: lưu dưới dạng cấu hình (endpoint, loại khóa, gói, giới hạn, cửa sổ), cache trong mọi instance của bộ giới hạn và làm mới định kỳ, nên giới hạn thay đổi mà không cần deploy code. Nhiều quy tắc có thể áp cho một request: theo user, theo endpoint và giới hạn toàn cục."
+    - "Bộ đếm: giữ trong Redis vì nó nhanh, nằm trong bộ nhớ, hỗ trợ thao tác nguyên tử và hết hạn. Thuật toán chạy dưới dạng Lua script, nên việc đọc và cập nhật bộ đếm không thể xen kẽ với request của server khác."
+    - "Thuật toán: token bucket cho phép burst và cần hai giá trị mỗi khóa; sliding window counter dùng hai bộ đếm mỗi khóa và xấp xỉ sát một sliding window thật, không có burst gấp đôi giới hạn của fixed window."
+    - "Phản hồi: request được phép đi qua kèm header hạn mức tùy chọn; request bị từ chối nhận `429 Too Many Requests` và `Retry-After`. Tùy chọn, việc bị từ chối được đưa vào hàng đợi để làm sau thay vì bỏ."
+    - "Mở rộng: shard bộ đếm trên Redis cluster theo khóa; với nhiều vùng, áp giới hạn theo từng vùng hoặc đồng bộ bộ đếm bất đồng bộ, chấp nhận giới hạn toàn cục gần đúng."
+  rules:
+    - "Cập nhật bộ đếm nguyên tử; không bao giờ đọc, quyết định và ghi trong các lượt gọi riêng."
+    - "Giữ bộ giới hạn nhanh và có timeout ngắn; nó nằm trên đường đi của mọi request."
+    - "Quyết định fail-open hay fail-closed rõ ràng, theo từng quy tắc."
+    - "Làm cho quy tắc cấu hình được và quan sát được: ghi log và đếm số lần từ chối theo quy tắc."
+  takeaways:
+    - "Đặt ở rìa cùng Redis với Lua là cốt lõi của câu trả lời chuẩn."
+    - "Sliding window counter hoặc token bucket là các lựa chọn thuật toán thông thường."
+    - "Áp giới hạn theo vùng đánh đổi độ chính xác lấy độ trễ trong hệ thống nhiều vùng."
+  note: "Thiết kế này là chương 4 của System Design Interview, Volume 1 của Alex Xu; bài blog 'How we built rate limiting capable of scaling to millions of domains' của Cloudflare mô tả sliding window counter trong môi trường thật, kèm độ chính xác đo được."
+examples:
+  - title: Sliding window counter trong Redis
+    description: "Hai bộ đếm mỗi client, kết hợp với phần chồng lấn có trọng số, trong một Lua script nguyên tử."
+    code: slidingWindowCounter
+  - title: Quy tắc cấu hình được
+    description: "Quy tắc theo endpoint, loại khóa và gói, được kiểm tra từ cụ thể nhất tới chung nhất."
+    code: rules
+pitfalls:
+  - title: Race condition giữa các server
+    why: "Hai API server đọc cùng một số đếm, cả hai thấy còn chỗ cho một request, và cả hai đều cho qua."
+    fix: "Làm toàn bộ bước kiểm tra-và-cập nhật trong một Lua script hoặc lệnh nguyên tử."
+    code: slidingWindowCounter
+  - title: Bộ giới hạn trở thành nút thắt
+    why: "Mọi request chờ Redis; Redis chậm hoặc quá tải làm chậm cả API."
+    fix: "Dùng timeout ngắn, connection pool, Redis Cluster để mở rộng, và bộ giới hạn cục bộ làm dự phòng."
+  - title: Giới hạn viết cứng trong code
+    why: "Thay đổi giới hạn khi có sự cố hoặc cho một khách hàng cần sửa code và deploy."
+    fix: "Nạp quy tắc từ cấu hình và làm mới định kỳ."
+    code: rules
+useCases:
+  - title: Cùng khối xây dựng ở nơi khác
+    scenario: "Giới hạn lời gọi ra tới API bên thứ ba, hoặc số lần gửi mỗi người dùng trong hệ thống thông báo."
+    why: "Cùng thiết kế quy tắc + bộ đếm + script nguyên tử áp dụng cho mọi hạn mức dùng chung."
+    code: slidingWindowCounter
+  - title: Sản phẩm API theo gói
+    scenario: "Khách hàng free, pro và enterprise nhận hạn mức khác nhau."
+    why: "Quy tắc theo gói cho phép đội sản phẩm thay đổi giới hạn mà không cần kỹ sư."
+    code: rules
+  - title: Giới hạn bảo mật
+    scenario: "Endpoint đăng nhập, đặt lại mật khẩu và OTP là mục tiêu dò mật khẩu."
+    why: "Quy tắc chặt theo IP và theo tài khoản, fail closed, bảo vệ chúng ngay cả khi bị tấn công."
+    code: rules
+questions:
+  common:
+    - question: Bạn đặt bộ giới hạn tốc độ ở đâu?
+      answer:
+        - "Phía server, không bao giờ chỉ ở client, vì client có thể bị sửa đổi."
+        - "Trong API gateway hoặc làm middleware trước các service, để request bị từ chối không tới logic nghiệp vụ."
+        - "Với gateway được quản lý, dùng throttling của nó cho giới hạn đơn giản, và bộ giới hạn tự viết cho quy tắc nghiệp vụ."
+    - question: Vì sao dùng Redis, và tránh race condition thế nào?
+      answer:
+        - "Redis nằm trong bộ nhớ và nhanh, được mọi API server dùng chung, và hỗ trợ hết hạn cho khóa cửa sổ."
+        - "Chạy logic đọc-quyết định-cập nhật trong một Lua script (Redis thực thi script nguyên tử), hoặc dùng lệnh nguyên tử như INCR."
+        - "Gọi GET và SET riêng sẽ để các request đồng thời trên các server khác nhau cùng vượt qua bước kiểm tra."
+      code: slidingWindowCounter
+    - question: Bạn chọn thuật toán nào?
+      answer:
+        - "Token bucket khi burst ngắn chấp nhận được: đơn giản, hai giá trị mỗi khóa, dùng rộng rãi."
+        - "Sliding window counter khi giới hạn phải đúng trên mọi cửa sổ: hai bộ đếm mỗi khóa, xấp xỉ sát một sliding window chính xác."
+        - "Tránh fixed window thuần khi burst ở ranh giới lên tới gấp đôi giới hạn là vấn đề."
+      code: slidingWindowCounter
+  deep:
+    - question: Bộ giới hạn hoạt động thế nào trên nhiều data center?
+      answer:
+        - "Một Redis trung tâm duy nhất thêm độ trễ liên vùng cho mọi request, thường không chấp nhận được."
+        - "Chia giới hạn theo từng vùng, hoặc đếm cục bộ và sao chép số đếm bất đồng bộ, chấp nhận cho qua vượt mức tạm thời."
+        - "Định tuyến mỗi client về một vùng chính giữ bộ đếm của nó cục bộ và chính xác."
+    - question: Bạn giám sát và tinh chỉnh bộ giới hạn thế nào?
+      answer:
+        - "Ghi nhận request được phép và bị từ chối theo quy tắc và theo client."
+        - "Quá nhiều từ chối với lưu lượng hợp lệ nghĩa là giới hạn quá chặt; lỗi khi có burst nghĩa là có thể cần token bucket hoặc năng lực cao hơn."
+        - "Cảnh báo khi độ trễ hoặc tỷ lệ lỗi của chính bộ giới hạn tăng, vì nó nằm trên mọi request."

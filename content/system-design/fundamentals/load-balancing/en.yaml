@@ -1,0 +1,92 @@
+# English text. Format: content/schema/lesson.schema.json
+title: "Load Balancing"
+description: "Spreading traffic across servers, health checks and stateless services."
+reminder: "A load balancer spreads incoming requests across several servers, so the service can scale horizontally and survive the loss of a server. It routes only to backends that pass health checks, using an algorithm such as round robin or least connections. Layer 4 balancers route TCP/UDP connections; layer 7 balancers understand HTTP and can route by path, header or cookie. Servers should be stateless, so any of them can handle any request."
+explanation:
+  intro: "Once one server is not enough, or a single point of failure is unacceptable, you run several identical servers behind a load balancer. Clients see one address; the balancer picks a backend for each connection or request."
+  details:
+    - "Layer 4 vs layer 7: an L4 balancer (for example AWS Network Load Balancer) forwards TCP or UDP connections without reading the payload; it is very fast. An L7 balancer (AWS Application Load Balancer, NGINX, Envoy) terminates HTTP, so it can route by URL path or host, terminate TLS, add headers and retry, at a higher cost per request."
+    - "Algorithms: round robin and weighted round robin (bigger servers get more), least connections or least response time (adapt to uneven request costs), and hashing on a key such as the client IP or user id (the same client goes to the same backend). Consistent hashing keeps most keys on the same backend when backends are added or removed, which matters for caches."
+    - "Health checks: the balancer probes each backend (active checks) or watches for failed requests (passive checks), and stops sending traffic to unhealthy ones. Separate liveness (should this process be restarted?) from readiness (should it receive traffic right now?)."
+    - "Connection draining: when a backend is removed for a deploy or scale-in, the balancer stops sending new requests but lets in-flight requests finish, so deploys do not cut off users."
+    - "Statelessness: if a server keeps session data in memory, the user must always return to it (sticky sessions), and the session dies with the server. Storing sessions in a shared store such as Redis, or using signed tokens, lets any server handle any request."
+    - "The balancer itself must not be a single point of failure: managed cloud balancers are redundant across zones; self-hosted ones run as a pair with a floating IP, or behind DNS or anycast. Google's SRE book also describes client-side load balancing and subsetting, where each client talks to only a subset of backends."
+  rules:
+    - "Route only to backends that pass a readiness check."
+    - "Keep application servers stateless; put sessions, uploads and caches in shared services."
+    - "Drain connections before stopping a backend."
+    - "Run the load balancer redundantly, across availability zones."
+  takeaways:
+    - "Use an L7 balancer for HTTP services that need routing by path, TLS termination or retries; L4 for raw TCP and the highest throughput."
+    - "Use least connections or power-of-two-choices when request durations vary widely."
+    - "Use consistent hashing when the same key should reach the same backend, as with caches."
+  note: "Balancing alone does not prevent overload: if every backend is saturated, the balancer just spreads the failure. Combine it with autoscaling, rate limiting and load shedding."
+examples:
+  - title: Balancing algorithms
+    description: "Round robin, least connections, and power of two random choices."
+    code: algorithms
+  - title: Liveness, readiness and graceful shutdown
+    description: "Spring Boot Actuator probes tell the balancer when an instance may receive traffic."
+    code: healthProbes
+  - title: Stateless servers
+    description: "Shared sessions in Redis or signed tokens remove the need for sticky sessions."
+    code: statelessSession
+pitfalls:
+  - title: Sessions kept in server memory
+    why: "Users must stick to one server, load becomes uneven, and a server crash or deploy logs users out."
+    fix: "Keep sessions in Redis (Spring Session) or use signed tokens, so servers are interchangeable."
+    code: statelessSession
+  - title: A health check that only says 'process is up'
+    why: "A server whose database pool is exhausted still answers the health check, so it keeps receiving traffic and failing it."
+    fix: "Use a readiness check that reflects whether the instance can really serve, without making it so strict that a shared dependency outage marks every instance unhealthy at once."
+    code: healthProbes
+  - title: Stopping instances without draining
+    why: "Requests in flight are cut off during every deploy, and users see errors."
+    fix: "Enable graceful shutdown and connection draining, so the instance stops getting new requests and finishes the current ones."
+    code: healthProbes
+  - title: Hash modulo N for routing
+    why: "With `hash(key) % N`, adding or removing one server remaps almost every key, which empties every cache at once."
+    fix: "Use consistent hashing, which moves only about 1/N of the keys."
+useCases:
+  - title: Scaling a web API horizontally
+    scenario: "One application server handles 1,000 requests per second, and traffic is growing."
+    why: "Stateless servers behind a load balancer can be added as traffic grows and removed when it falls."
+    code: statelessSession
+  - title: Zero-downtime deploys
+    scenario: "A new version must be deployed during business hours."
+    why: "Instances are replaced one by one; readiness checks and draining keep traffic only on instances that can serve it."
+    code: healthProbes
+  - title: Routing to different services
+    scenario: "`/api/orders` and `/api/users` are served by different services behind one domain."
+    why: "An L7 balancer routes by path, so clients see one API while the backend is split into services."
+questions:
+  common:
+    - question: What does a load balancer do, and what is the difference between layer 4 and layer 7?
+      answer:
+        - "It spreads requests across several servers and stops sending traffic to unhealthy ones, giving scalability and availability."
+        - "Layer 4 routes TCP/UDP connections by address and port without reading the content: fast and protocol-agnostic."
+        - "Layer 7 understands HTTP: it can route by path, host or header, terminate TLS, and retry, at more cost per request."
+    - question: What load-balancing algorithms do you know, and when would you use each?
+      answer:
+        - "Round robin (and weighted round robin) when servers and requests are similar."
+        - "Least connections or least response time when request costs vary widely."
+        - "Hashing on a key (IP, user id) when the same client should reach the same server; consistent hashing so that adding servers moves few keys."
+      code: algorithms
+    - question: Why should servers behind a load balancer be stateless?
+      answer:
+        - "Any server can then handle any request, so the balancer can spread load evenly and remove servers freely."
+        - "With state in memory, you need sticky sessions; load becomes uneven and a crash loses the users' sessions."
+        - "Move state to shared stores: sessions in Redis, files in object storage, data in the database."
+      code: statelessSession
+  deep:
+    - question: How do health checks and connection draining work together during a deploy?
+      answer:
+        - "The instance being replaced is marked not ready, so the balancer stops sending it new requests."
+        - "Requests already in flight finish within a drain timeout, then the process shuts down."
+        - "The new instance receives traffic only after its readiness check passes, for example after warming its caches."
+      code: healthProbes
+    - question: How do you avoid the load balancer being a single point of failure?
+      answer:
+        - "Managed cloud load balancers are already distributed across availability zones."
+        - "Self-hosted balancers run as an active-passive pair sharing a virtual IP (for example with keepalived), or as several active nodes behind DNS or anycast."
+        - "Client-side load balancing (the client picks a backend from service discovery) removes the central balancer altogether for internal traffic."

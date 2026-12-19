@@ -1,0 +1,100 @@
+# English text. Format: content/schema/lesson.schema.json
+title: "Database Scaling"
+description: "Indexes, read replicas, partitioning and sharding."
+reminder: "Scale a database in steps, cheapest first: fix queries and indexes, add connection pooling and caching, scale up the machine, add read replicas for read-heavy load, partition big tables, and only then shard (split the data across several databases by a shard key). Each step adds complexity: replicas lag, and shards make cross-shard queries, joins and transactions hard."
+explanation:
+  intro: "The database is usually the hardest part of a system to scale, because it holds state. Application servers can be multiplied freely; data must be copied (replication) or split (partitioning and sharding), and both have costs."
+  details:
+    - "Start with the queries: look at the execution plan (`EXPLAIN ANALYZE` in PostgreSQL), add indexes that match the WHERE and ORDER BY clauses, avoid N+1 query patterns, and use keyset pagination instead of large OFFSETs. A connection pool (HikariCP) keeps the number of database connections small and stable."
+    - "Vertical scaling (a bigger machine) is the simplest step and often enough for a long time; its limits are cost and a single machine's maximum size."
+    - "Read replicas: the primary handles writes and streams its changes to replicas that serve reads. Replication is usually asynchronous, so replicas lag behind; a user may not see their own write if the next read goes to a replica (the read-your-writes problem). Replicas also give fast failover."
+    - "Partitioning splits one large table into smaller pieces inside one database, for example by month. PostgreSQL supports range, list and hash partitioning; queries that filter on the partition key touch only the relevant partitions, and old partitions can be dropped instantly."
+    - "Sharding splits the data across several independent databases by a shard key (user id, tenant id). Writes scale with the number of shards, but queries without the shard key must ask every shard, joins and transactions across shards are hard, and a poorly chosen key creates hot shards."
+    - "Resharding: with `hash(key) % N`, changing N moves almost every row. Systems avoid this with many small logical shards mapped onto fewer servers, a directory service, or consistent hashing, so adding capacity moves only part of the data."
+  rules:
+    - "Measure first: find the slow queries before adding hardware or replicas."
+    - "Index for the queries you run; every extra index slows down writes."
+    - "Send to replicas only the reads that tolerate lag."
+    - "Choose a shard key that is in almost every query and spreads load evenly."
+    - "Postpone sharding as long as indexes, replicas, caching and partitioning are enough."
+  takeaways:
+    - "Read-heavy load: caching plus read replicas."
+    - "Very large tables with time-based access: partitioning, and dropping or archiving old partitions."
+    - "Write volume or data size beyond one machine: sharding, or a database built to shard automatically (for example Cassandra, CockroachDB, Vitess for MySQL)."
+  note: "Schema changes on big tables need care too: use the expand-and-contract approach (add the new column, write to both, backfill in batches, switch reads, then remove the old column), so each step is backward compatible and needs no downtime."
+examples:
+  - title: Keyset pagination
+    description: "Paging by the last seen key stays fast on page 10,000, unlike OFFSET."
+    code: keysetPagination
+  - title: Routing reads to replicas
+    description: "Read-only transactions go to a replica, writes to the primary."
+    code: readReplicas
+  - title: A simple shard router
+    description: "Choosing a shard by user id, and why plain modulo makes resharding hard."
+    code: sharding
+pitfalls:
+  - title: Reading your own write from a lagging replica
+    why: "A user saves a change, the next page reads from a replica that has not received it yet, and the change seems lost."
+    fix: "Read from the primary for a short time after a user's write, or for that user's own data, or wait for the replica to reach the write's position."
+    code: readReplicas
+  - title: Large OFFSET pagination
+    why: "The database reads and discards every skipped row, so deep pages get slower and slower and can time out."
+    fix: "Use keyset pagination with an index on the sort columns."
+    code: keysetPagination
+  - title: A shard key that creates hot spots
+    why: "Sharding by creation date sends all new writes to one shard; sharding by country puts most data on the biggest country's shard."
+    fix: "Pick a high-cardinality key with even load, such as user or tenant id, and plan how to split a tenant that outgrows its shard."
+    code: sharding
+  - title: Sharding too early
+    why: "Sharding makes joins, transactions, unique constraints and schema changes much harder, often for load that one well-indexed database could handle."
+    fix: "Exhaust query tuning, caching, vertical scaling, replicas and partitioning first."
+useCases:
+  - title: A read-heavy product catalog
+    scenario: "Ninety-five percent of requests are reads of product data."
+    why: "Read replicas plus a cache absorb the reads, while one primary handles the small write load."
+    code: readReplicas
+  - title: An events or logs table growing by millions of rows a day
+    scenario: "Queries look at recent data, and data older than a year can be deleted."
+    why: "Monthly range partitions keep queries on small partitions, and dropping an old partition is instant, unlike a huge DELETE."
+  - title: A multi-tenant SaaS platform
+    scenario: "Thousands of customer companies, whose data never needs to be joined across companies."
+    why: "Sharding by tenant id keeps each tenant's queries on one shard and lets the platform grow by adding shards."
+    code: sharding
+questions:
+  common:
+    - question: Your database table has grown to billions of rows and queries are slow. What do you do?
+      answer:
+        - "Check the slow queries and their plans first; add or fix indexes, and remove large OFFSET pagination."
+        - "Archive or delete data that is no longer needed, and partition the table (for example by month) so queries touch only recent partitions."
+        - "Move read load to caches and read replicas."
+        - "If writes or total size still exceed one machine, shard by a key such as user or tenant id."
+    - question: What is the difference between replication, partitioning and sharding?
+      answer:
+        - "Replication copies the same data to several machines: it scales reads and gives failover, but not writes."
+        - "Partitioning splits a table into pieces within one database, to make queries and data management on big tables cheaper."
+        - "Sharding splits the data across several databases, so each holds a subset: it scales writes and storage, at the cost of cross-shard queries and transactions."
+    - question: How do you paginate a list with millions of records?
+      answer:
+        - "Avoid OFFSET for deep pages: the database reads and discards all skipped rows."
+        - "Use keyset (cursor) pagination: `WHERE (created_at, id) < (:lastCreatedAt, :lastId) ORDER BY created_at DESC, id DESC LIMIT 20`, with an index on those columns."
+        - "Return an opaque cursor to the client; total counts on huge tables are expensive, so show an estimate or none."
+      code: keysetPagination
+    - question: What problems do read replicas introduce?
+      answer:
+        - "Replication lag: replicas are slightly behind, so reads can return old data."
+        - "Read-your-writes: a user may not see their own change; route their reads to the primary for a while after a write."
+        - "Monotonic reads: two reads hitting different replicas can go back in time; keep a user on the same replica."
+      code: readReplicas
+  deep:
+    - question: How do you choose a shard key?
+      answer:
+        - "It should be in almost every query, so most queries go to one shard."
+        - "It should have many distinct values and spread both data and traffic evenly."
+        - "Data that is read or changed together (a user and their orders) should share the key, so joins and transactions stay inside one shard."
+        - "Avoid monotonically increasing keys such as timestamps with range sharding, which send all new writes to the last shard."
+      code: sharding
+    - question: How do you migrate a database schema with zero downtime?
+      answer:
+        - "Use expand and contract: first add the new column or table (expand) in a way old code ignores."
+        - "Deploy code that writes to both old and new, backfill existing rows in small batches, then switch reads to the new structure."
+        - "Once nothing uses the old structure, remove it (contract). Every step stays compatible with the version before it, so deploys and rollbacks are safe."

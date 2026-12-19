@@ -1,0 +1,92 @@
+# English text. Format: content/schema/lesson.schema.json
+title: "Rate Limiting"
+description: "Token bucket, sliding window and limiting across many servers."
+reminder: "A rate limiter caps how many requests a client may make in a period, to protect the service from overload and abuse and to share capacity fairly. Common algorithms are token bucket (allows bursts), leaky bucket (smooth output), fixed window (simple, but bursts at window edges) and sliding window (more accurate). Over the limit, return `429 Too Many Requests` with `Retry-After`. With many servers, keep the counters in a shared store such as Redis and update them atomically."
+explanation:
+  intro: "Rate limiting decides, for each request, whether the client identified by a key (user id, API key, IP address) is still within its allowed rate. It protects services from traffic spikes, buggy clients and attacks such as brute-force logins, and enforces usage tiers."
+  details:
+    - "Token bucket: a bucket holds up to N tokens and is refilled at a fixed rate; each request takes a token, and requests with no token are rejected. It allows short bursts up to N while keeping the average rate. It is the most widely used algorithm and needs only two numbers per key (tokens and last refill time)."
+    - "Leaky bucket: requests enter a queue that is drained at a constant rate; when the queue is full, new requests are dropped. Output is perfectly smooth, but bursts wait. NGINX's `limit_req` uses the leaky bucket method."
+    - "Fixed window counter: count requests per key in fixed windows (for example per minute) and reject above the limit. It is cheap, but a client can send the full limit at the end of one window and again at the start of the next, so up to twice the limit passes in a short time."
+    - "Sliding window log stores the timestamp of every request and counts those in the last period: exact, but memory grows with the limit. The sliding window counter estimates the rate from the current and previous window counts, weighting the previous one by how much of it still overlaps. Cloudflare reported that this approximation wrongly allowed or limited only 0.003% of 400 million requests."
+    - "In a distributed system, every API server must see the same counter, so counters live in a shared store such as Redis. The read-modify-write must be atomic (a Lua script or `INCR`), or concurrent requests on different servers can all pass."
+    - "Responses: reject with HTTP `429 Too Many Requests` (RFC 6585) and a `Retry-After` header telling the client when to retry. Many APIs also return the limit and remaining quota in headers so well-behaved clients can slow down."
+  rules:
+    - "Limit by a stable identity (API key or user id); use IP addresses only for anonymous traffic, since many users can share one IP."
+    - "Make the check-and-increment atomic in the shared store."
+    - "Return 429 with Retry-After, never a generic 500 or a silent drop."
+    - "Decide in advance whether to fail open (allow traffic) or fail closed (reject) when the limiter's store is unavailable."
+  takeaways:
+    - "Use token bucket when short bursts are fine, and a sliding window when limits must be precise."
+    - "Put the first limiter at the edge (API gateway, load balancer) so rejected requests cost almost nothing."
+    - "Combine limits: per client for fairness, plus a global limit to protect the service itself."
+  note: "Rate limiting protects the server; clients need the matching behavior: retry 429 and 503 responses with exponential backoff and jitter, as recommended by the AWS Builders' Library article 'Timeouts, retries, and backoff with jitter'."
+examples:
+  - title: Token bucket
+    description: "An in-memory token bucket that refills lazily on each call; it allows bursts up to the capacity."
+    code: tokenBucket
+  - title: Fixed window in Redis
+    description: "A shared counter per client per window, incremented atomically with a Lua script."
+    code: redisFixedWindow
+  - title: Returning 429
+    description: "A servlet filter that rejects over-limit requests before they reach the controllers."
+    code: rateLimitFilter
+pitfalls:
+  - title: Non-atomic check and increment
+    why: "Reading the counter, comparing and writing back in separate commands lets concurrent requests on different servers all read the same value and all pass."
+    fix: "Use an atomic operation: `INCR`, or a Lua script that reads, decides and writes in one step."
+    code: redisFixedWindow
+  - title: Fixed window boundary bursts
+    why: "A client can send the full limit just before a window ends and again just after, doubling the effective rate for a moment."
+    fix: "Use a sliding window counter or a token bucket where bursts matter."
+  - title: Limiting only by IP address
+    why: "Users behind a corporate network or mobile carrier NAT share one IP and block each other, while attackers rotate IPs."
+    fix: "Limit authenticated traffic by user or API key, and keep IP limits for anonymous endpoints such as login."
+  - title: Clients retrying immediately
+    why: "Clients that retry right after a 429 keep the server overloaded and stay rejected."
+    fix: "Send Retry-After, and make clients back off exponentially with jitter."
+    code: rateLimitFilter
+useCases:
+  - title: Public API tiers
+    scenario: "Free API keys may make 100 requests per minute, paid keys 10,000."
+    why: "A per-key limit enforces the tier, and 429 responses tell clients exactly when to retry."
+    code: rateLimitFilter
+  - title: Login brute-force protection
+    scenario: "An attacker tries thousands of passwords against one account."
+    why: "A strict limit per account and per IP on the login endpoint makes guessing impractical."
+  - title: Protecting a fragile dependency
+    scenario: "A legacy service or third-party API can only handle 50 requests per second."
+    why: "A token bucket in front of it keeps outgoing calls under that rate, absorbing short bursts."
+    code: tokenBucket
+questions:
+  common:
+    - question: How would you design rate limiting for an API?
+      answer:
+        - "Decide the key (API key, user id, or IP for anonymous traffic) and the limits per endpoint or tier."
+        - "Pick an algorithm: token bucket for limits that allow bursts, sliding window counter for precise limits."
+        - "Keep counters in Redis so all API servers share them, and update them atomically with a Lua script."
+        - "Enforce it early, in the API gateway or a filter, and return 429 with Retry-After."
+      code: redisFixedWindow
+    - question: Compare token bucket, leaky bucket, fixed window and sliding window.
+      answer:
+        - "Token bucket: allows bursts up to the bucket size, average rate equals the refill rate; cheap and the most common."
+        - "Leaky bucket: queues requests and processes them at a constant rate; smooth output, but bursts wait or get dropped."
+        - "Fixed window: one counter per window; simple, but up to 2x the limit can pass around a window boundary."
+        - "Sliding window: a log is exact but memory-heavy; a sliding window counter approximates it with two counters and is accurate enough in practice."
+      code: tokenBucket
+    - question: What should the API return when a client is rate limited?
+      answer:
+        - "HTTP 429 Too Many Requests, defined in RFC 6585."
+        - "A `Retry-After` header with the number of seconds to wait."
+        - "Optionally headers with the limit, the remaining requests and when the window resets, so clients can slow down before hitting the limit."
+  deep:
+    - question: What happens if Redis, which holds the counters, goes down?
+      answer:
+        - "You must choose: fail open (let requests through, risking overload) or fail closed (reject everything, causing an outage)."
+        - "Most systems fail open for ordinary limits, with a local in-memory limiter per server as a fallback, and fail closed only for security-sensitive limits."
+        - "Keep the limiter's calls on a short timeout so a slow Redis does not slow down every request."
+    - question: How do you rate limit across multiple data centers?
+      answer:
+        - "A single global counter adds cross-region latency to every request, so usually each region enforces its own share of the limit."
+        - "Alternatively, count locally and synchronize counts between regions asynchronously, accepting that the limit is approximate."
+        - "Route each client to one home region where possible, so its counter lives in one place."

@@ -1,0 +1,88 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: "Lưu trữ & đồng bộ tệp"
+description: "Thiết kế dịch vụ như Dropbox hay Google Drive."
+reminder: "Chia tệp thành các khối (Dropbox mô tả khối tối đa 4 MiB), đặt tên mỗi khối bằng hash SHA-256 của nó, và lưu các khối trong object storage. Một phiên bản tệp là danh sách có thứ tự các hash khối, lưu trong database metadata nhất quán mạnh. Để đồng bộ, client gửi hash trước và chỉ tải lên các khối còn thiếu, rồi commit phiên bản mới; các thiết bị khác được báo và chỉ tải các khối chúng chưa có. Chỉnh sửa đồng thời được phát hiện theo phiên bản và xử lý bằng cách giữ một bản sao xung đột."
+explanation:
+  intro: "Yêu cầu cần làm rõ: tải lên và tải xuống tệp, đồng bộ giữa các thiết bị của người dùng, phiên bản tệp và khôi phục, chia sẻ với người dùng khác, chỉnh sửa offline, kích thước tệp tối đa? Phi chức năng: dữ liệu không bao giờ được mất, đồng bộ phải nhanh và tốn ít băng thông, và lưu trữ phải hiệu quả ở quy mô rất lớn."
+  details:
+    - "Khối: mỗi tệp được chia thành các khối, và mỗi khối được nhận diện bằng hash mật mã của nội dung (blog kỹ thuật của Dropbox mô tả khối tối đa 4 MiB băm bằng SHA-256). Khối không thay đổi và được định địa chỉ theo nội dung, nên dễ cache, loại trùng và lưu trong object storage."
+    - "Metadata: một database giữ người dùng, namespace và thư mục, tệp, và các phiên bản tệp, trong đó mỗi phiên bản là danh sách có thứ tự các hash khối. Dữ liệu này phải nhất quán mạnh, nên database quan hệ (shard theo người dùng hoặc namespace ở quy mô lớn) là lựa chọn thường thấy."
+    - "Tải lên: client tính hash, hỏi server thiếu khối nào, chỉ tải lên các khối đó, rồi commit danh sách khối mới. Khối không đổi không bao giờ được gửi lại, và khối giống nhau dùng chung bởi nhiều tệp chỉ được lưu một lần (loại trùng)."
+    - "Thông báo và tải xuống: thiết bị giữ kết nối long polling hoặc WebSocket tới notification service; khi một tệp trong namespace của chúng thay đổi, chúng lấy metadata mới và chỉ tải các khối chưa có cục bộ."
+    - "Xung đột: mỗi lần commit ghi rõ phiên bản nó dựa trên. Nếu thiết bị khác đã commit trước, server từ chối; client lưu phiên bản của mình thành 'bản sao xung đột' để không chỉnh sửa nào bị mất âm thầm, và người dùng tự giải quyết."
+    - "Phiên bản và độ bền: phiên bản cũ được giữ dưới dạng danh sách khối cũ, nên khôi phục một phiên bản chỉ thay đổi metadata. Khối được tầng lưu trữ sao chép qua nhiều zone hoặc vùng và được thu gom khi không còn phiên bản nào tham chiếu."
+  rules:
+    - "Không bao giờ ghi đè mù quáng lên phiên bản mới hơn; so sánh phiên bản gốc khi commit."
+    - "Chỉ tải lên và tải xuống các khối đã thay đổi."
+    - "Giữ metadata nhất quán mạnh; lưu trữ khối có thể nhất quán cuối cùng vì khối không thay đổi."
+    - "Không xóa khối khi còn phiên bản tệp nào tham chiếu tới nó."
+  takeaways:
+    - "Khối định địa chỉ theo nội dung cho cùng lúc đồng bộ phần thay đổi, loại trùng và quản lý phiên bản rẻ."
+    - "Metadata nhỏ nhưng quan trọng; khối lớn nhưng đơn giản. Lưu chúng trong các hệ thống khác nhau."
+    - "Khối kích thước cố định thì đơn giản; content-defined chunking giữ được nhiều khối không đổi hơn khi dữ liệu được chèn vào giữa tệp."
+  note: "Thiết kế này theo chương 15 ('Design Google Drive') của System Design Interview, Volume 1 của Alex Xu, và các bài kỹ thuật của Dropbox ('Streaming File Synchronization', 'Inside the Magic Pocket')."
+examples:
+  - title: Chia tệp thành các khối có hash
+    description: "Khối cố định 4 MiB, mỗi khối được nhận diện bằng hash SHA-256."
+    code: chunker
+  - title: Tải lên và commit một phiên bản
+    description: "Gửi hash, chỉ tải lên khối còn thiếu, rồi commit kèm phiên bản gốc để phát hiện xung đột."
+    code: commit
+pitfalls:
+  - title: Tải lại toàn bộ tệp mỗi lần thay đổi
+    why: "Thay đổi một byte trong tệp lớn tốn cả một lần tải lên đầy đủ, phí băng thông và thời gian, nhất là trên di động."
+    fix: "Chia thành khối và chỉ tải lên các khối có hash mà server chưa có."
+    code: commit
+  - title: Thao tác ghi sau cùng thắng khi chỉnh sửa đồng thời
+    why: "Hai thiết bị chỉnh sửa offline; thiết bị nào đồng bộ sau cùng sẽ âm thầm ghi đè công sức của thiết bị kia."
+    fix: "Commit dựa trên phiên bản gốc, phát hiện xung đột, và giữ cả hai phiên bản (bản sao xung đột)."
+    code: commit
+  - title: Lưu metadata trong cùng kho nhất quán cuối cùng với khối
+    why: "Client có thể thấy một phiên bản tệp có danh sách khối đã lỗi thời hoặc bị thiếu, và làm hỏng tệp khi đồng bộ."
+    fix: "Giữ metadata trong database nhất quán mạnh; lưu các khối không thay đổi trong object storage."
+  - title: Xóa khối quá sớm
+    why: "Một khối có thể được dùng chung bởi tệp, người dùng hoặc phiên bản cũ khác; xóa nó làm hỏng chúng."
+    fix: "Chỉ thu gom khối khi không còn phiên bản nào tham chiếu tới nó."
+useCases:
+  - title: Công cụ sao lưu
+    scenario: "Một công cụ sao lưu tải các tệp của laptop lên mỗi đêm."
+    why: "Băm khối và chỉ tải khối mới giúp mỗi lần sao lưu hằng đêm nhỏ, và loại trùng tiết kiệm dung lượng."
+    code: chunker
+  - title: Tải lên media hoặc bộ dữ liệu lớn
+    scenario: "Người dùng tải tệp lớn qua mạng không ổn định."
+    why: "Tải lên theo khối tiếp tục được sau gián đoạn và thử lại từng khối riêng."
+    code: commit
+  - title: Lưu trữ tài liệu cộng tác
+    scenario: "Các nhóm chia sẻ thư mục mà nhiều người cùng chỉnh sửa."
+    why: "Metadata có phiên bản cùng phát hiện xung đột giữ lại mọi chỉnh sửa, và thông báo giữ mọi thiết bị luôn cập nhật."
+questions:
+  common:
+    - question: Làm sao đồng bộ hiệu quả một tệp lớn khi chỉ một phần nhỏ thay đổi?
+      answer:
+        - "Chia tệp thành khối và băm từng khối."
+        - "Gửi danh sách hash; server trả lời nó đang thiếu những khối nào."
+        - "Chỉ tải lên các khối đó, rồi commit danh sách hash mới làm phiên bản mới; các thiết bị khác chỉ tải các khối đã thay đổi."
+      code: commit
+    - question: Bạn xử lý hai thiết bị cùng sửa một tệp thế nào?
+      answer:
+        - "Mỗi lần commit kèm phiên bản mà nó dựa trên."
+        - "Nếu phiên bản hiện tại trên server mới hơn, lần commit bị từ chối vì xung đột."
+        - "Client giữ phiên bản của mình thành bản sao xung đột, nên không chỉnh sửa nào bị mất, và người dùng tự gộp chúng."
+      code: commit
+    - question: Các thiết bị khác được báo về thay đổi thế nào?
+      answer:
+        - "Mỗi thiết bị giữ kết nối long polling hoặc WebSocket tới notification service."
+        - "Khi một namespace thay đổi, service báo cho các thiết bị đang kết nối, chúng lấy metadata mới."
+        - "Thiết bị offline bắt kịp khi kết nối lại bằng cách hỏi các thay đổi từ cursor cuối cùng chúng biết."
+  deep:
+    - question: Loại trùng hoạt động thế nào, và có rủi ro gì?
+      answer:
+        - "Khối được đặt tên theo hash nội dung, nên các khối giống nhau có cùng tên và chỉ được lưu một lần."
+        - "Hash phải đủ mạnh về mật mã (SHA-256), để nội dung khác nhau gần như không bao giờ trùng."
+        - "Loại trùng giữa các người dùng có thể làm lộ thông tin (một tệp nào đó đã tồn tại trên dịch vụ hay chưa), nên một số hệ thống chỉ loại trùng trong dữ liệu của một người dùng hoặc một nhóm."
+      code: chunker
+    - question: Bạn lưu metadata và khối ở quy mô rất lớn thế nào?
+      answer:
+        - "Metadata: database quan hệ shard theo người dùng hoặc namespace, để cây thư mục và các phiên bản của một người dùng nằm trên một shard và hỗ trợ transaction."
+        - "Khối: object storage (hoặc kho blob tự xây, như Dropbox làm với Magic Pocket), sao chép qua nhiều zone, khóa theo hash."
+        - "Khối ít dùng có thể chuyển sang tầng lưu trữ rẻ hơn, và khối không còn được tham chiếu được thu gom."

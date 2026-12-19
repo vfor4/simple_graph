@@ -1,0 +1,94 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: "Rút gọn URL"
+description: "Thiết kế một dịch vụ như bit.ly."
+reminder: "Nhận một URL dài, tạo mã ngắn duy nhất, lưu mã → URL, và chuyển hướng `GET /{code}` tới URL dài. Tạo mã bằng cách mã hóa Base62 một id duy nhất (từ bộ sinh id phân tán) hoặc bằng băm kèm kiểm tra trùng. Lượt đọc nhiều hơn hẳn lượt ghi, nên đặt cache trước một tra cứu key-value. Dùng 302 khi cần thống kê lượt click, 301 khi muốn trình duyệt cache chuyển hướng."
+explanation:
+  intro: "Yêu cầu cần làm rõ trước: tạo link ngắn cho URL dài; chuyển hướng nhanh; tùy chọn alias riêng và hết hạn; có thống kê click không? Phi chức năng: tính sẵn sàng rất cao cho chuyển hướng, độ trễ thấp, và link không bao giờ trùng. Lưu lượng chủ yếu là đọc (thường giả định 10:1 hoặc hơn)."
+  details:
+    - "API: `POST /api/links {url, alias?, expiresAt?}` trả về URL ngắn; `GET /{code}` phản hồi bằng chuyển hướng (`302 Found` hoặc `301 Moved Permanently`) kèm header `Location`."
+    - "Tạo mã, cách 1: lấy một id 64 bit duy nhất (sequence của database cấp theo dải cho từng server, hoặc bộ sinh kiểu Snowflake) và mã hóa Base62. Không trùng theo cấu tạo, nhưng mã tuần tự thì đoán được."
+    - "Tạo mã, cách 2: băm URL (ví dụ 7 ký tự đầu của hash đã mã hóa Base62) và kiểm tra trùng trong database, thử lại với salt nếu trùng. Mã ngẫu nhiên không đoán được, nhưng mỗi thao tác ghi cần kiểm tra tính duy nhất, tốt nhất bằng ràng buộc unique."
+    - "Lưu trữ: một ánh xạ đơn giản (mã, URL dài, chủ sở hữu, ngày tạo, hết hạn). Kho key-value hay quan hệ đều được; mã là khóa chính, nên tra cứu là đọc theo điểm và dễ shard theo mã."
+    - "Luồng đọc: cache mã → URL (Redis) theo cache-aside; link phổ biến được phục vụ từ bộ nhớ. Sự kiện thống kê được gửi vào hàng đợi và tổng hợp bất đồng bộ, nên việc đếm không bao giờ làm chậm chuyển hướng."
+    - "301 và 302: 301 cho phép trình duyệt cache chuyển hướng, giảm tải nhưng che mất các lượt click lặp lại; 302 (hoặc 307) đưa mọi click qua service, cho phép thống kê."
+  rules:
+    - "Tạo mã không trùng: id duy nhất, hoặc ràng buộc unique cộng thử lại."
+    - "Giữ luồng chuyển hướng tối giản: tra cache, rồi database, rồi chuyển hướng; mọi thứ khác bất đồng bộ."
+    - "Kiểm tra URL đích và đối chiếu với danh sách mã độc và lừa đảo, vì link ngắn che giấu đích đến."
+    - "Giới hạn tốc độ tạo link theo người dùng hoặc IP để chặn spam."
+  takeaways:
+    - "Bộ đếm + Base62: đơn giản và gọn, nhưng đoán được và cần nguồn id phân tán."
+    - "Mã băm hoặc ngẫu nhiên: không đoán được, cần kiểm tra tính duy nhất ở mỗi thao tác ghi."
+    - "301 tiết kiệm lưu lượng, 302 giữ được thống kê; phần lớn dịch vụ rút gọn thương mại ưu tiên thống kê."
+  note: "Ước lượng nhanh (một ví dụ, như trong System Design Interview của Alex Xu): 100 triệu link mới mỗi ngày là khoảng 1.160 thao tác ghi mỗi giây; với 10 lượt đọc cho mỗi lượt ghi, khoảng 11.600 chuyển hướng mỗi giây. Trong 10 năm là 365 tỷ link, nên 7 ký tự Base62 (≈3,5 nghìn tỷ mã) là đủ."
+examples:
+  - title: Mã hóa Base62
+    description: "Chuyển một id số thành mã ngắn và ngược lại."
+    code: base62
+  - title: Bộ sinh id kiểu Snowflake
+    description: "Id 64 bit duy nhất, gần như theo thứ tự thời gian, được sinh trên từng server không cần phối hợp."
+    code: snowflake
+  - title: Endpoint chuyển hướng
+    description: "Tra cứu cache-aside, ghi nhận click bất đồng bộ, và chuyển hướng 302."
+    code: redirect
+pitfalls:
+  - title: Băm mà không kiểm tra trùng
+    why: "Hash bị cắt ngắn có thể trùng; hai URL khác nhau có thể nhận cùng một mã, và một link âm thầm trỏ tới sai trang."
+    fix: "Áp ràng buộc unique trên mã và thử lại với salt khác khi xung đột, hoặc dùng id duy nhất."
+  - title: Đếm click đồng bộ trong chuyển hướng
+    why: "Mỗi chuyển hướng một lần ghi database làm tăng độ trễ và biến luồng nóng nhất thành nút thắt ghi."
+    fix: "Phát sự kiện click vào hàng đợi hoặc log và tổng hợp ở nền."
+    code: redirect
+  - title: Dùng 301 khi cần thống kê
+    why: "Trình duyệt cache chuyển hướng vĩnh viễn, nên các lượt click sau đi thẳng tới đích và không bao giờ được đếm."
+    fix: "Dùng 302 hoặc 307 khi mọi click đều phải được thấy."
+    code: redirect
+  - title: Để lộ mã tuần tự cho link riêng tư
+    why: "Bất kỳ ai cũng có thể liệt kê các mã và phát hiện link vốn chỉ chia sẻ riêng."
+    fix: "Dùng mã ngẫu nhiên, hoặc xáo trộn id trước khi mã hóa, cho link không được phép đoán."
+    code: base62
+useCases:
+  - title: Cùng mẫu cho các định danh ngắn khác
+    scenario: "Mã mời, số tham chiếu đơn hàng, hoặc ID ngắn trong URL."
+    why: "Một id số duy nhất mã hóa Base62 cho định danh gọn, không trùng."
+    code: base62
+  - title: Sinh id phân tán
+    scenario: "Nhiều service cần id duy nhất, sắp xếp được mà không cần sequence database trung tâm."
+    why: "Id kiểu Snowflake kết hợp các bit thời gian, máy và số thứ tự, và được sinh cục bộ."
+    code: snowflake
+  - title: Service tra cứu đọc nhiều
+    scenario: "Feature flag, cấu hình hoặc chuyển hướng được đọc ở mỗi request."
+    why: "Tra cứu key-value có cache với tác dụng phụ bất đồng bộ giữ luồng nóng nhanh."
+    code: redirect
+questions:
+  common:
+    - question: Bạn tạo mã ngắn thế nào?
+      answer:
+        - "Cách 1: một id duy nhất (dải từ sequence database, hoặc bộ sinh kiểu Snowflake) mã hóa Base62; không trùng, nhưng tuần tự và đoán được."
+        - "Cách 2: chuỗi băm hoặc ngẫu nhiên, kiểm tra trùng bằng ràng buộc unique, thử lại khi xung đột; không đoán được."
+        - "7 ký tự Base62 cho khoảng 3,5 nghìn tỷ mã, đủ cho nhiều năm lưu lượng ở quy mô lớn."
+      code: base62
+    - question: Chuyển hướng 301 hay 302?
+      answer:
+        - "301 Moved Permanently: trình duyệt có thể cache, nên click lặp lại bỏ qua service; ít tải hơn, nhưng không đếm được click."
+        - "302 Found (hoặc 307): mọi click đi qua service, nên thống kê hoạt động, đổi lại nhiều lưu lượng hơn."
+        - "Chọn 302 khi thống kê là yêu cầu, ngược lại chọn 301."
+      code: redirect
+    - question: Làm sao chuyển hướng nhanh khi lượng đọc rất lớn?
+      answer:
+        - "Cache mã → URL trong Redis (và có thể trong từng server) theo cache-aside; link phổ biến được truy cập liên tục."
+        - "Giữ tra cứu database là đọc theo điểm bằng khóa chính, và replicate hoặc shard theo mã."
+        - "Chuyển thống kê và các tác dụng phụ khác sang hàng đợi bất đồng bộ."
+      code: redirect
+  deep:
+    - question: Làm sao sinh id duy nhất trên nhiều server mà không có điểm lỗi duy nhất?
+      answer:
+        - "Cấp phát theo dải: mỗi server giữ trước một khối id (ví dụ 1.000 cái mỗi lần) từ database hoặc dịch vụ điều phối, và cấp chúng cục bộ."
+        - "Id kiểu Snowflake: timestamp, machine id và số thứ tự trong mỗi mili giây gói vào 64 bit, sinh cục bộ không cần phối hợp; machine id phải duy nhất, và đồng hồ không được chạy lùi."
+        - "UUID không cần phối hợp gì, nhưng dài 128 bit và sẽ tạo ra mã dài."
+      code: snowflake
+    - question: Cùng một URL dài được gửi hai lần. Có nên trả cùng một mã?
+      answer:
+        - "Tùy yêu cầu. Trả mã đã có tiết kiệm chỗ nhưng cần index trên URL dài (hoặc hash của nó) và để lộ rằng ai đó đã rút gọn nó."
+        - "Link theo từng người dùng thường vẫn cần mã riêng, vì thống kê, hết hạn và quyền sở hữu khác nhau."
+        - "Lựa chọn phổ biến: loại trùng theo từng người dùng, không phải toàn cục."

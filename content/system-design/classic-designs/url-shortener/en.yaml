@@ -1,0 +1,94 @@
+# English text. Format: content/schema/lesson.schema.json
+title: "URL Shortener"
+description: "Design a service like bit.ly."
+reminder: "Accept a long URL, generate a short unique code, store code → URL, and redirect `GET /{code}` to the long URL. Generate codes by Base62-encoding a unique id (from a distributed id generator) or by hashing with collision checks. Reads outnumber writes heavily, so put a cache in front of a key-value lookup. Use 302 when you need click analytics, 301 when you want browsers to cache the redirect."
+explanation:
+  intro: "Requirements to clarify first: create a short link for a long URL; redirect quickly; optional custom aliases and expiry; click analytics? Non-functional: very high availability for redirects, low latency, and links that never collide. Traffic is read-heavy (often assumed 10:1 or more)."
+  details:
+    - "API: `POST /api/links {url, alias?, expiresAt?}` returns the short URL; `GET /{code}` responds with a redirect (`302 Found` or `301 Moved Permanently`) and a `Location` header."
+    - "Code generation, option 1: get a unique 64-bit id (a database sequence handed out in ranges to each server, or a Snowflake-style generator) and Base62-encode it. No collisions by construction, but sequential codes are guessable."
+    - "Code generation, option 2: hash the URL (for example the first 7 characters of a Base62-encoded hash) and check the database for a collision, retrying with a salt if one exists. Random codes are not guessable, but every write needs a uniqueness check, best enforced by a unique constraint."
+    - "Storage: a simple mapping (code, long URL, owner, created, expires). A key-value or relational store both work; the code is the primary key, so lookups are point reads that shard easily by code."
+    - "Read path: cache code → URL (Redis) with cache-aside; popular links are served from memory. Analytics events are sent to a queue and aggregated asynchronously, so counting never slows the redirect."
+    - "301 vs 302: a 301 lets browsers cache the redirect, which reduces load but hides repeat clicks; a 302 (or 307) sends every click through the service, which allows analytics."
+  rules:
+    - "Generate collision-free codes: unique ids, or a unique constraint plus retry."
+    - "Keep the redirect path minimal: cache lookup, then database, then redirect; everything else is asynchronous."
+    - "Validate target URLs and check them against malware and phishing lists, since short links hide their destination."
+    - "Rate limit link creation per user or IP to stop spam."
+  takeaways:
+    - "Counter + Base62: simple and compact, but guessable and needs a distributed id source."
+    - "Hash or random code: not guessable, needs a uniqueness check on every write."
+    - "301 saves traffic, 302 keeps analytics; most commercial shorteners favor analytics."
+  note: "Back-of-the-envelope (an example, as in Alex Xu's System Design Interview): 100 million new links a day is about 1,160 writes per second; at 10 reads per write, about 11,600 redirects per second. Over 10 years that is 365 billion links, so 7 Base62 characters (≈3.5 trillion codes) are enough."
+examples:
+  - title: Base62 encoding
+    description: "Converts a numeric id into a short code and back."
+    code: base62
+  - title: Snowflake-style id generator
+    description: "Unique, roughly time-ordered 64-bit ids generated on each server without coordination."
+    code: snowflake
+  - title: The redirect endpoint
+    description: "Cache-aside lookup, asynchronous click tracking, and a 302 redirect."
+    code: redirect
+pitfalls:
+  - title: Hashing without a collision check
+    why: "Truncated hashes collide; two different URLs can get the same code, and one link silently points to the wrong page."
+    fix: "Enforce a unique constraint on the code and retry with a different salt on conflict, or use unique ids."
+  - title: Counting clicks synchronously in the redirect
+    why: "A database write per redirect adds latency and turns the hottest path into a write bottleneck."
+    fix: "Publish click events to a queue or log and aggregate them in the background."
+    code: redirect
+  - title: Using 301 when analytics matter
+    why: "Browsers cache permanent redirects, so later clicks go straight to the target and are never counted."
+    fix: "Use 302 or 307 when every click must be seen."
+    code: redirect
+  - title: Exposing sequential codes for private links
+    why: "Anyone can enumerate codes and discover links that were meant to be shared privately."
+    fix: "Use random codes, or scramble ids before encoding, for links that must not be guessable."
+    code: base62
+useCases:
+  - title: The same pattern for other short identifiers
+    scenario: "Invite codes, order reference numbers, or short IDs in URLs."
+    why: "A unique numeric id encoded in Base62 gives compact, collision-free identifiers."
+    code: base62
+  - title: Distributed id generation
+    scenario: "Many services need unique, sortable ids without a central database sequence."
+    why: "Snowflake-style ids combine time, machine and sequence bits, and are generated locally."
+    code: snowflake
+  - title: Read-heavy lookup services
+    scenario: "Feature flags, configuration or redirects read on every request."
+    why: "A cached key-value lookup with asynchronous side effects keeps the hot path fast."
+    code: redirect
+questions:
+  common:
+    - question: How do you generate the short code?
+      answer:
+        - "Option 1: a unique id (ranges from a database sequence, or a Snowflake-style generator) encoded in Base62; collision-free, but sequential and guessable."
+        - "Option 2: a hash or random string, checked for collisions with a unique constraint, retrying on conflict; not guessable."
+        - "7 Base62 characters give about 3.5 trillion codes, enough for years of traffic at large scale."
+      code: base62
+    - question: 301 or 302 redirect?
+      answer:
+        - "301 Moved Permanently: browsers may cache it, so repeat clicks skip the service; less load, but clicks cannot be counted."
+        - "302 Found (or 307): every click goes through the service, so analytics work, at the cost of more traffic."
+        - "Choose 302 when analytics are a requirement, 301 otherwise."
+      code: redirect
+    - question: How do you make redirects fast at high read volume?
+      answer:
+        - "Cache code → URL in Redis (and possibly in each server) with cache-aside; popular links are hit constantly."
+        - "Keep the database lookup a point read by primary key, and replicate or shard by code."
+        - "Move analytics and other side effects to an asynchronous queue."
+      code: redirect
+  deep:
+    - question: How do you generate unique ids across many servers without a single point of failure?
+      answer:
+        - "Range allocation: each server reserves a block of ids (for example 1,000 at a time) from a database or coordination service, and hands them out locally."
+        - "Snowflake-style ids: timestamp, machine id and a per-millisecond sequence packed into 64 bits, generated locally with no coordination; machine ids must be unique, and clocks must not go backwards."
+        - "UUIDs need no coordination at all, but are 128 bits and would make long codes."
+      code: snowflake
+    - question: The same long URL is submitted twice. Should it get the same code?
+      answer:
+        - "It depends on requirements. Returning the existing code saves space but needs an index on the long URL (or its hash) and leaks that someone already shortened it."
+        - "Per-user links usually need separate codes anyway, because analytics, expiry and ownership differ."
+        - "A common choice: deduplicate per user, not globally."

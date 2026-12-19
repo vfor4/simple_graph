@@ -1,0 +1,92 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: "Hệ thống thông báo"
+description: "Thiết kế thông báo push, email và SMS ở quy mô lớn."
+reminder: "Các service gọi notification API với người nhận, template và kênh. Notification service kiểm tra tùy chọn của người dùng và giới hạn tốc độ, rồi đặt một job cho mỗi kênh vào các hàng đợi riêng. Worker theo kênh render tin nhắn và gửi qua nhà cung cấp bên thứ ba: APNs cho iOS, FCM cho Android, dịch vụ email, cổng SMS. Việc giao là ít nhất một lần với thử lại, backoff và dead-letter queue, loại trùng theo notification id, và mọi lần thử đều được ghi log để theo dõi."
+explanation:
+  intro: "Yêu cầu cần làm rõ: những kênh nào (push di động, email, SMS, trong ứng dụng)? Giao dịch (đặt lại mật khẩu, đơn hàng đã giao) hay marketing? Khối lượng (ví dụ hàng triệu mỗi ngày) và độ trễ (gần thời gian thực: vài giây là ổn)? Tùy chọn và từ chối nhận của người dùng, template và bản địa hóa, theo dõi giao nhận."
+  details:
+    - "Nhà cung cấp: hệ thống không tự giao tới điện thoại. Push iOS đi qua Apple Push Notification service (APNs), Android qua Firebase Cloud Messaging (FCM), email qua nhà cung cấp như Amazon SES hay SendGrid, và SMS qua cổng như Twilio. Mỗi cái cần thông tin xác thực, và thiết bị đăng ký một token mà hệ thống lưu theo người dùng và thiết bị."
+    - "Luồng: các service gọi gửi request tới notification service, service này kiểm tra hợp lệ, áp dụng cài đặt người dùng (từ chối nhận, giờ yên tĩnh) và giới hạn tốc độ theo người dùng, rồi xếp một job cho mỗi kênh. Hàng đợi riêng cho mỗi kênh cô lập sự cố: nhà cung cấp SMS sập không chặn push notification."
+    - "Worker: worker theo kênh render template (đã bản địa hóa), gọi nhà cung cấp, và ghi kết quả. Lỗi tạm thời được thử lại với exponential backoff; lỗi vĩnh viễn (device token không hợp lệ) xóa token; message liên tục thất bại vào dead-letter queue."
+    - "Độ tin cậy: job được lưu trong hàng đợi bền vững nên không mất gì nếu worker crash. Việc giao là ít nhất một lần, nên mỗi thông báo mang một id và worker bỏ qua các id đã gửi, tránh bản trùng."
+    - "Theo dõi và phân tích: ghi log mỗi trạng thái (đã xếp hàng, đã gửi, đã giao, đã mở, đã click, thất bại) để gỡ lỗi và đo mức tương tác; nhà cung cấp báo một số trạng thái qua callback."
+    - "Gửi hàng loạt: một chiến dịch tới hàng triệu người dùng được scheduler chia thành lô và đưa vào hàng đợi với tốc độ có kiểm soát, để không vượt giới hạn của nhà cung cấp và không chèn ép thông báo giao dịch (cho chúng một hàng đợi riêng, ưu tiên cao hơn)."
+  rules:
+    - "Tôn trọng tùy chọn của người dùng và việc từ chối nhận theo luật trước khi gửi bất cứ thứ gì."
+    - "Dùng hàng đợi riêng theo kênh và theo mức ưu tiên."
+    - "Thử lại lỗi tạm thời với backoff; không bao giờ thử lại token không hợp lệ hay request sai."
+    - "Loại trùng theo notification id, vì việc giao là ít nhất một lần."
+    - "Giới hạn tốc độ theo người dùng, để một lỗi hay một chiến dịch không thể spam ai đó."
+  takeaways:
+    - "Thiết kế cốt lõi là API, kiểm tra tùy chọn, hàng đợi theo kênh, worker và nhà cung cấp bên thứ ba."
+    - "Phần lớn cái khó là độ tin cậy: thử lại, loại trùng, dead letter và giám sát nhà cung cấp."
+    - "Thông báo giao dịch không bao giờ được chờ sau các chiến dịch marketing."
+  note: "Thiết kế này theo chương 10 ('Design a Notification System') của System Design Interview, Volume 1 của Alex Xu. Giới hạn và định dạng payload cụ thể của nhà cung cấp thay đổi theo thời gian, nên hãy kiểm tra tài liệu của APNs, FCM và nhà cung cấp email hay SMS khi bạn xây dựng."
+examples:
+  - title: Nhận một request thông báo
+    description: "Loại trùng theo id, áp dụng tùy chọn và giới hạn theo người dùng, rồi xếp một job cho mỗi kênh."
+    code: sendNotification
+  - title: Một push worker
+    description: "Render cho từng thiết bị, gửi qua APNs hoặc FCM, bỏ token không hợp lệ, thử lại lỗi tạm thời."
+    code: pushWorker
+pitfalls:
+  - title: Gửi đồng bộ trong request của người dùng
+    why: "Nhà cung cấp chậm hoặc lỗi làm request gốc chậm hoặc thất bại, và lần gửi thất bại bị mất."
+    fix: "Xếp job vào hàng đợi và gửi từ worker có thử lại."
+    code: sendNotification
+  - title: Một hàng đợi cho mọi kênh và mọi mức ưu tiên
+    why: "Nhà cung cấp sập hoặc một chiến dịch lớn làm hàng đợi ứ đọng, khiến mã đặt lại mật khẩu phải chờ sau email marketing."
+    fix: "Hàng đợi riêng theo kênh và một hàng đợi ưu tiên cao cho tin nhắn giao dịch."
+    code: sendNotification
+  - title: Thử lại mọi thứ
+    why: "Thử lại device token không hợp lệ hay request sai định dạng phí năng lực và có thể khiến bên gửi bị nhà cung cấp giới hạn."
+    fix: "Phân loại lỗi: chỉ thử lại lỗi tạm thời, xóa token không hợp lệ, đưa phần còn lại vào dead letter."
+    code: pushWorker
+  - title: Không loại trùng
+    why: "Worker thử lại và message bị giao lại gửi cùng một thông báo hai lần."
+    fix: "Gán cho mỗi thông báo một id và ghi lại những gì đã gửi theo id và thiết bị."
+    code: pushWorker
+useCases:
+  - title: Tin nhắn giao dịch
+    scenario: "Xác nhận đơn hàng, đặt lại mật khẩu và mã dùng một lần."
+    why: "Hàng đợi ưu tiên cao, thử lại và theo dõi giao nhận đảm bảo chúng tới nhanh và kiểm tra được."
+    code: sendNotification
+  - title: Chiến dịch marketing
+    scenario: "Một khuyến mãi được gửi tới năm triệu người dùng."
+    why: "Chia lô và xếp hàng có kiểm soát tốc độ giữ trong giới hạn nhà cung cấp mà không ảnh hưởng lưu lượng giao dịch."
+  - title: Cảnh báo từ hệ thống giám sát
+    scenario: "Kỹ sư trực phải được gọi qua push, SMS và điện thoại khi production gặp sự cố."
+    why: "Nhiều kênh với thử lại và leo thang chính là thiết kế này."
+    code: pushWorker
+questions:
+  common:
+    - question: Hãy trình bày thiết kế một hệ thống thông báo.
+      answer:
+        - "Các service gọi notification API với người dùng, template, tham số và kênh."
+        - "Notification service kiểm tra tùy chọn, từ chối nhận và giới hạn theo người dùng, rồi xếp một job cho mỗi kênh."
+        - "Worker theo kênh render tin nhắn và gửi qua APNs, FCM, nhà cung cấp email hoặc cổng SMS, thử lại lỗi tạm thời."
+        - "Mọi lần thử đều được ghi log để có thể theo dõi và gỡ lỗi việc giao."
+      code: sendNotification
+    - question: Làm sao đảm bảo thông báo không bị mất hoặc gửi hai lần?
+      answer:
+        - "Lưu job trong hàng đợi bền vững và chỉ xác nhận sau khi gửi, để crash dẫn tới thử lại chứ không phải mất."
+        - "Thử lại lỗi tạm thời với exponential backoff, và chuyển các lỗi lặp lại vào dead-letter queue."
+        - "Gán cho mỗi thông báo một id và bỏ qua id đã gửi, vì giao ít nhất một lần tạo ra bản trùng."
+      code: pushWorker
+    - question: Bạn gửi một thông báo tới 10 triệu người dùng thế nào?
+      answer:
+        - "Không lặp trong một request: scheduler chia đối tượng thành lô và xếp hàng dần theo thời gian."
+        - "Worker mở rộng theo chiều ngang và gửi với tốc độ trong giới hạn của nhà cung cấp."
+        - "Lưu lượng chiến dịch dùng hàng đợi riêng ưu tiên thấp hơn, để thông báo giao dịch không bao giờ bị chậm."
+  deep:
+    - question: Bạn xử lý nhà cung cấp bên thứ ba bị sập thế nào?
+      answer:
+        - "Job ở lại trong hàng đợi và được thử lại với backoff, nên không mất gì khi nhà cung cấp sập."
+        - "Hàng đợi riêng theo kênh giữ các kênh khác hoạt động."
+        - "Với tin nhắn quan trọng, chuyển sang nhà cung cấp thứ hai (ví dụ cổng SMS khác), hoặc dự phòng bằng kênh khác."
+    - question: Device token hoạt động thế nào với push di động?
+      answer:
+        - "Ứng dụng đăng ký với APNs hoặc FCM, nhận device token, và gửi nó tới backend của bạn, nơi lưu theo người dùng và thiết bị."
+        - "Thông báo được gửi tới nhà cung cấp, đánh địa chỉ bằng token đó; người dùng có nhiều thiết bị thì có nhiều token."
+        - "Token thay đổi hoặc trở nên không hợp lệ (cài lại hoặc gỡ ứng dụng); xóa token bị nhà cung cấp từ chối và nhận cập nhật từ ứng dụng."
+      code: pushWorker

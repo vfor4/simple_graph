@@ -1,0 +1,91 @@
+# English text. Format: content/schema/lesson.schema.json
+title: "Chat App"
+description: "Design one-to-one and group messaging."
+reminder: "Clients keep a persistent WebSocket connection to chat servers. A sent message is stored first, given a per-conversation sequence number, acknowledged to the sender, then routed to each recipient's chat server (found through a presence registry) or delivered by mobile push if they are offline. Devices sync missed messages by asking for everything after the last sequence number they have. Messages are stored in a write-optimized store partitioned by conversation."
+explanation:
+  intro: "Requirements to clarify: one-to-one and group chat (maximum group size?), online presence, delivery and read receipts, multiple devices per user, message history, media attachments, end-to-end encryption? Non-functional: low delivery latency, no lost messages, correct ordering within a conversation, and a very large number of concurrent connections."
+  details:
+    - "Connections: HTTP request/response cannot push messages to a client. WebSocket (RFC 6455) gives a long-lived, two-way connection over one TCP connection; long polling is the fallback. Each chat server holds many thousands of connections, so these servers are stateful, and a registry (for example in Redis, with a heartbeat-refreshed TTL) records which server each user is connected to."
+    - "Send flow: the sender's chat server persists the message, assigns a sequence number, acknowledges it, and then routes it to the chat servers holding the recipients' connections (via pub/sub or a message queue). Recipients that are offline get a push notification through APNs (iOS) or FCM (Android)."
+    - "Ordering and duplicates: client clocks disagree, so the server assigns a monotonically increasing sequence number per conversation. The client attaches its own message id to each send, so a retry after a lost acknowledgement does not create a duplicate."
+    - "Sync: every device stores the last sequence number it has for each conversation; on reconnect, it asks for messages after it. This also makes multiple devices per user work naturally."
+    - "Storage: chat is write-heavy and read mostly by recent history per conversation. A wide-column store such as Cassandra or HBase, partitioned by conversation id and clustered by sequence, fits this access pattern; user and group metadata can live in a relational database."
+    - "Groups: the server fans out a message to every member. For small groups this is cheap; very large groups or channels are better served by having members pull recent messages, like a feed."
+  rules:
+    - "Persist before acknowledging, and acknowledge before fanning out."
+    - "Order by server-assigned per-conversation sequence numbers, never by client timestamps."
+    - "Deduplicate sends with a client-generated message id."
+    - "Sync by 'everything after my last sequence number', so reconnects and new devices catch up."
+  takeaways:
+    - "WebSocket servers are stateful; scaling them needs a registry of who is connected where and a routing layer between servers."
+    - "Presence is expensive at scale: send presence updates only to people who are looking (for example open chats or a contact list in view), and use heartbeats with timeouts instead of relying on clean disconnects."
+    - "End-to-end encryption moves encryption to the clients (as in the Signal protocol); the server then routes and stores ciphertext only."
+  note: "This design follows chapter 12 ('Design a Chat System') of Alex Xu's System Design Interview, Volume 1."
+examples:
+  - title: WebSocket handler
+    description: "Connect, register presence, persist and acknowledge a message, then route it or push to offline users."
+    code: chatHandler
+  - title: Message storage, ordering and sync
+    description: "Per-conversation sequence numbers, deduplication by client id, and catch-up after reconnect."
+    code: messageStore
+pitfalls:
+  - title: Ordering by client timestamps
+    why: "Device clocks are wrong or skewed, so messages appear out of order or jump around."
+    fix: "Use a server-assigned, per-conversation sequence number."
+    code: messageStore
+  - title: Delivering before persisting
+    why: "If the server crashes after delivering but before storing, the message exists on one device and disappears from history."
+    fix: "Store the message first, then acknowledge, then deliver."
+    code: chatHandler
+  - title: Duplicates on retry
+    why: "The sender retries when an acknowledgement is lost, and the message appears twice."
+    fix: "Send a client-generated message id and deduplicate on it."
+    code: messageStore
+  - title: Broadcasting every presence change to everyone
+    why: "A user with thousands of contacts going online or offline triggers thousands of updates; at scale this dominates traffic."
+    fix: "Send presence only to users who currently need it, batch updates, and rely on heartbeats with timeouts."
+useCases:
+  - title: Real-time notifications
+    scenario: "A web app must show new notifications instantly."
+    why: "The same WebSocket + connection registry + routing design pushes any server event to connected users."
+    code: chatHandler
+  - title: Collaborative apps
+    scenario: "Comments, cursors or edits must appear live for other users in a document."
+    why: "Per-document sequence numbers and catch-up by sequence give ordered, recoverable updates."
+    code: messageStore
+  - title: Customer support chat
+    scenario: "Agents and customers chat through a web widget."
+    why: "One-to-one conversations with persisted history and offline delivery are exactly this design."
+questions:
+  common:
+    - question: How does a message get from sender to receiver?
+      answer:
+        - "The sender's client sends it over its WebSocket to its chat server."
+        - "The chat server stores it with the next sequence number for the conversation and acknowledges to the sender."
+        - "It looks up which chat server each recipient is connected to and routes the message there (pub/sub or a queue), which pushes it down the recipient's WebSocket."
+        - "Offline recipients get a mobile push notification and fetch the message when they reconnect."
+      code: chatHandler
+    - question: Why WebSocket instead of HTTP polling?
+      answer:
+        - "Polling either delays messages (long intervals) or wastes requests (short intervals), and each request carries full HTTP overhead."
+        - "WebSocket keeps one two-way connection open, so the server can push a message the moment it arrives, with little overhead per message."
+        - "Long polling is a reasonable fallback where WebSockets are blocked."
+    - question: How do you guarantee message order and avoid duplicates?
+      answer:
+        - "The server assigns a monotonically increasing sequence number per conversation; clients display messages by it."
+        - "The client generates an id for each message and reuses it on retries; the server returns the stored message for a known id instead of storing a new one."
+        - "Clients detect gaps in sequence numbers and fetch the missing messages."
+      code: messageStore
+  deep:
+    - question: How do you scale to millions of concurrent connections?
+      answer:
+        - "Many chat servers, each holding a large number of connections; clients connect through a load balancer that supports WebSockets."
+        - "A presence registry maps users to servers, and a pub/sub layer routes messages between servers."
+        - "When a server dies, its clients reconnect to another server and sync by sequence number, so nothing is lost."
+      code: chatHandler
+    - question: How would you implement read receipts and multi-device sync?
+      answer:
+        - "Each device records the last sequence number it has delivered and read per conversation, and reports it to the server."
+        - "The server stores the per-user read position and sends it to the other participants and to the user's other devices."
+        - "A device that comes online asks for messages and read positions after its last known sequence."
+      code: messageStore

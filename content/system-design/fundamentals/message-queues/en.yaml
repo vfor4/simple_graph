@@ -1,0 +1,97 @@
+# English text. Format: content/schema/lesson.schema.json
+title: "Message Queues"
+description: "Asynchronous work, delivery guarantees, retries and dead-letter queues."
+reminder: "A message queue lets a producer hand work to consumers asynchronously: the producer returns at once, and consumers process messages at their own pace. It decouples services, absorbs traffic spikes and lets you retry failed work. Brokers usually deliver at least once, so consumers must be idempotent; ordering is guaranteed only within a partition or queue; and messages that keep failing go to a dead-letter queue."
+explanation:
+  intro: "Not every piece of work has to happen inside the user's request. A message broker (RabbitMQ, Kafka, Amazon SQS) stores messages durably between a producer and its consumers, so the two do not need to be up, fast or scaled at the same time."
+  details:
+    - "Two models: a work queue (RabbitMQ, SQS) delivers each message to one of the competing consumers and removes it once acknowledged; a log (Kafka) appends messages to partitions and keeps them for a retention period, and each consumer group reads at its own offset, so many independent services can read the same stream and replay it."
+    - "Delivery guarantees: at-most-once (acknowledge before processing; a crash loses the message), at-least-once (acknowledge after processing; a crash causes redelivery, so duplicates happen), and exactly-once, which in practice means at-least-once delivery plus idempotent or transactional processing."
+    - "Ordering: Kafka guarantees order only within a partition, and messages with the same key go to the same partition, so use the entity id (order id) as the key when its events must stay in order. Within a consumer group, each partition is read by one consumer at a time, so partitions cap the parallelism. SQS standard queues do not guarantee order; SQS FIFO queues do, per message group."
+    - "Acknowledgement and redelivery: RabbitMQ redelivers unacknowledged messages when a consumer's connection closes; SQS hides a received message for a visibility timeout and makes it visible again if it is not deleted in time; Kafka consumers resume from the last committed offset."
+    - "Failures: a message that always fails (a 'poison message') must not block the queue. Retry a limited number of times with backoff, then move it to a dead-letter queue (SQS redrive policy with `maxReceiveCount`, RabbitMQ dead-letter exchange, a Spring Kafka dead-letter topic) for inspection and replay."
+    - "Publishing reliably: writing to the database and publishing to the broker are two separate systems, so a crash in between loses or invents an event. The transactional outbox pattern writes the event to an outbox table in the same transaction, and a relay or change data capture publishes it."
+  rules:
+    - "Make consumers idempotent; duplicates will arrive."
+    - "Acknowledge or commit only after the work has succeeded."
+    - "Use a dead-letter queue with alerts for messages that keep failing."
+    - "Key messages by the entity whose events must stay ordered."
+    - "Never publish and write the database as two independent steps; use an outbox."
+  takeaways:
+    - "Use a queue to move slow or unreliable work (emails, reports, video processing, calls to third parties) out of the request path."
+    - "Use a log such as Kafka when several services need the same events, or when you need replay and high throughput."
+    - "Monitor consumer lag (how far consumers are behind); it shows when to add consumers or partitions."
+  note: "A queue is not a fix for a consumer that is permanently slower than the producer: the backlog only grows. It smooths bursts; sustained load still needs more consumers, or backpressure on the producer."
+examples:
+  - title: Transactional outbox
+    description: "The event is saved in the same transaction as the order and published by a relay, so it is never lost."
+    code: outbox
+  - title: Acknowledge after processing
+    description: "Commit the offset only when the work is done; a crash then means redelivery, not loss."
+    code: consumerAck
+  - title: Retries and a dead-letter topic
+    description: "Spring Kafka retries with exponential backoff, then sends the message to a dead-letter topic."
+    code: deadLetter
+pitfalls:
+  - title: Non-idempotent consumers
+    why: "Redelivery after a crash, a rebalance or a visibility timeout processes the same message twice: two emails, two charges."
+    fix: "Deduplicate by message id, or make the side effect idempotent."
+    code: consumerAck
+  - title: Acknowledging before processing
+    why: "If the consumer crashes after the acknowledgement, the message is gone and the work never happens."
+    fix: "Acknowledge after the work succeeds, and accept duplicates instead."
+    code: consumerAck
+  - title: Poison messages retried forever
+    why: "A message that can never succeed (bad format, missing data) is retried endlessly and, with ordered processing, blocks everything behind it."
+    fix: "Limit retries, send failures to a dead-letter queue, and alert on it."
+    code: deadLetter
+  - title: Dual write to the database and the broker
+    why: "A crash between the two steps leaves the database and the events out of sync."
+    fix: "Use the transactional outbox pattern or change data capture."
+    code: outbox
+useCases:
+  - title: Sending emails after sign-up
+    scenario: "Sign-up should return immediately, even if the email provider is slow or down."
+    why: "The API publishes a UserRegistered message and returns; an email worker sends it, retrying with backoff if the provider fails."
+  - title: Order events to many services
+    scenario: "When an order is placed, billing, shipping, analytics and notifications all need to react."
+    why: "The order service publishes one event to a Kafka topic; each service reads it with its own consumer group, and new services can join without changing the producer."
+    code: outbox
+  - title: Absorbing traffic spikes
+    scenario: "A flash sale produces 50x normal orders for ten minutes."
+    why: "Orders are queued and processed at the rate the backend can sustain, instead of overloading it."
+questions:
+  common:
+    - question: Why would you use a message queue, and what does it cost you?
+      answer:
+        - "Benefits: decoupling (the producer does not wait for or even know the consumers), buffering of traffic spikes, retries of failed work, and independent scaling of consumers."
+        - "Costs: eventual consistency (the work happens later), duplicates and ordering to handle, a broker to operate, and harder debugging across services."
+    - question: What are at-most-once, at-least-once and exactly-once delivery?
+      answer:
+        - "At-most-once: acknowledge before processing; no duplicates, but a crash loses messages."
+        - "At-least-once: acknowledge after processing; nothing is lost, but crashes cause redelivery, so duplicates happen. This is the usual default."
+        - "Exactly-once: in practice, at-least-once delivery combined with idempotent consumers or transactional processing, giving an exactly-once effect."
+      code: consumerAck
+    - question: How do you keep messages in order?
+      answer:
+        - "Order is only guaranteed within one partition (Kafka) or one FIFO message group (SQS FIFO)."
+        - "Send all events of one entity with the same key (for example the order id), so they land in the same partition and are consumed in order."
+        - "Global ordering across all messages means a single partition and a single consumer, which does not scale; usually ordering per entity is enough."
+    - question: What happens to a message that keeps failing?
+      answer:
+        - "Retry it a limited number of times with exponential backoff, for transient errors."
+        - "Then move it to a dead-letter queue so it stops blocking other messages."
+        - "Alert on the dead-letter queue, fix the cause, and replay the messages."
+      code: deadLetter
+  deep:
+    - question: How do you update the database and publish an event atomically?
+      answer:
+        - "You cannot with two separate writes: a crash in between leaves them inconsistent, and distributed transactions across the database and the broker are rarely available or practical."
+        - "Transactional outbox: insert the event into an outbox table in the same database transaction as the business change."
+        - "A relay polls the outbox, or change data capture (for example Debezium) reads the database log, and publishes the events; consumers deduplicate because a relay crash can publish an event twice."
+      code: outbox
+    - question: Kafka or RabbitMQ?
+      answer:
+        - "RabbitMQ is a broker for work queues and flexible routing (exchanges, bindings); messages are removed once acknowledged. It suits task distribution and request/reply."
+        - "Kafka is a distributed, partitioned log with retention: very high throughput, replay, and many consumer groups reading the same data. It suits event streaming and event-driven architectures."
+        - "Choose by need: per-message routing and simple task queues favor RabbitMQ (or SQS); replay, high-volume streams and fan-out to many services favor Kafka."

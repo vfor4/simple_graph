@@ -1,0 +1,95 @@
+# English text. Format: content/schema/lesson.schema.json
+title: "Caching"
+description: "Cache-aside, expiry, invalidation and keeping the cache consistent."
+reminder: "A cache keeps copies of frequently read data in fast storage (memory, Redis) so most reads skip the slow source. The usual pattern is cache-aside: read the cache, on a miss read the database and fill the cache with a TTL; on a write, update the database and delete the cache entry. The hard parts are invalidation (stale data), stampedes on hot keys, and deciding what may be stale and for how long."
+explanation:
+  intro: "Caching trades freshness for speed. It works when the same data is read far more often than it changes, and when slightly stale data is acceptable for a known time."
+  details:
+    - "Where to cache: in the browser and CDN (HTTP `Cache-Control`), in the application process (a local cache such as Caffeine), or in a shared cache such as Redis or Memcached that all servers see. A local cache is fastest but each server has its own copy; a shared cache is consistent across servers but costs a network hop."
+    - "Read patterns: cache-aside (the application loads the data on a miss and fills the cache) is the most common. Read-through is the same idea, but the cache library loads the data itself."
+    - "Write patterns: write-through writes to the cache and the database together, so the cache is always populated; write-behind (write-back) writes to the cache and flushes to the database later, which is fast but can lose data if the cache fails. With cache-aside, the usual choice is to update the database and then delete the cache entry, so the next read loads the new value."
+    - "Deleting is safer than updating the entry: two concurrent writers that each update the cache can leave it with the older value. Facebook's Scaling Memcache paper (NSDI 2013) describes this stale-set race and solves it, together with thundering herds, with leases."
+    - "Expiry and eviction: a TTL bounds how stale an entry can get. When memory is full, an eviction policy removes entries, usually least recently used (LRU) or least frequently used (LFU). Redis's default policy is `noeviction`, which rejects writes when `maxmemory` is reached, so a Redis used as a cache should be set to a policy such as `allkeys-lru`."
+    - "Failure modes: a stampede (many requests miss the same hot key at once), penetration (requests for keys that do not exist always miss and hit the database), and avalanche (many keys expire together or the cache goes down, and all load lands on the database)."
+  rules:
+    - "Always set a TTL, even with explicit invalidation, so a missed invalidation heals itself."
+    - "On writes, update the source of truth first, then delete (not update) the cache entry."
+    - "Cache only data that tolerates the staleness the TTL allows; never treat the cache as the source of truth."
+    - "The system must survive a cold or failed cache: protect the database with coalescing, limits or timeouts."
+  takeaways:
+    - "Cache read-heavy, rarely changing data: product details, user profiles, configuration, rendered pages."
+    - "Measure the hit ratio; a cache with a low hit ratio only adds latency and complexity."
+    - "Add TTL jitter and request coalescing for hot keys; cache 'not found' results briefly to stop penetration."
+  note: "Phil Karlton's well-known line, 'There are only two hard things in Computer Science: cache invalidation and naming things', is about exactly this trade-off: every cache needs a clear answer to 'how stale can this be?'"
+examples:
+  - title: Cache-aside with invalidation after commit
+    description: "Read through the cache with a TTL; on update, write the database and delete the key once the transaction commits."
+    code: cacheAside
+  - title: TTL jitter
+    description: "Random extra seconds on each TTL spread out expirations, so a mass of keys never expires at the same moment."
+    code: ttlJitter
+  - title: Stopping a stampede
+    description: "Only one request loads a missing hot key; the others wait for its result."
+    code: stampede
+pitfalls:
+  - title: Updating the cache instead of deleting it
+    why: "Two writers can update the database in one order and the cache in the other, leaving the cache permanently stale until the TTL expires."
+    fix: "Delete the entry after the database write and let the next read load it; keep a TTL as a safety net."
+    code: cacheAside
+  - title: No protection for hot keys
+    why: "When a popular key expires, every concurrent request misses and the database receives a burst of identical queries, which can take it down."
+    fix: "Coalesce requests for the same key, use a short distributed lock for reloading, or refresh hot keys before they expire."
+    code: stampede
+  - title: Same TTL for everything
+    why: "Keys loaded together, for example during a warm-up, expire together and cause a load spike."
+    fix: "Add random jitter to TTLs."
+    code: ttlJitter
+  - title: Not caching misses
+    why: "Requests for IDs that do not exist never hit the cache, so a bot querying random IDs sends all of its traffic to the database."
+    fix: "Cache 'not found' with a short TTL, or check a Bloom filter of existing IDs first."
+useCases:
+  - title: Product pages in an online shop
+    scenario: "Product details are read millions of times a day and change a few times a week."
+    why: "Cache-aside with a TTL of minutes serves almost all reads from Redis, and a price update deletes the key so the change shows up on the next read."
+    code: cacheAside
+  - title: Session and token lookups
+    scenario: "Every API request must look up the user's session or permissions."
+    why: "A shared cache gives every server the same fast answer without a database query per request."
+  - title: Static assets and media
+    scenario: "Images, scripts and stylesheets are requested by users worldwide."
+    why: "HTTP caching headers let browsers and CDNs keep copies close to the user, so the origin barely sees the traffic."
+questions:
+  common:
+    - question: How would you add caching to a system, and which pattern would you use?
+      answer:
+        - "First find the read-heavy, rarely changing data and decide how stale it may be."
+        - "Use cache-aside with a shared cache such as Redis: read the cache, on a miss load from the database and store with a TTL."
+        - "On writes, update the database, then delete the cache entry."
+        - "Watch the hit ratio, memory use and eviction rate, and make sure the system still works if the cache is empty or down."
+      code: cacheAside
+    - question: How do you keep the cache consistent with the database?
+      answer:
+        - "Accept that a cache is eventually consistent, and choose a TTL that bounds how stale data can be."
+        - "Invalidate on write: commit the database change, then delete the key. Deleting avoids the race where two concurrent updates leave the older value in the cache."
+        - "For stronger guarantees, invalidate from the database's change stream (change data capture), so no code path can forget to invalidate."
+    - question: What are cache stampede, penetration and avalanche, and how do you prevent them?
+      answer:
+        - "Stampede: a hot key expires and many requests load it at once. Prevent it with request coalescing, a short lock so only one request reloads, or early refresh."
+        - "Penetration: requests for keys that do not exist always miss. Cache negative results briefly or use a Bloom filter."
+        - "Avalanche: many keys expire together or the cache fails. Use TTL jitter, keep the cache highly available, and protect the database with rate limits or circuit breakers."
+      code: stampede
+    - question: What is the difference between write-through, write-behind and cache-aside?
+      answer:
+        - "Cache-aside: the application reads and fills the cache itself and invalidates on write; the cache only holds data that was read."
+        - "Write-through: every write goes to the cache and the database synchronously, so reads always hit, at the cost of slower writes and caching data nobody reads."
+        - "Write-behind: writes go to the cache and are flushed to the database asynchronously; very fast writes, but data is lost if the cache fails before the flush."
+  deep:
+    - question: Why delete the cache entry after the database write instead of before?
+      answer:
+        - "If you delete first, a concurrent reader can miss, read the old row from the database (the write has not committed yet) and put the old value back into the cache."
+        - "Deleting after the commit shrinks that window. A rare race remains (a slow reader that read before the commit can still write the old value after the delete), which TTLs, leases (as in Facebook's memcache) or a delayed second delete close."
+    - question: Local cache or distributed cache?
+      answer:
+        - "A local in-process cache (Caffeine) has no network hop and is the fastest, but each server holds its own copy, so invalidations must reach every server and memory is duplicated."
+        - "A distributed cache (Redis, Memcached) is shared and consistent across servers, at the cost of a network round trip and one more system to operate."
+        - "Many systems use both: a small local cache with a short TTL for the hottest keys, in front of Redis."

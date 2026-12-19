@@ -1,0 +1,92 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: "Giới hạn tốc độ"
+description: "Token bucket, sliding window và giới hạn trên nhiều server."
+reminder: "Bộ giới hạn tốc độ giới hạn số request một client được gửi trong một khoảng thời gian, để bảo vệ service khỏi quá tải và lạm dụng và chia năng lực xử lý công bằng. Các thuật toán phổ biến là token bucket (cho phép burst), leaky bucket (đầu ra đều), fixed window (đơn giản nhưng có burst ở rìa cửa sổ) và sliding window (chính xác hơn). Khi vượt giới hạn, trả về `429 Too Many Requests` kèm `Retry-After`. Với nhiều server, giữ bộ đếm trong kho dùng chung như Redis và cập nhật nguyên tử."
+explanation:
+  intro: "Rate limiting quyết định, cho mỗi request, client được nhận diện bằng một khóa (user id, API key, địa chỉ IP) có còn trong mức cho phép không. Nó bảo vệ service khỏi lưu lượng tăng đột biến, client bị lỗi và các tấn công như dò mật khẩu, và áp dụng các gói sử dụng."
+  details:
+    - "Token bucket: một thùng chứa tối đa N token và được nạp lại với tốc độ cố định; mỗi request lấy một token, request không có token bị từ chối. Nó cho phép burst ngắn tới N trong khi giữ tốc độ trung bình. Đây là thuật toán được dùng rộng rãi nhất và chỉ cần hai số cho mỗi khóa (số token và thời điểm nạp lần cuối)."
+    - "Leaky bucket: request vào một hàng đợi được rút ra với tốc độ cố định; khi hàng đợi đầy, request mới bị bỏ. Đầu ra hoàn toàn đều, nhưng burst phải chờ. `limit_req` của NGINX dùng phương pháp leaky bucket."
+    - "Fixed window counter: đếm request theo từng khóa trong các cửa sổ cố định (ví dụ mỗi phút) và từ chối khi vượt giới hạn. Nó rẻ, nhưng client có thể gửi đủ giới hạn ở cuối một cửa sổ và lại đủ ở đầu cửa sổ sau, nên tới gấp đôi giới hạn lọt qua trong thời gian ngắn."
+    - "Sliding window log lưu thời điểm của mọi request và đếm những cái trong khoảng gần nhất: chính xác, nhưng bộ nhớ tăng theo giới hạn. Sliding window counter ước lượng tốc độ từ số đếm của cửa sổ hiện tại và cửa sổ trước, nhân số của cửa sổ trước với phần còn chồng lấn. Cloudflare báo cáo phép xấp xỉ này chỉ cho qua hoặc chặn sai 0,003% trong 400 triệu request."
+    - "Trong hệ thống phân tán, mọi API server phải thấy cùng một bộ đếm, nên bộ đếm nằm trong kho dùng chung như Redis. Thao tác đọc-sửa-ghi phải nguyên tử (Lua script hoặc `INCR`), nếu không các request đồng thời trên các server khác nhau có thể cùng lọt qua."
+    - "Phản hồi: từ chối bằng HTTP `429 Too Many Requests` (RFC 6585) kèm header `Retry-After` cho client biết khi nào thử lại. Nhiều API cũng trả giới hạn và hạn mức còn lại trong header để client tử tế có thể chậm lại."
+  rules:
+    - "Giới hạn theo danh tính ổn định (API key hoặc user id); chỉ dùng địa chỉ IP cho lưu lượng ẩn danh, vì nhiều người dùng có thể chung một IP."
+    - "Làm cho bước kiểm tra-và-tăng nguyên tử trong kho dùng chung."
+    - "Trả 429 kèm Retry-After, không bao giờ trả 500 chung chung hay lặng lẽ bỏ request."
+    - "Quyết định trước sẽ fail open (cho qua) hay fail closed (từ chối) khi kho của bộ giới hạn không dùng được."
+  takeaways:
+    - "Dùng token bucket khi burst ngắn chấp nhận được, và sliding window khi giới hạn phải chính xác."
+    - "Đặt bộ giới hạn đầu tiên ở rìa (API gateway, load balancer) để request bị từ chối gần như không tốn gì."
+    - "Kết hợp nhiều giới hạn: theo client để công bằng, cộng với giới hạn toàn cục để bảo vệ chính service."
+  note: "Rate limiting bảo vệ server; client cần hành vi tương ứng: thử lại các phản hồi 429 và 503 với exponential backoff và jitter, như bài 'Timeouts, retries, and backoff with jitter' của AWS Builders' Library khuyến nghị."
+examples:
+  - title: Token bucket
+    description: "Token bucket trong bộ nhớ, nạp lại lười ở mỗi lần gọi; cho phép burst tới sức chứa."
+    code: tokenBucket
+  - title: Fixed window trong Redis
+    description: "Bộ đếm dùng chung theo client theo cửa sổ, tăng nguyên tử bằng Lua script."
+    code: redisFixedWindow
+  - title: Trả về 429
+    description: "Servlet filter từ chối request vượt giới hạn trước khi chúng tới controller."
+    code: rateLimitFilter
+pitfalls:
+  - title: Kiểm tra và tăng không nguyên tử
+    why: "Đọc bộ đếm, so sánh rồi ghi lại bằng các lệnh riêng khiến các request đồng thời trên các server khác nhau cùng đọc một giá trị và cùng lọt qua."
+    fix: "Dùng thao tác nguyên tử: `INCR`, hoặc Lua script đọc, quyết định và ghi trong một bước."
+    code: redisFixedWindow
+  - title: Burst ở ranh giới fixed window
+    why: "Client có thể gửi đủ giới hạn ngay trước khi cửa sổ kết thúc và lại đủ ngay sau đó, nhân đôi tốc độ thực trong chốc lát."
+    fix: "Dùng sliding window counter hoặc token bucket ở nơi burst là vấn đề."
+  - title: Chỉ giới hạn theo địa chỉ IP
+    why: "Người dùng sau mạng công ty hay NAT của nhà mạng di động chung một IP và chặn lẫn nhau, trong khi kẻ tấn công đổi IP liên tục."
+    fix: "Giới hạn lưu lượng đã xác thực theo user hoặc API key, và giữ giới hạn IP cho endpoint ẩn danh như đăng nhập."
+  - title: Client thử lại ngay lập tức
+    why: "Client thử lại ngay sau 429 giữ cho server quá tải và tiếp tục bị từ chối."
+    fix: "Gửi Retry-After, và để client lùi lại theo hàm mũ có jitter."
+    code: rateLimitFilter
+useCases:
+  - title: Các gói API công khai
+    scenario: "API key miễn phí được 100 request mỗi phút, key trả phí được 10.000."
+    why: "Giới hạn theo key áp dụng đúng gói, và phản hồi 429 cho client biết chính xác khi nào thử lại."
+    code: rateLimitFilter
+  - title: Chống dò mật khẩu khi đăng nhập
+    scenario: "Kẻ tấn công thử hàng nghìn mật khẩu cho một tài khoản."
+    why: "Giới hạn chặt theo tài khoản và theo IP trên endpoint đăng nhập khiến việc đoán trở nên bất khả thi."
+  - title: Bảo vệ một phụ thuộc yếu
+    scenario: "Một service cũ hoặc API bên thứ ba chỉ chịu được 50 request mỗi giây."
+    why: "Token bucket đặt trước nó giữ lời gọi ra dưới tốc độ đó, hấp thụ các burst ngắn."
+    code: tokenBucket
+questions:
+  common:
+    - question: Bạn thiết kế rate limiting cho một API thế nào?
+      answer:
+        - "Chọn khóa (API key, user id, hoặc IP cho lưu lượng ẩn danh) và giới hạn theo endpoint hoặc theo gói."
+        - "Chọn thuật toán: token bucket cho giới hạn cho phép burst, sliding window counter cho giới hạn chính xác."
+        - "Giữ bộ đếm trong Redis để mọi API server dùng chung, và cập nhật nguyên tử bằng Lua script."
+        - "Áp dụng sớm, trong API gateway hoặc filter, và trả 429 kèm Retry-After."
+      code: redisFixedWindow
+    - question: So sánh token bucket, leaky bucket, fixed window và sliding window.
+      answer:
+        - "Token bucket: cho phép burst tới kích thước thùng, tốc độ trung bình bằng tốc độ nạp; rẻ và phổ biến nhất."
+        - "Leaky bucket: xếp request vào hàng đợi và xử lý với tốc độ cố định; đầu ra đều, nhưng burst phải chờ hoặc bị bỏ."
+        - "Fixed window: một bộ đếm mỗi cửa sổ; đơn giản, nhưng tới 2 lần giới hạn có thể lọt qua quanh ranh giới cửa sổ."
+        - "Sliding window: dạng log thì chính xác nhưng tốn bộ nhớ; sliding window counter xấp xỉ nó bằng hai bộ đếm và đủ chính xác trong thực tế."
+      code: tokenBucket
+    - question: API nên trả về gì khi client bị giới hạn tốc độ?
+      answer:
+        - "HTTP 429 Too Many Requests, được định nghĩa trong RFC 6585."
+        - "Header `Retry-After` với số giây cần chờ."
+        - "Tùy chọn các header cho biết giới hạn, số request còn lại và khi nào cửa sổ đặt lại, để client chậm lại trước khi chạm giới hạn."
+  deep:
+    - question: Chuyện gì xảy ra nếu Redis, nơi giữ bộ đếm, bị sập?
+      answer:
+        - "Bạn phải chọn: fail open (cho request qua, có rủi ro quá tải) hoặc fail closed (từ chối tất cả, gây ngừng dịch vụ)."
+        - "Phần lớn hệ thống fail open cho giới hạn thông thường, với bộ giới hạn trong bộ nhớ của từng server làm dự phòng, và chỉ fail closed cho giới hạn liên quan bảo mật."
+        - "Đặt timeout ngắn cho lời gọi tới bộ giới hạn để Redis chậm không làm chậm mọi request."
+    - question: Làm sao giới hạn tốc độ trên nhiều data center?
+      answer:
+        - "Một bộ đếm toàn cục duy nhất thêm độ trễ liên vùng cho mọi request, nên thường mỗi vùng áp dụng phần giới hạn của riêng mình."
+        - "Hoặc đếm cục bộ và đồng bộ số đếm giữa các vùng bất đồng bộ, chấp nhận giới hạn chỉ gần đúng."
+        - "Định tuyến mỗi client về một vùng chính khi có thể, để bộ đếm của nó nằm ở một nơi."

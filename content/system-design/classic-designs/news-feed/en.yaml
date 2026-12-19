@@ -1,0 +1,89 @@
+# English text. Format: content/schema/lesson.schema.json
+title: "News Feed"
+description: "Design a timeline of posts from people you follow."
+reminder: "A news feed shows posts from accounts a user follows. Either push each new post into every follower's precomputed feed when it is written (fan-out on write: fast reads, expensive for accounts with millions of followers), or build the feed by pulling recent posts from followed accounts at read time (fan-out on read: cheap writes, slow reads). Large systems use a hybrid: push for normal users, pull for celebrities, merge at read time. Feeds store post ids only and are hydrated from caches."
+explanation:
+  intro: "Requirements to clarify: users publish posts and see a feed of posts from people they follow; chronological or ranked; text, images, video? Scale: number of users, average and maximum follower counts, posts per day, feed reads per day. Feeds are read far more often than posts are written, and feed reads must be fast."
+  details:
+    - "Write path: the post service stores the post (database plus cache), stores media in object storage behind a CDN, and publishes a 'post created' event."
+    - "Fan-out on write (push): a fan-out worker looks up the author's followers and inserts the post id into each follower's feed in a cache (for example a Redis sorted set by time, trimmed to the newest few hundred ids). Reading a feed is then one cache read. The cost is proportional to the follower count, so a post by an account with tens of millions of followers creates tens of millions of writes, and the work is wasted on inactive followers."
+    - "Fan-out on read (pull): at read time, fetch the recent posts of everyone the user follows and merge them. Writes are cheap and nothing is wasted on inactive users, but reads are slow and expensive for users who follow many accounts."
+    - "Hybrid: push for ordinary authors, and skip fan-out for accounts above a follower threshold; their posts are pulled and merged when a follower reads the feed. Public talks by Twitter engineers described this approach for the home timeline, with a Redis list per user."
+    - "Hydration: the feed holds only post ids (and maybe a score). The feed service then loads posts, authors, like counts and media URLs in bulk from their own caches, so a change to a post does not have to be written into millions of feeds."
+    - "Ranking and pagination: a ranked feed scores candidate posts (recency, affinity with the author, engagement) before returning a page. Paginate with a cursor (last timestamp or score plus id), not page numbers, because new posts keep arriving at the top."
+  rules:
+    - "Store ids, not content, in precomputed feeds, and cap their length."
+    - "Fan out asynchronously from a queue, never inside the post request."
+    - "Treat high-follower accounts specially: pull, do not push."
+    - "Paginate with cursors."
+  takeaways:
+    - "Push optimizes reads, pull optimizes writes; the hybrid gets most of both."
+    - "Precompute feeds only for active users; rebuild an inactive user's feed on their next visit."
+    - "Deletes and privacy changes must also remove ids from feeds, or be filtered out at hydration time."
+  note: "This design follows chapter 11 ('Design a News Feed System') of Alex Xu's System Design Interview, Volume 1; Designing Data-Intensive Applications (chapter 1) uses the Twitter home timeline as its main example of this trade-off."
+examples:
+  - title: Fan-out on write
+    description: "A worker pushes a new post id into each follower's feed in Redis, skipping celebrity authors."
+    code: fanoutOnWrite
+  - title: Reading a hybrid feed
+    description: "Merge the precomputed feed with celebrities' recent posts, then hydrate in bulk."
+    code: readFeed
+pitfalls:
+  - title: Pushing celebrity posts to every follower
+    why: "One post creates tens of millions of writes, delaying all other fan-out work for minutes."
+    fix: "Skip fan-out above a follower threshold and pull those posts at read time."
+    code: fanoutOnWrite
+  - title: Copying full post content into feeds
+    why: "Edits, deletes and like counts would have to be updated in millions of feed entries, and memory use explodes."
+    fix: "Store post ids only and hydrate them from the post cache at read time."
+    code: readFeed
+  - title: Offset pagination
+    why: "New posts arriving at the top shift every page, so users see duplicates or miss posts."
+    fix: "Use a cursor based on the last item's timestamp or score and id."
+    code: readFeed
+  - title: Fanning out to inactive users
+    why: "Most of the work and memory goes to feeds nobody reads."
+    fix: "Maintain feeds only for recently active users, and rebuild a feed with a pull when an inactive user returns."
+useCases:
+  - title: Activity feeds
+    scenario: "A project tool shows a feed of events from projects a user follows."
+    why: "The same push/pull trade-off applies; most such feeds are small enough for fan-out on write."
+    code: fanoutOnWrite
+  - title: Notification inboxes
+    scenario: "Each user has an inbox of events from many sources."
+    why: "A precomputed per-user list of ids, hydrated at read time, is the same structure."
+    code: readFeed
+  - title: Large channels in chat apps
+    scenario: "A broadcast channel has a million subscribers."
+    why: "Pull at read time instead of pushing every message to every subscriber."
+questions:
+  common:
+    - question: Fan-out on write or fan-out on read?
+      answer:
+        - "Fan-out on write: precompute each follower's feed when a post is created; reads are fast, but writes cost one entry per follower and are wasted on inactive users."
+        - "Fan-out on read: assemble the feed when it is requested; writes are cheap, but reads are slow for users who follow many accounts."
+        - "Most large systems use a hybrid: push for normal accounts, pull for accounts with huge follower counts, merged at read time."
+      code: fanoutOnWrite
+    - question: How do you handle a celebrity with 50 million followers?
+      answer:
+        - "Do not fan out their posts; that would mean 50 million writes per post."
+        - "Store their posts in their own timeline, and when a follower opens the feed, pull the recent posts of the celebrities they follow and merge them in."
+        - "Cache celebrities' recent posts aggressively, since many readers request the same ones."
+      code: readFeed
+    - question: What do you store in the feed cache?
+      answer:
+        - "Only post ids (and a timestamp or score), in a per-user sorted set or list capped at a few hundred entries."
+        - "Post bodies, author profiles and counters live in their own caches and are fetched in bulk at read time (hydration)."
+        - "This keeps feeds small and means edits and deletes are reflected without rewriting millions of entries."
+  deep:
+    - question: How would you add ranking instead of a chronological feed?
+      answer:
+        - "Collect candidates (from the precomputed feed and pulled sources), then score each with a model using signals such as recency, relationship with the author and engagement."
+        - "Return the top results and paginate with a cursor tied to that ranked snapshot, so pages stay consistent."
+        - "Ranking adds latency, so precompute candidate features and keep the scoring service fast."
+    - question: A user deletes a post or blocks someone. How does the feed reflect it?
+      answer:
+        - "Remove the id from feeds asynchronously, which may take time for many followers."
+        - "Meanwhile, filter at hydration time: deleted posts and blocked authors are dropped before the page is returned."
+        - "Hydration-time filtering is the safety net that makes the result correct even if cleanup lags."
+      code: readFeed

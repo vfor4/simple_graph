@@ -1,0 +1,95 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: "Cache"
+description: "Cache-aside, hết hạn, vô hiệu hóa và giữ cache nhất quán."
+reminder: "Cache giữ bản sao của dữ liệu hay được đọc trong bộ nhớ nhanh (RAM, Redis) để phần lớn lượt đọc không phải tới nguồn chậm. Mẫu phổ biến là cache-aside: đọc cache, khi miss thì đọc database và ghi vào cache với TTL; khi ghi, cập nhật database rồi xóa mục trong cache. Phần khó là vô hiệu hóa (dữ liệu cũ), stampede trên key nóng, và quyết định dữ liệu nào được phép cũ và cũ bao lâu."
+explanation:
+  intro: "Cache đánh đổi độ mới lấy tốc độ. Nó hiệu quả khi cùng một dữ liệu được đọc nhiều hơn hẳn số lần thay đổi, và khi dữ liệu hơi cũ trong một khoảng thời gian biết trước là chấp nhận được."
+  details:
+    - "Cache ở đâu: trong trình duyệt và CDN (HTTP `Cache-Control`), trong tiến trình ứng dụng (cache cục bộ như Caffeine), hoặc trong cache dùng chung như Redis hay Memcached mà mọi server đều thấy. Cache cục bộ nhanh nhất nhưng mỗi server có bản riêng; cache dùng chung nhất quán giữa các server nhưng tốn một lượt mạng."
+    - "Mẫu đọc: cache-aside (ứng dụng tự nạp dữ liệu khi miss và ghi vào cache) là phổ biến nhất. Read-through cùng ý tưởng, nhưng thư viện cache tự nạp dữ liệu."
+    - "Mẫu ghi: write-through ghi vào cache và database cùng lúc, nên cache luôn có dữ liệu; write-behind (write-back) ghi vào cache rồi đẩy xuống database sau, rất nhanh nhưng có thể mất dữ liệu nếu cache hỏng. Với cache-aside, lựa chọn thông thường là cập nhật database rồi xóa mục trong cache, để lần đọc sau nạp giá trị mới."
+    - "Xóa an toàn hơn cập nhật mục cache: hai bên ghi đồng thời mà mỗi bên cập nhật cache có thể để lại giá trị cũ hơn. Bài báo Scaling Memcache của Facebook (NSDI 2013) mô tả race 'stale set' này và giải quyết nó, cùng với thundering herd, bằng lease."
+    - "Hết hạn và loại bỏ: TTL giới hạn mức cũ của một mục. Khi bộ nhớ đầy, chính sách eviction loại bỏ mục, thường là ít dùng gần đây nhất (LRU) hoặc ít dùng nhất (LFU). Chính sách mặc định của Redis là `noeviction`, từ chối ghi khi đạt `maxmemory`, nên Redis dùng làm cache cần đặt chính sách như `allkeys-lru`."
+    - "Các kiểu lỗi: stampede (nhiều request cùng miss một key nóng), penetration (request cho key không tồn tại luôn miss và đánh vào database), và avalanche (nhiều key hết hạn cùng lúc hoặc cache sập, toàn bộ tải dồn vào database)."
+  rules:
+    - "Luôn đặt TTL, kể cả khi có vô hiệu hóa chủ động, để một lần quên vô hiệu hóa tự lành."
+    - "Khi ghi, cập nhật nguồn dữ liệu gốc trước, rồi xóa (không cập nhật) mục trong cache."
+    - "Chỉ cache dữ liệu chịu được mức cũ mà TTL cho phép; không bao giờ coi cache là nguồn dữ liệu gốc."
+    - "Hệ thống phải sống được khi cache trống hoặc hỏng: bảo vệ database bằng gộp request, giới hạn hoặc timeout."
+  takeaways:
+    - "Cache dữ liệu đọc nhiều, ít thay đổi: chi tiết sản phẩm, hồ sơ người dùng, cấu hình, trang đã render."
+    - "Đo hit ratio; cache có hit ratio thấp chỉ thêm độ trễ và độ phức tạp."
+    - "Thêm jitter cho TTL và gộp request cho key nóng; cache kết quả 'không tìm thấy' trong thời gian ngắn để chặn penetration."
+  note: "Câu nói nổi tiếng của Phil Karlton, 'Trong khoa học máy tính chỉ có hai việc khó: vô hiệu hóa cache và đặt tên', nói đúng về sự đánh đổi này: mọi cache đều cần câu trả lời rõ ràng cho 'dữ liệu này được cũ đến mức nào?'"
+examples:
+  - title: Cache-aside với vô hiệu hóa sau commit
+    description: "Đọc qua cache với TTL; khi cập nhật, ghi database và xóa key khi transaction đã commit."
+    code: cacheAside
+  - title: Jitter cho TTL
+    description: "Thêm số giây ngẫu nhiên vào mỗi TTL để rải thời điểm hết hạn, nên không bao giờ có hàng loạt key hết hạn cùng lúc."
+    code: ttlJitter
+  - title: Chặn stampede
+    description: "Chỉ một request nạp key nóng bị thiếu; các request khác chờ kết quả của nó."
+    code: stampede
+pitfalls:
+  - title: Cập nhật cache thay vì xóa
+    why: "Hai bên ghi có thể cập nhật database theo một thứ tự và cache theo thứ tự ngược lại, khiến cache cũ mãi cho đến khi TTL hết."
+    fix: "Xóa mục sau khi ghi database và để lần đọc sau nạp lại; giữ TTL làm lưới an toàn."
+    code: cacheAside
+  - title: Không bảo vệ key nóng
+    why: "Khi một key phổ biến hết hạn, mọi request đồng thời đều miss và database nhận một loạt truy vấn giống nhau, có thể làm sập nó."
+    fix: "Gộp các request cho cùng key, dùng khóa phân tán ngắn khi nạp lại, hoặc làm mới key nóng trước khi hết hạn."
+    code: stampede
+  - title: Cùng một TTL cho mọi thứ
+    why: "Các key được nạp cùng lúc, ví dụ khi làm nóng cache, sẽ hết hạn cùng lúc và gây tăng tải đột biến."
+    fix: "Thêm jitter ngẫu nhiên vào TTL."
+    code: ttlJitter
+  - title: Không cache các lần miss
+    why: "Request cho ID không tồn tại không bao giờ trúng cache, nên một bot truy vấn ID ngẫu nhiên đẩy toàn bộ lưu lượng xuống database."
+    fix: "Cache 'không tìm thấy' với TTL ngắn, hoặc kiểm tra Bloom filter chứa các ID tồn tại trước."
+useCases:
+  - title: Trang sản phẩm trong cửa hàng trực tuyến
+    scenario: "Chi tiết sản phẩm được đọc hàng triệu lần mỗi ngày và chỉ thay đổi vài lần mỗi tuần."
+    why: "Cache-aside với TTL vài phút phục vụ gần như mọi lượt đọc từ Redis, và cập nhật giá sẽ xóa key nên thay đổi hiện ra ở lần đọc kế tiếp."
+    code: cacheAside
+  - title: Tra cứu session và token
+    scenario: "Mỗi request API phải tra session hoặc quyền của người dùng."
+    why: "Cache dùng chung cho mọi server cùng một câu trả lời nhanh mà không cần truy vấn database mỗi request."
+  - title: Tài nguyên tĩnh và media
+    scenario: "Ảnh, script và stylesheet được người dùng khắp thế giới yêu cầu."
+    why: "Header cache HTTP cho phép trình duyệt và CDN giữ bản sao gần người dùng, nên origin hầu như không thấy lưu lượng."
+questions:
+  common:
+    - question: Bạn thêm cache vào hệ thống thế nào, và dùng mẫu nào?
+      answer:
+        - "Trước tiên tìm dữ liệu đọc nhiều, ít thay đổi và quyết định nó được cũ đến mức nào."
+        - "Dùng cache-aside với cache dùng chung như Redis: đọc cache, khi miss thì nạp từ database và lưu với TTL."
+        - "Khi ghi, cập nhật database rồi xóa mục trong cache."
+        - "Theo dõi hit ratio, bộ nhớ và tốc độ eviction, và đảm bảo hệ thống vẫn chạy nếu cache trống hoặc sập."
+      code: cacheAside
+    - question: Làm sao giữ cache nhất quán với database?
+      answer:
+        - "Chấp nhận rằng cache chỉ nhất quán cuối cùng, và chọn TTL giới hạn mức cũ của dữ liệu."
+        - "Vô hiệu hóa khi ghi: commit thay đổi database rồi xóa key. Xóa tránh được race khi hai cập nhật đồng thời để lại giá trị cũ hơn trong cache."
+        - "Muốn đảm bảo mạnh hơn, vô hiệu hóa từ luồng thay đổi của database (change data capture), để không đường code nào có thể quên vô hiệu hóa."
+    - question: Cache stampede, penetration và avalanche là gì, và ngăn chúng thế nào?
+      answer:
+        - "Stampede: một key nóng hết hạn và nhiều request cùng nạp nó. Ngăn bằng gộp request, khóa ngắn để chỉ một request nạp lại, hoặc làm mới sớm."
+        - "Penetration: request cho key không tồn tại luôn miss. Cache kết quả rỗng trong thời gian ngắn hoặc dùng Bloom filter."
+        - "Avalanche: nhiều key hết hạn cùng lúc hoặc cache hỏng. Dùng jitter cho TTL, giữ cache có tính sẵn sàng cao, và bảo vệ database bằng rate limit hoặc circuit breaker."
+      code: stampede
+    - question: Write-through, write-behind và cache-aside khác nhau thế nào?
+      answer:
+        - "Cache-aside: ứng dụng tự đọc và nạp cache, vô hiệu hóa khi ghi; cache chỉ chứa dữ liệu đã được đọc."
+        - "Write-through: mọi thao tác ghi đi vào cache và database đồng bộ, nên lượt đọc luôn trúng, đổi lại ghi chậm hơn và cache cả dữ liệu không ai đọc."
+        - "Write-behind: ghi vào cache rồi đẩy xuống database bất đồng bộ; ghi rất nhanh, nhưng mất dữ liệu nếu cache hỏng trước khi đẩy."
+  deep:
+    - question: Vì sao xóa mục cache sau khi ghi database chứ không phải trước?
+      answer:
+        - "Nếu xóa trước, một bên đọc đồng thời có thể miss, đọc dòng cũ từ database (thao tác ghi chưa commit) và đặt lại giá trị cũ vào cache."
+        - "Xóa sau commit thu hẹp khoảng hở đó. Vẫn còn một race hiếm (bên đọc chậm đã đọc trước commit vẫn có thể ghi giá trị cũ sau khi xóa), được khép lại bằng TTL, lease (như memcache của Facebook) hoặc xóa lần hai có độ trễ."
+    - question: Cache cục bộ hay cache phân tán?
+      answer:
+        - "Cache cục bộ trong tiến trình (Caffeine) không tốn lượt mạng và nhanh nhất, nhưng mỗi server giữ bản riêng, nên vô hiệu hóa phải tới mọi server và bộ nhớ bị nhân bản."
+        - "Cache phân tán (Redis, Memcached) dùng chung và nhất quán giữa các server, đổi lại tốn một lượt mạng và thêm một hệ thống phải vận hành."
+        - "Nhiều hệ thống dùng cả hai: một cache cục bộ nhỏ với TTL ngắn cho các key nóng nhất, đặt trước Redis."

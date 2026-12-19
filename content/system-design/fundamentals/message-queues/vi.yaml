@@ -1,0 +1,97 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: "Hàng đợi thông điệp"
+description: "Xử lý bất đồng bộ, đảm bảo giao nhận, thử lại và dead-letter queue."
+reminder: "Hàng đợi thông điệp cho phép producer giao việc cho consumer một cách bất đồng bộ: producer trả về ngay, và consumer xử lý message theo tốc độ riêng. Nó tách rời các service, hấp thụ lưu lượng đột biến và cho phép thử lại việc thất bại. Broker thường giao ít nhất một lần, nên consumer phải idempotent; thứ tự chỉ được đảm bảo trong một partition hoặc một hàng đợi; và message liên tục thất bại sẽ vào dead-letter queue."
+explanation:
+  intro: "Không phải việc nào cũng phải làm trong request của người dùng. Message broker (RabbitMQ, Kafka, Amazon SQS) lưu message bền vững giữa producer và consumer, nên hai bên không cần cùng đang chạy, cùng nhanh hay cùng được mở rộng."
+  details:
+    - "Hai mô hình: work queue (RabbitMQ, SQS) giao mỗi message cho một trong các consumer cạnh tranh và xóa nó khi được xác nhận; log (Kafka) nối message vào các partition và giữ chúng trong thời gian lưu giữ, mỗi consumer group đọc ở offset riêng, nên nhiều service độc lập có thể đọc cùng một luồng và đọc lại."
+    - "Đảm bảo giao nhận: at-most-once (xác nhận trước khi xử lý; crash làm mất message), at-least-once (xác nhận sau khi xử lý; crash gây giao lại, nên có bản trùng), và exactly-once, trong thực tế nghĩa là giao ít nhất một lần cộng với xử lý idempotent hoặc có transaction."
+    - "Thứ tự: Kafka chỉ đảm bảo thứ tự trong một partition, và message cùng key đi vào cùng partition, nên dùng id thực thể (order id) làm key khi các sự kiện của nó phải giữ thứ tự. Trong một consumer group, mỗi partition chỉ được một consumer đọc tại một thời điểm, nên số partition giới hạn mức song song. Hàng đợi SQS standard không đảm bảo thứ tự; SQS FIFO thì có, theo từng message group."
+    - "Xác nhận và giao lại: RabbitMQ giao lại các message chưa xác nhận khi kết nối của consumer đóng; SQS ẩn message đã nhận trong một visibility timeout và hiện lại nếu nó không được xóa kịp; consumer Kafka tiếp tục từ offset đã commit cuối cùng."
+    - "Thất bại: một message luôn thất bại ('poison message') không được chặn hàng đợi. Thử lại một số lần giới hạn với backoff, rồi chuyển nó vào dead-letter queue (redrive policy của SQS với `maxReceiveCount`, dead-letter exchange của RabbitMQ, dead-letter topic của Spring Kafka) để kiểm tra và chạy lại."
+    - "Phát message tin cậy: ghi database và phát lên broker là hai hệ thống riêng, nên crash ở giữa làm mất hoặc tạo ra một sự kiện không có thật. Mẫu transactional outbox ghi sự kiện vào bảng outbox trong cùng transaction, và một relay hoặc change data capture phát nó đi."
+  rules:
+    - "Làm cho consumer idempotent; bản trùng chắc chắn sẽ đến."
+    - "Chỉ xác nhận hoặc commit sau khi công việc đã thành công."
+    - "Dùng dead-letter queue có cảnh báo cho message liên tục thất bại."
+    - "Đặt key cho message theo thực thể có các sự kiện phải giữ thứ tự."
+    - "Không bao giờ phát message và ghi database thành hai bước độc lập; hãy dùng outbox."
+  takeaways:
+    - "Dùng hàng đợi để đưa việc chậm hoặc không tin cậy (email, báo cáo, xử lý video, gọi bên thứ ba) ra khỏi luồng request."
+    - "Dùng log như Kafka khi nhiều service cần cùng sự kiện, hoặc khi cần đọc lại và thông lượng cao."
+    - "Theo dõi consumer lag (consumer chậm bao xa); nó cho biết khi nào cần thêm consumer hoặc partition."
+  note: "Hàng đợi không chữa được consumer luôn chậm hơn producer: phần tồn chỉ tăng lên. Nó làm phẳng các đợt burst; tải kéo dài vẫn cần thêm consumer, hoặc backpressure lên producer."
+examples:
+  - title: Transactional outbox
+    description: "Sự kiện được lưu trong cùng transaction với đơn hàng và được relay phát đi, nên không bao giờ bị mất."
+    code: outbox
+  - title: Xác nhận sau khi xử lý
+    description: "Chỉ commit offset khi công việc xong; crash khi đó nghĩa là giao lại, không phải mất."
+    code: consumerAck
+  - title: Thử lại và dead-letter topic
+    description: "Spring Kafka thử lại với exponential backoff, rồi gửi message vào dead-letter topic."
+    code: deadLetter
+pitfalls:
+  - title: Consumer không idempotent
+    why: "Giao lại sau crash, rebalance hoặc visibility timeout xử lý cùng một message hai lần: hai email, hai lần trừ tiền."
+    fix: "Loại trùng theo message id, hoặc làm cho tác dụng phụ idempotent."
+    code: consumerAck
+  - title: Xác nhận trước khi xử lý
+    why: "Nếu consumer crash sau khi xác nhận, message mất và công việc không bao giờ được làm."
+    fix: "Xác nhận sau khi công việc thành công, và chấp nhận bản trùng thay vào đó."
+    code: consumerAck
+  - title: Poison message bị thử lại mãi
+    why: "Message không bao giờ thành công (sai định dạng, thiếu dữ liệu) bị thử lại vô tận và, với xử lý có thứ tự, chặn mọi thứ phía sau."
+    fix: "Giới hạn số lần thử lại, gửi thất bại vào dead-letter queue, và cảnh báo trên đó."
+    code: deadLetter
+  - title: Ghi song song vào database và broker
+    why: "Crash giữa hai bước khiến database và sự kiện không còn đồng bộ."
+    fix: "Dùng mẫu transactional outbox hoặc change data capture."
+    code: outbox
+useCases:
+  - title: Gửi email sau khi đăng ký
+    scenario: "Đăng ký phải trả về ngay, kể cả khi nhà cung cấp email chậm hoặc sập."
+    why: "API phát message UserRegistered rồi trả về; worker email gửi đi, thử lại với backoff nếu nhà cung cấp lỗi."
+  - title: Sự kiện đơn hàng cho nhiều service
+    scenario: "Khi đặt hàng, billing, shipping, analytics và notification đều cần phản ứng."
+    why: "Order service phát một sự kiện lên một topic Kafka; mỗi service đọc bằng consumer group riêng, và service mới có thể tham gia mà không cần sửa producer."
+    code: outbox
+  - title: Hấp thụ lưu lượng đột biến
+    scenario: "Một đợt flash sale tạo ra gấp 50 lần số đơn bình thường trong mười phút."
+    why: "Đơn hàng được xếp hàng và xử lý theo tốc độ backend chịu được, thay vì làm nó quá tải."
+questions:
+  common:
+    - question: Vì sao bạn dùng hàng đợi thông điệp, và nó tốn gì?
+      answer:
+        - "Lợi ích: tách rời (producer không chờ, thậm chí không biết consumer), đệm lưu lượng đột biến, thử lại việc thất bại, và mở rộng consumer độc lập."
+        - "Chi phí: nhất quán cuối cùng (việc xảy ra sau), phải xử lý bản trùng và thứ tự, thêm một broker phải vận hành, và gỡ lỗi khó hơn qua nhiều service."
+    - question: At-most-once, at-least-once và exactly-once là gì?
+      answer:
+        - "At-most-once: xác nhận trước khi xử lý; không có bản trùng, nhưng crash làm mất message."
+        - "At-least-once: xác nhận sau khi xử lý; không mất gì, nhưng crash gây giao lại, nên có bản trùng. Đây là mặc định thông thường."
+        - "Exactly-once: trong thực tế là giao ít nhất một lần kết hợp consumer idempotent hoặc xử lý có transaction, cho tác dụng đúng một lần."
+      code: consumerAck
+    - question: Làm sao giữ thứ tự message?
+      answer:
+        - "Thứ tự chỉ được đảm bảo trong một partition (Kafka) hoặc một message group FIFO (SQS FIFO)."
+        - "Gửi mọi sự kiện của một thực thể với cùng key (ví dụ order id), để chúng vào cùng partition và được tiêu thụ theo thứ tự."
+        - "Thứ tự toàn cục trên mọi message nghĩa là một partition và một consumer, không mở rộng được; thường thứ tự theo từng thực thể là đủ."
+    - question: Chuyện gì xảy ra với một message liên tục thất bại?
+      answer:
+        - "Thử lại một số lần giới hạn với exponential backoff, cho các lỗi tạm thời."
+        - "Rồi chuyển nó vào dead-letter queue để nó không chặn các message khác."
+        - "Cảnh báo trên dead-letter queue, sửa nguyên nhân, và chạy lại các message."
+      code: deadLetter
+  deep:
+    - question: Làm sao cập nhật database và phát sự kiện một cách nguyên tử?
+      answer:
+        - "Không thể bằng hai thao tác ghi riêng: crash ở giữa làm chúng không nhất quán, và transaction phân tán giữa database và broker hiếm khi có sẵn hoặc khả thi."
+        - "Transactional outbox: insert sự kiện vào bảng outbox trong cùng transaction database với thay đổi nghiệp vụ."
+        - "Một relay đọc định kỳ bảng outbox, hoặc change data capture (ví dụ Debezium) đọc log của database, và phát sự kiện đi; consumer loại trùng vì relay crash có thể phát một sự kiện hai lần."
+      code: outbox
+    - question: Kafka hay RabbitMQ?
+      answer:
+        - "RabbitMQ là broker cho work queue và định tuyến linh hoạt (exchange, binding); message bị xóa khi được xác nhận. Nó hợp với phân phối tác vụ và request/reply."
+        - "Kafka là log phân tán, chia partition, có thời gian lưu giữ: thông lượng rất cao, đọc lại được, và nhiều consumer group đọc cùng dữ liệu. Nó hợp với event streaming và kiến trúc hướng sự kiện."
+        - "Chọn theo nhu cầu: định tuyến theo từng message và hàng đợi tác vụ đơn giản thì nghiêng về RabbitMQ (hoặc SQS); đọc lại, luồng khối lượng lớn và phát cho nhiều service thì nghiêng về Kafka."

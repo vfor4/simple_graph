@@ -1,0 +1,88 @@
+# English text. Format: content/schema/lesson.schema.json
+title: "File Storage & Sync"
+description: "Design a service like Dropbox or Google Drive."
+reminder: "Split files into blocks (Dropbox described blocks of up to 4 MiB), name each block by its SHA-256 hash, and store blocks in object storage. A file version is an ordered list of block hashes kept in a strongly consistent metadata database. To sync, a client sends hashes first and uploads only missing blocks, then commits the new version; other devices are notified and download only the blocks they lack. Concurrent edits are detected by version and resolved by keeping a conflicted copy."
+explanation:
+  intro: "Requirements to clarify: upload and download files, sync across a user's devices, file versions and restore, sharing with other users, offline edits, maximum file size? Non-functional: data must never be lost, sync should be fast and use little bandwidth, and storage should be efficient at very large scale."
+  details:
+    - "Blocks: each file is split into blocks, and each block is identified by a cryptographic hash of its content (Dropbox's engineering blog describes up to 4 MiB blocks hashed with SHA-256). Blocks are immutable and content-addressed, which makes them easy to cache, deduplicate and store in object storage."
+    - "Metadata: a database holds users, namespaces and folders, files, and file versions, where each version is the ordered list of block hashes. This data must be strongly consistent, so a relational database (sharded by user or namespace at scale) is the usual choice."
+    - "Upload: the client computes hashes, asks which blocks the server is missing, uploads only those, and then commits the new blocklist. Unchanged blocks are never sent again, and identical blocks shared by many files are stored once (deduplication)."
+    - "Notification and download: devices keep a long-polling or WebSocket connection to a notification service; when a file in their namespace changes, they fetch the new metadata and download only blocks they do not already have locally."
+    - "Conflicts: every commit states the version it was based on. If another device committed first, the server rejects the commit; the client saves its version as a 'conflicted copy' so no edit is silently lost, and the user resolves it."
+    - "Versions and durability: old versions are kept as old blocklists, so restoring a version only changes metadata. Blocks are replicated across zones or regions by the storage layer and garbage-collected when no version references them."
+  rules:
+    - "Never overwrite a newer version blindly; compare the base version on commit."
+    - "Upload and download only the blocks that changed."
+    - "Keep metadata strongly consistent; block storage can be eventually consistent because blocks are immutable."
+    - "Do not delete a block while any file version still references it."
+  takeaways:
+    - "Content-addressed blocks give delta sync, deduplication and cheap versioning at once."
+    - "Metadata is small but critical; blocks are large but simple. Store them in different systems."
+    - "Fixed-size blocks are simple; content-defined chunking keeps more blocks unchanged when data is inserted in the middle of a file."
+  note: "This design follows chapter 15 ('Design Google Drive') of Alex Xu's System Design Interview, Volume 1, and Dropbox's engineering posts ('Streaming File Synchronization', 'Inside the Magic Pocket')."
+examples:
+  - title: Splitting a file into hashed blocks
+    description: "Fixed 4 MiB blocks, each identified by its SHA-256 hash."
+    code: chunker
+  - title: Uploading and committing a version
+    description: "Send hashes, upload only missing blocks, then commit with the base version to detect conflicts."
+    code: commit
+pitfalls:
+  - title: Re-uploading the whole file on every change
+    why: "A one-byte change to a large file costs the full upload, wasting bandwidth and time, especially on mobile."
+    fix: "Split into blocks and upload only blocks whose hashes the server does not have."
+    code: commit
+  - title: Last write wins on concurrent edits
+    why: "Two devices edit offline; whichever syncs last silently overwrites the other's work."
+    fix: "Commit against a base version, detect the conflict, and keep both versions (a conflicted copy)."
+    code: commit
+  - title: Storing metadata in the same eventually consistent store as blocks
+    why: "Clients can see a file version whose blocklist is outdated or missing, and corrupt files on sync."
+    fix: "Keep metadata in a strongly consistent database; store immutable blocks in object storage."
+  - title: Deleting blocks too early
+    why: "A block may be shared by other files, users or old versions; deleting it corrupts them."
+    fix: "Garbage-collect a block only when no version references it."
+useCases:
+  - title: Backup tools
+    scenario: "A backup tool uploads a laptop's files every night."
+    why: "Hashing blocks and uploading only new ones makes each nightly backup small, and deduplication saves storage."
+    code: chunker
+  - title: Large media or dataset uploads
+    scenario: "Users upload large files over unreliable networks."
+    why: "Block-based uploads resume after interruptions and retry individual blocks."
+    code: commit
+  - title: Collaborative document storage
+    scenario: "Teams share folders that several people edit."
+    why: "Versioned metadata with conflict detection keeps every edit, and notifications keep all devices up to date."
+questions:
+  common:
+    - question: How do you sync a large file efficiently when only a small part changes?
+      answer:
+        - "Split the file into blocks and hash each block."
+        - "Send the list of hashes; the server answers which blocks it is missing."
+        - "Upload only those blocks, then commit the new list of hashes as the new version; other devices download only the changed blocks."
+      code: commit
+    - question: How do you handle two devices editing the same file?
+      answer:
+        - "Each commit includes the version it was based on."
+        - "If the server's current version is newer, the commit is rejected as a conflict."
+        - "The client keeps its version as a conflicted copy, so neither edit is lost, and the user merges them."
+      code: commit
+    - question: How are other devices told about changes?
+      answer:
+        - "Each device keeps a long-polling or WebSocket connection to a notification service."
+        - "When a namespace changes, the service notifies the connected devices, which fetch the new metadata."
+        - "Offline devices catch up on reconnect by asking for changes since their last known cursor."
+  deep:
+    - question: How does deduplication work, and what are the risks?
+      answer:
+        - "Blocks are named by the hash of their content, so identical blocks have identical names and are stored once."
+        - "The hash must be cryptographically strong (SHA-256), so different content practically never collides."
+        - "Cross-user deduplication can leak information (whether a given file already exists on the service), so some systems deduplicate only within one user's or team's data."
+      code: chunker
+    - question: How would you store metadata and blocks at very large scale?
+      answer:
+        - "Metadata: a relational database sharded by user or namespace, so a user's folder tree and versions sit on one shard and support transactions."
+        - "Blocks: object storage (or a custom blob store, as Dropbox built with Magic Pocket), replicated across zones, keyed by hash."
+        - "Cold blocks can move to cheaper storage tiers, and unreferenced blocks are garbage-collected."

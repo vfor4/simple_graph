@@ -1,0 +1,91 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: "Ứng dụng chat"
+description: "Thiết kế nhắn tin một-một và nhóm."
+reminder: "Client giữ một kết nối WebSocket lâu dài tới các chat server giữ kết nối. Tin nhắn gửi đi được lưu trước, gán số thứ tự theo cuộc trò chuyện, xác nhận cho người gửi, rồi được định tuyến tới chat server của từng người nhận (tìm qua registry trạng thái trực tuyến) hoặc giao bằng push di động nếu họ offline. Thiết bị đồng bộ tin nhắn bị lỡ bằng cách hỏi mọi thứ sau số thứ tự cuối cùng chúng có. Tin nhắn được lưu trong kho tối ưu cho ghi, phân vùng theo cuộc trò chuyện."
+explanation:
+  intro: "Yêu cầu cần làm rõ: chat một-một và nhóm (nhóm tối đa bao nhiêu người?), trạng thái trực tuyến, xác nhận đã giao và đã đọc, nhiều thiết bị mỗi người dùng, lịch sử tin nhắn, tệp đính kèm, mã hóa đầu-cuối? Phi chức năng: độ trễ giao thấp, không mất tin nhắn, đúng thứ tự trong một cuộc trò chuyện, và số lượng kết nối đồng thời rất lớn."
+  details:
+    - "Kết nối: HTTP request/response không thể đẩy tin nhắn tới client. WebSocket (RFC 6455) cho kết nối hai chiều lâu dài trên một kết nối TCP; long polling là phương án dự phòng. Mỗi chat server giữ hàng nghìn kết nối, nên các server này có trạng thái, và một registry (ví dụ trong Redis, với TTL được làm mới bằng heartbeat) ghi lại mỗi người dùng đang kết nối tới server nào."
+    - "Luồng gửi: chat server của người gửi lưu tin nhắn, gán số thứ tự, xác nhận, rồi định tuyến tới các chat server đang giữ kết nối của người nhận (qua pub/sub hoặc hàng đợi). Người nhận đang offline nhận push notification qua APNs (iOS) hoặc FCM (Android)."
+    - "Thứ tự và bản trùng: đồng hồ client không khớp nhau, nên server gán số thứ tự tăng đơn điệu cho mỗi cuộc trò chuyện. Client gắn id riêng cho mỗi lần gửi, nên thử lại sau khi mất xác nhận không tạo bản trùng."
+    - "Đồng bộ: mỗi thiết bị lưu số thứ tự cuối cùng nó có cho từng cuộc trò chuyện; khi kết nối lại, nó hỏi các tin nhắn sau số đó. Điều này cũng giúp nhiều thiết bị mỗi người dùng hoạt động tự nhiên."
+    - "Lưu trữ: chat ghi nhiều và chủ yếu đọc lịch sử gần đây theo cuộc trò chuyện. Kho wide-column như Cassandra hoặc HBase, phân vùng theo conversation id và sắp xếp theo số thứ tự, khớp với kiểu truy cập này; metadata người dùng và nhóm có thể nằm trong database quan hệ."
+    - "Nhóm: server phát tin nhắn tới mọi thành viên. Với nhóm nhỏ thì rẻ; nhóm hay kênh rất lớn nên để thành viên tự kéo tin nhắn gần đây, giống như feed."
+  rules:
+    - "Lưu trước khi xác nhận, và xác nhận trước khi phát đi."
+    - "Sắp thứ tự theo số thứ tự do server gán cho từng cuộc trò chuyện, không bao giờ theo timestamp của client."
+    - "Loại bản trùng khi gửi bằng message id do client tạo."
+    - "Đồng bộ theo 'mọi thứ sau số thứ tự cuối cùng của tôi', để kết nối lại và thiết bị mới bắt kịp."
+  takeaways:
+    - "WebSocket server có trạng thái; mở rộng chúng cần registry ai đang kết nối ở đâu và một tầng định tuyến giữa các server."
+    - "Trạng thái trực tuyến tốn kém ở quy mô lớn: chỉ gửi cập nhật cho người đang xem (ví dụ cuộc trò chuyện đang mở hoặc danh bạ đang hiển thị), và dùng heartbeat với timeout thay vì dựa vào ngắt kết nối sạch."
+    - "Mã hóa đầu-cuối chuyển việc mã hóa về client (như giao thức Signal); khi đó server chỉ định tuyến và lưu bản mã."
+  note: "Thiết kế này theo chương 12 ('Design a Chat System') của System Design Interview, Volume 1 của Alex Xu."
+examples:
+  - title: WebSocket handler
+    description: "Kết nối, đăng ký trạng thái trực tuyến, lưu và xác nhận tin nhắn, rồi định tuyến hoặc push cho người dùng offline."
+    code: chatHandler
+  - title: Lưu trữ, thứ tự và đồng bộ tin nhắn
+    description: "Số thứ tự theo cuộc trò chuyện, loại trùng theo id của client, và bắt kịp sau khi kết nối lại."
+    code: messageStore
+pitfalls:
+  - title: Sắp thứ tự theo timestamp của client
+    why: "Đồng hồ thiết bị sai hoặc lệch, nên tin nhắn hiện sai thứ tự hoặc nhảy lung tung."
+    fix: "Dùng số thứ tự do server gán cho từng cuộc trò chuyện."
+    code: messageStore
+  - title: Giao trước khi lưu
+    why: "Nếu server crash sau khi giao nhưng trước khi lưu, tin nhắn tồn tại trên một thiết bị và biến mất khỏi lịch sử."
+    fix: "Lưu tin nhắn trước, rồi xác nhận, rồi giao."
+    code: chatHandler
+  - title: Bản trùng khi thử lại
+    why: "Người gửi thử lại khi mất xác nhận, và tin nhắn hiện hai lần."
+    fix: "Gửi message id do client tạo và loại trùng theo nó."
+    code: messageStore
+  - title: Phát mọi thay đổi trạng thái tới mọi người
+    why: "Một người dùng có hàng nghìn liên hệ online hoặc offline kích hoạt hàng nghìn cập nhật; ở quy mô lớn điều này chiếm phần lớn lưu lượng."
+    fix: "Chỉ gửi trạng thái cho người dùng đang cần, gộp các cập nhật, và dựa vào heartbeat với timeout."
+useCases:
+  - title: Thông báo thời gian thực
+    scenario: "Ứng dụng web phải hiện thông báo mới ngay lập tức."
+    why: "Cùng thiết kế WebSocket + registry kết nối + định tuyến đẩy bất kỳ sự kiện nào của server tới người dùng đang kết nối."
+    code: chatHandler
+  - title: Ứng dụng cộng tác
+    scenario: "Bình luận, con trỏ hoặc chỉnh sửa phải hiện trực tiếp cho người dùng khác trong một tài liệu."
+    why: "Số thứ tự theo tài liệu và bắt kịp theo số thứ tự cho cập nhật có thứ tự, khôi phục được."
+    code: messageStore
+  - title: Chat hỗ trợ khách hàng
+    scenario: "Nhân viên và khách hàng chat qua một widget web."
+    why: "Cuộc trò chuyện một-một có lịch sử được lưu và giao khi offline chính là thiết kế này."
+questions:
+  common:
+    - question: Tin nhắn đi từ người gửi tới người nhận thế nào?
+      answer:
+        - "Client của người gửi gửi nó qua WebSocket tới chat server của mình."
+        - "Chat server lưu nó với số thứ tự kế tiếp của cuộc trò chuyện và xác nhận cho người gửi."
+        - "Nó tra xem mỗi người nhận đang kết nối tới chat server nào và định tuyến tin nhắn tới đó (pub/sub hoặc hàng đợi), server đó đẩy nó xuống WebSocket của người nhận."
+        - "Người nhận offline nhận push notification di động và lấy tin nhắn khi kết nối lại."
+      code: chatHandler
+    - question: Vì sao dùng WebSocket thay vì HTTP polling?
+      answer:
+        - "Polling hoặc làm chậm tin nhắn (khoảng cách dài) hoặc lãng phí request (khoảng cách ngắn), và mỗi request mang toàn bộ chi phí HTTP."
+        - "WebSocket giữ một kết nối hai chiều mở, nên server đẩy tin nhắn ngay khi nó đến, với chi phí nhỏ cho mỗi tin nhắn."
+        - "Long polling là phương án dự phòng hợp lý ở nơi WebSocket bị chặn."
+    - question: Làm sao đảm bảo thứ tự tin nhắn và tránh bản trùng?
+      answer:
+        - "Server gán số thứ tự tăng đơn điệu cho mỗi cuộc trò chuyện; client hiển thị tin nhắn theo số đó."
+        - "Client tạo id cho mỗi tin nhắn và dùng lại khi thử lại; server trả về tin nhắn đã lưu cho id đã biết thay vì lưu cái mới."
+        - "Client phát hiện khoảng trống trong số thứ tự và lấy các tin nhắn bị thiếu."
+      code: messageStore
+  deep:
+    - question: Làm sao mở rộng tới hàng triệu kết nối đồng thời?
+      answer:
+        - "Nhiều chat server, mỗi cái giữ số lượng lớn kết nối; client kết nối qua load balancer hỗ trợ WebSocket."
+        - "Registry trạng thái ánh xạ người dùng tới server, và tầng pub/sub định tuyến tin nhắn giữa các server."
+        - "Khi một server chết, client của nó kết nối lại tới server khác và đồng bộ theo số thứ tự, nên không mất gì."
+      code: chatHandler
+    - question: Bạn triển khai xác nhận đã đọc và đồng bộ nhiều thiết bị thế nào?
+      answer:
+        - "Mỗi thiết bị ghi lại số thứ tự cuối cùng nó đã nhận và đã đọc theo từng cuộc trò chuyện, và báo cho server."
+        - "Server lưu vị trí đã đọc của từng người dùng và gửi nó cho các người tham gia khác và các thiết bị khác của người dùng."
+        - "Thiết bị vừa online hỏi tin nhắn và vị trí đã đọc sau số thứ tự cuối cùng nó biết."
+      code: messageStore

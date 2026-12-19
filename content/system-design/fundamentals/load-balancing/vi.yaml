@@ -1,0 +1,92 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: "Cân bằng tải"
+description: "Phân phối lưu lượng qua nhiều server, health check và service không trạng thái."
+reminder: "Load balancer phân phối request đến qua nhiều server, để service mở rộng theo chiều ngang và chịu được việc mất một server. Nó chỉ định tuyến tới các backend vượt qua health check, dùng thuật toán như round robin hay least connections. Load balancer lớp 4 định tuyến kết nối TCP/UDP; lớp 7 hiểu HTTP và có thể định tuyến theo path, header hay cookie. Server nên không trạng thái, để server nào cũng xử lý được mọi request."
+explanation:
+  intro: "Khi một server không còn đủ, hoặc không chấp nhận được một điểm lỗi duy nhất, bạn chạy nhiều server giống nhau sau một load balancer. Client thấy một địa chỉ; load balancer chọn backend cho mỗi kết nối hoặc request."
+  details:
+    - "Lớp 4 và lớp 7: load balancer L4 (ví dụ AWS Network Load Balancer) chuyển tiếp kết nối TCP hoặc UDP mà không đọc nội dung; rất nhanh. Load balancer L7 (AWS Application Load Balancer, NGINX, Envoy) kết thúc HTTP, nên có thể định tuyến theo URL path hoặc host, kết thúc TLS, thêm header và thử lại, đổi lại tốn hơn cho mỗi request."
+    - "Thuật toán: round robin và weighted round robin (server lớn nhận nhiều hơn), least connections hoặc least response time (thích ứng với chi phí request không đều), và băm theo một khóa như IP client hay user id (cùng client tới cùng backend). Consistent hashing giữ phần lớn khóa ở cùng backend khi thêm hoặc bớt backend, điều quan trọng với cache."
+    - "Health check: load balancer thăm dò từng backend (kiểm tra chủ động) hoặc theo dõi request thất bại (kiểm tra thụ động), và ngừng gửi lưu lượng tới backend không khỏe. Tách liveness (có nên khởi động lại tiến trình này không?) khỏi readiness (nó có nên nhận lưu lượng ngay lúc này không?)."
+    - "Connection draining: khi một backend bị gỡ ra để deploy hoặc thu nhỏ, load balancer ngừng gửi request mới nhưng để các request đang chạy hoàn tất, nên deploy không cắt ngang người dùng."
+    - "Không trạng thái: nếu server giữ dữ liệu session trong bộ nhớ, người dùng phải luôn quay lại đúng server đó (sticky session), và session mất theo server. Lưu session trong kho dùng chung như Redis, hoặc dùng token có chữ ký, cho phép server nào cũng xử lý được mọi request."
+    - "Bản thân load balancer không được là điểm lỗi duy nhất: load balancer cloud được quản lý có dự phòng qua các zone; loại tự vận hành chạy thành cặp với IP nổi, hoặc sau DNS hay anycast. Sách SRE của Google cũng mô tả load balancing phía client và subsetting, trong đó mỗi client chỉ nói chuyện với một tập con backend."
+  rules:
+    - "Chỉ định tuyến tới backend vượt qua readiness check."
+    - "Giữ application server không trạng thái; đặt session, tệp tải lên và cache vào các service dùng chung."
+    - "Drain kết nối trước khi dừng một backend."
+    - "Chạy load balancer có dự phòng, trải qua nhiều availability zone."
+  takeaways:
+    - "Dùng load balancer L7 cho service HTTP cần định tuyến theo path, kết thúc TLS hoặc thử lại; L4 cho TCP thuần và thông lượng cao nhất."
+    - "Dùng least connections hoặc power-of-two-choices khi thời gian xử lý request chênh lệch nhiều."
+    - "Dùng consistent hashing khi cùng một khóa cần tới cùng backend, như với cache."
+  note: "Chỉ cân bằng tải không ngăn được quá tải: nếu mọi backend đều bão hòa, load balancer chỉ rải đều sự thất bại. Hãy kết hợp với autoscaling, rate limiting và load shedding."
+examples:
+  - title: Thuật toán cân bằng tải
+    description: "Round robin, least connections và power of two random choices."
+    code: algorithms
+  - title: Liveness, readiness và tắt êm
+    description: "Các probe của Spring Boot Actuator cho load balancer biết khi nào một instance được nhận lưu lượng."
+    code: healthProbes
+  - title: Server không trạng thái
+    description: "Session dùng chung trong Redis hoặc token có chữ ký loại bỏ nhu cầu sticky session."
+    code: statelessSession
+pitfalls:
+  - title: Session giữ trong bộ nhớ server
+    why: "Người dùng phải dính vào một server, tải trở nên không đều, và server crash hay deploy làm người dùng bị đăng xuất."
+    fix: "Giữ session trong Redis (Spring Session) hoặc dùng token có chữ ký, để các server thay thế được cho nhau."
+    code: statelessSession
+  - title: Health check chỉ nói 'tiến trình đang chạy'
+    why: "Server có connection pool database cạn kiệt vẫn trả lời health check, nên tiếp tục nhận lưu lượng và xử lý thất bại."
+    fix: "Dùng readiness check phản ánh instance có thật sự phục vụ được không, nhưng không chặt đến mức một phụ thuộc dùng chung bị sập làm mọi instance cùng bị đánh dấu không khỏe."
+    code: healthProbes
+  - title: Dừng instance mà không drain
+    why: "Request đang chạy bị cắt ngang ở mỗi lần deploy, và người dùng thấy lỗi."
+    fix: "Bật graceful shutdown và connection draining, để instance ngừng nhận request mới và hoàn tất các request hiện tại."
+    code: healthProbes
+  - title: Băm modulo N để định tuyến
+    why: "Với `hash(key) % N`, thêm hoặc bớt một server ánh xạ lại gần như mọi khóa, làm trống mọi cache cùng lúc."
+    fix: "Dùng consistent hashing, chỉ di chuyển khoảng 1/N số khóa."
+useCases:
+  - title: Mở rộng web API theo chiều ngang
+    scenario: "Một application server xử lý 1.000 request mỗi giây, và lưu lượng đang tăng."
+    why: "Server không trạng thái sau load balancer có thể được thêm khi lưu lượng tăng và bớt khi giảm."
+    code: statelessSession
+  - title: Deploy không downtime
+    scenario: "Phiên bản mới phải được deploy trong giờ làm việc."
+    why: "Các instance được thay lần lượt; readiness check và draining giữ lưu lượng chỉ ở các instance phục vụ được."
+    code: healthProbes
+  - title: Định tuyến tới các service khác nhau
+    scenario: "`/api/orders` và `/api/users` được phục vụ bởi các service khác nhau sau cùng một domain."
+    why: "Load balancer L7 định tuyến theo path, nên client thấy một API trong khi backend được chia thành nhiều service."
+questions:
+  common:
+    - question: Load balancer làm gì, và lớp 4 khác lớp 7 thế nào?
+      answer:
+        - "Nó phân phối request qua nhiều server và ngừng gửi lưu lượng tới server không khỏe, mang lại khả năng mở rộng và tính sẵn sàng."
+        - "Lớp 4 định tuyến kết nối TCP/UDP theo địa chỉ và cổng mà không đọc nội dung: nhanh và không phụ thuộc giao thức."
+        - "Lớp 7 hiểu HTTP: có thể định tuyến theo path, host hoặc header, kết thúc TLS và thử lại, đổi lại tốn hơn cho mỗi request."
+    - question: Bạn biết những thuật toán cân bằng tải nào, và khi nào dùng từng cái?
+      answer:
+        - "Round robin (và weighted round robin) khi các server và request tương tự nhau."
+        - "Least connections hoặc least response time khi chi phí request chênh lệch nhiều."
+        - "Băm theo khóa (IP, user id) khi cùng client cần tới cùng server; consistent hashing để việc thêm server di chuyển ít khóa."
+      code: algorithms
+    - question: Vì sao server sau load balancer nên không trạng thái?
+      answer:
+        - "Khi đó server nào cũng xử lý được mọi request, nên load balancer phân tải đều và gỡ server thoải mái."
+        - "Có trạng thái trong bộ nhớ thì cần sticky session; tải không đều và một lần crash làm mất session của người dùng."
+        - "Chuyển trạng thái sang kho dùng chung: session trong Redis, tệp trong object storage, dữ liệu trong database."
+      code: statelessSession
+  deep:
+    - question: Health check và connection draining phối hợp thế nào khi deploy?
+      answer:
+        - "Instance sắp bị thay được đánh dấu chưa sẵn sàng, nên load balancer ngừng gửi request mới cho nó."
+        - "Các request đang chạy hoàn tất trong thời hạn drain, rồi tiến trình tắt."
+        - "Instance mới chỉ nhận lưu lượng sau khi readiness check vượt qua, ví dụ sau khi làm nóng cache."
+      code: healthProbes
+    - question: Làm sao tránh để load balancer là điểm lỗi duy nhất?
+      answer:
+        - "Load balancer cloud được quản lý vốn đã phân tán qua nhiều availability zone."
+        - "Load balancer tự vận hành chạy thành cặp active-passive chung một IP ảo (ví dụ với keepalived), hoặc nhiều node active sau DNS hay anycast."
+        - "Load balancing phía client (client chọn backend từ service discovery) loại bỏ hẳn load balancer trung tâm cho lưu lượng nội bộ."
