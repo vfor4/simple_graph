@@ -1,0 +1,122 @@
+# English text. Format: content/schema/lesson.schema.json
+title: "@Async and @Scheduled"
+description: Running methods on background threads and on a schedule, and the proxy and thread-pool details behind them.
+reminder: "`@Async` (enabled by `@EnableAsync`) makes a call through the bean's proxy run on an executor thread; the method returns `void` or a `Future` such as `CompletableFuture`. `@Scheduled` (enabled by `@EnableScheduling`) runs a no-argument `void` method with `fixedRate`, `fixedDelay` or `cron`. Both work through proxies, so calls through `this` are not asynchronous, and both run on thread pools whose defaults you should know."
+explanation:
+  intro: "Some work should not block the caller, such as sending an email or building a report, and some work must happen on a timetable, such as nightly cleanup. Spring adds both declaratively: an annotation, an executor and a post-processor that wraps the bean."
+  details:
+    - "`@EnableAsync` registers a post-processor that wraps beans with `@Async` methods in a proxy. When a caller invokes such a method through the proxy, the call is submitted to a `TaskExecutor` and the caller continues at once. Return types are `void` or `Future`; declaring `CompletableFuture` lets the caller compose and wait with `join()`."
+    - "Which executor runs it: a qualifier in the annotation (`@Async(\"reportExecutor\")`) picks a specific bean. Otherwise plain Spring looks for a unique `TaskExecutor` bean or an `Executor` named `taskExecutor`, and falls back to `SimpleAsyncTaskExecutor`, which starts a new thread for every task. Spring Boot auto-configures `applicationTaskExecutor`, a `ThreadPoolTaskExecutor` with 8 core threads by default (`spring.task.execution.pool.*`), or virtual threads when `spring.threads.virtual.enabled=true`."
+    - "Exceptions: from a `Future`-returning method they are rethrown when the caller calls `get()` or `join()`. From a `void` method nobody can receive them; they go to an `AsyncUncaughtExceptionHandler`, which by default only logs. Provide your own through `AsyncConfigurer`."
+    - "`@EnableScheduling` runs `@Scheduled` methods, which must return `void` and take no arguments. `fixedRate` measures between start times, `fixedDelay` from the end of one run to the start of the next, `initialDelay` delays the first run, and `cron` uses six fields (second, minute, hour, day of month, month, day of week) with an optional `zone`. Values can come from properties, such as `cron = \"${jobs.cron}\"`."
+    - "Scheduled tasks share a scheduler that, in Spring Boot, has one thread by default (`spring.task.scheduling.pool.size`), so a long job delays the others. A periodic task on the thread-pool scheduler does not overlap with itself; a late run starts late instead."
+    - "Both features are proxy-based: a call through `this`, a call from `@PostConstruct` (before the proxy exists) and `@Async` methods declared in a `@Configuration` class are not intercepted. The async thread also does not inherit thread-bound context: the caller's transaction, security context and logging MDC are absent."
+  rules:
+    - "Define your own bounded `ThreadPoolTaskExecutor` for each kind of async work, and name its threads."
+    - "Return `CompletableFuture` when the caller needs the result or must know about failures; register an `AsyncUncaughtExceptionHandler` for `void` methods."
+    - "Call an `@Async` method from another bean, never through `this`."
+    - "Increase the scheduler pool size or hand long jobs to an executor so one slow job cannot block the rest."
+    - "In a cluster, guard scheduled jobs that must run once with a distributed lock or a clustered scheduler."
+  takeaways:
+    - "`@Async` changes where code runs, not whether it is safe: shared state still needs thread safety."
+    - "The async method runs outside the caller's transaction."
+    - "Every application instance runs every `@Scheduled` method."
+  note: "In plain Spring without a configured executor, `@Async` falls back to `SimpleAsyncTaskExecutor`, which creates a thread per call and reuses none. Under load that means unbounded threads, so always configure an executor outside Spring Boot."
+examples:
+  - title: "@Async with void and CompletableFuture"
+    description: "Fire-and-forget calls, and two queries started in parallel and joined."
+    code: asyncBasics
+  - title: Configuring executors and exception handling
+    description: "A bounded pool, picking it with `@Async(\"name\")`, and which executor is used by default."
+    code: executorConfig
+  - title: "@Scheduled: fixedRate, fixedDelay and cron"
+    description: "The three triggers, an initial delay, time zones and a cron expression from properties."
+    code: scheduledBasics
+  - title: Where @Async and @Scheduled surprise you
+    description: "Self-invocation, lost transactions and context, `@PostConstruct`, and jobs that run on every instance."
+    code: asyncPitfalls
+pitfalls:
+  - title: Calling an @Async method from the same class
+    why: "The call goes through `this`, not through the proxy, so it runs synchronously in the caller's thread, with no error."
+    fix: "Move the async method to another bean and inject it."
+    code: asyncPitfalls
+  - title: Expecting the transaction or security context in an @Async method
+    why: "The method runs on another thread, outside the caller's transaction, which may not have committed yet; the `SecurityContext` and MDC are thread-bound and missing too."
+    fix: "Pass the data it needs as arguments, start the async work after commit (for example from a `@TransactionalEventListener`), and propagate context with a task decorator if needed."
+    code: asyncPitfalls
+  - title: Lost exceptions in void @Async methods
+    why: "There is no caller to receive the exception; by default it is only logged, so failures go unnoticed."
+    fix: "Return `CompletableFuture` and handle the failure, or register an `AsyncUncaughtExceptionHandler` that alerts."
+    code: executorConfig
+  - title: One slow scheduled job blocks all others
+    why: "Spring Boot's scheduler has a single thread by default; while a long job runs, every other `@Scheduled` method waits."
+    fix: "Set `spring.task.scheduling.pool.size`, or have the job hand its work to an executor."
+    code: scheduledBasics
+  - title: Scheduled jobs running on every instance
+    why: "Each instance of the application has its own scheduler, so a nightly job runs once per pod and may send duplicate emails or double charges."
+    fix: "Use a distributed lock such as ShedLock, a clustered scheduler such as Quartz with a database, or an external scheduler that calls one instance."
+    code: asyncPitfalls
+useCases:
+  - title: Sending emails without slowing the request
+    scenario: "Registration should respond immediately while a welcome email is sent."
+    why: "An `@Async` method in a mail service returns at once; the email is sent on an executor thread."
+    code: asyncBasics
+  - title: Aggregating several slow calls
+    scenario: "A dashboard needs data from three independent slow services."
+    why: "Three `@Async` methods returning `CompletableFuture` run in parallel, and the total time is the slowest call instead of the sum."
+    code: asyncBasics
+  - title: Nightly maintenance
+    scenario: "Delete expired sessions every night at 2 a.m. local time."
+    why: "`@Scheduled(cron = \"0 0 2 * * *\", zone = ...)` expresses the timetable declaratively, and the expression can come from configuration."
+    code: scheduledBasics
+questions:
+  common:
+    - question: "How does @Async work?"
+      answer:
+        - "`@EnableAsync` registers a post-processor that wraps beans with `@Async` methods in a proxy."
+        - "A call through the proxy is submitted to a `TaskExecutor` and returns immediately: `void`, or a `Future`/`CompletableFuture` completed later."
+        - "Only calls through the proxy are asynchronous; a call from the same class runs synchronously."
+      code: asyncBasics
+    - question: "Which thread pool does @Async use by default?"
+      answer:
+        - "Plain Spring: a unique `TaskExecutor` bean, or an `Executor` bean named `taskExecutor`; if neither exists, `SimpleAsyncTaskExecutor`, which creates a new thread per task."
+        - "Spring Boot: the auto-configured `applicationTaskExecutor`, a `ThreadPoolTaskExecutor` with 8 core threads by default, or virtual threads when enabled."
+        - "Best practice: define your own bounded executor and name it in `@Async(\"name\")`."
+      code: executorConfig
+    - question: What is the difference between fixedRate, fixedDelay and cron?
+      answer:
+        - "`fixedRate`: the period is measured between the start times of runs."
+        - "`fixedDelay`: the period is measured from the end of one run to the start of the next, so runs never overlap and slow runs push the schedule back."
+        - "`cron`: calendar-based, six fields from seconds to day of week, with an optional `zone`; `initialDelay` can delay the first rate or delay run."
+      code: scheduledBasics
+    - question: "How are exceptions in @Async methods handled?"
+      answer:
+        - "For methods returning `Future` or `CompletableFuture`, the exception is stored and rethrown when the caller calls `get()` or `join()` (wrapped)."
+        - "For `void` methods there is no caller to receive it; it goes to an `AsyncUncaughtExceptionHandler`, which logs by default."
+        - "Configure a custom handler through `AsyncConfigurer`."
+      code: executorConfig
+  deep:
+    - question: "Does an @Async method run in the caller's transaction?"
+      answer:
+        - "No. Transactions are bound to a thread, and the async method runs on another thread."
+        - "If it is `@Transactional` itself, it starts its own transaction, which cannot see the caller's uncommitted data."
+        - "Start async work after the caller commits, for example from a `@TransactionalEventListener`, and pass IDs rather than managed entities."
+      code: asyncPitfalls
+    - question: "How do you run a @Scheduled job only once in a cluster?"
+      answer:
+        - "Spring does not coordinate instances: every instance with `@EnableScheduling` runs every job."
+        - "Options: a distributed lock (for example ShedLock, using a database table or Redis), Quartz in clustered mode with a shared database, or an external scheduler (Kubernetes CronJob) that triggers one instance."
+        - "Make the job idempotent anyway, because locks can expire while a slow job is still running."
+      code: asyncPitfalls
+    - question: "Why is the default SimpleAsyncTaskExecutor dangerous in production?"
+      answer:
+        - "It does not reuse threads: each task creates a new thread, with no upper limit by default."
+        - "A burst of calls can create thousands of platform threads and exhaust memory or the OS limit."
+        - "Configure a `ThreadPoolTaskExecutor` with bounded core, max and queue sizes and a rejection policy (Spring Boot already provides a pooled executor). With virtual threads, creating a thread per task is cheap, which is why Boot switches to it when they are enabled."
+      code: executorConfig
+    - question: "Can a scheduled task overlap with itself?"
+      answer:
+        - "With the default thread-pool scheduler, no: a periodic task runs again only after the previous run finished, and a late run starts late."
+        - "With `fixedRate` and runs longer than the period, runs therefore start back to back."
+        - "It can overlap if the method is also `@Async`, or if several `@Scheduled` annotations are put on one method; the reference docs warn that such schedules may run in parallel."
+      code: scheduledBasics

@@ -1,0 +1,116 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: Application event
+description: Tách rời các thành phần bằng cơ chế phát và lắng nghe trong một ứng dụng, đồng bộ, bất đồng bộ hoặc sau transaction.
+reminder: "Một bean phát sự kiện bằng `ApplicationEventPublisher.publishEvent(...)`, và mọi phương thức bean gắn `@EventListener` nhận kiểu đó sẽ được gọi. Mặc định listener chạy đồng bộ, trong luồng và transaction của bên phát, và `publishEvent` chờ chúng. `@TransactionalEventListener` chạy listener sau khi transaction commit, và `@Async` chạy nó trên luồng khác."
+explanation:
+  intro: "Sự kiện cho phép một thành phần thông báo điều gì đó đã xảy ra mà không cần biết ai phản ứng. Service đơn hàng phát `OrderPlaced`; email, điểm thưởng và phân tích lắng nghe. Thêm một phản ứng nghĩa là thêm một listener, không phải sửa bên phát."
+  details:
+    - "Từ Spring 4.2, sự kiện có thể là bất kỳ đối tượng nào; Spring bọc đối tượng không phải `ApplicationEvent` trong một `PayloadApplicationEvent`. Phát bằng `ApplicationEventPublisher` được inject (bản thân `ApplicationContext` cài đặt nó). Lắng nghe bằng `@EventListener` trên bất kỳ phương thức nào của bean, hoặc cài đặt `ApplicationListener<E>`."
+    - "`@EventListener` lấy kiểu sự kiện từ tham số phương thức, hoặc từ `value` khi có nhiều kiểu. `condition` lọc bằng SpEL (`#event.total > 1000`), `@Order` đặt thứ tự giữa các listener, và giá trị trả về khác void được phát thành sự kiện mới (collection hoặc mảng phát nhiều sự kiện)."
+    - "Listener mặc định là đồng bộ: `publishEvent()` chặn cho tới khi tất cả chạy xong, chúng chạy trong luồng của bên phát, và tham gia transaction của bên phát nếu có. Vì vậy exception do listener ném ra sẽ tới bên phát, và có thể rollback transaction của nó."
+    - "`@TransactionalEventListener` gắn listener với transaction của bên phát: các phase `BEFORE_COMMIT`, `AFTER_COMMIT` (mặc định), `AFTER_ROLLBACK` và `AFTER_COMPLETION`. Nếu sự kiện được phát khi không có transaction, listener không được gọi trừ khi `fallbackExecution = true`. Ở các phase after, transaction gốc đã kết thúc: truy cập dữ liệu vẫn tham gia vào nó, nhưng thay đổi không được commit, nên listener có ghi dữ liệu cần `REQUIRES_NEW`."
+    - "Thêm `@Async` vào listener làm nó chạy trên một luồng của executor. Bên phát không còn chờ, nhưng exception không lan về bên phát, listener không thể phát sự kiện tiếp theo bằng cách trả về nó, và ngữ cảnh gắn với luồng (security, MDC của log, transaction) không được mang theo. Cách khác là một bean `applicationEventMulticaster` riêng với task executor, làm mọi listener thành bất đồng bộ."
+    - "Container tự phát các sự kiện của nó: `ContextRefreshedEvent`, `ContextStartedEvent`, `ContextStoppedEvent`, `ContextClosedEvent`, và trong ứng dụng web là `RequestHandledEvent`. Spring Boot thêm các sự kiện khởi động như `ApplicationReadyEvent`."
+  rules:
+    - "Dùng sự kiện cho tác dụng phụ mà bên phát không phụ thuộc vào; khi bên gọi cần kết quả, hãy gọi phương thức."
+    - "Dùng `@TransactionalEventListener` cho tác dụng phụ chỉ được xảy ra nếu dữ liệu đã commit, như email hay tin nhắn tới hệ thống khác."
+    - "Giữ listener đồng bộ nhanh và để chúng tự xử lý lỗi của mình, nếu không chúng làm chậm và làm hỏng bên phát."
+    - "Mô hình hóa sự kiện là đối tượng bất biến, như record, đặt tên ở thì quá khứ: `OrderPlaced`, `UserRegistered`."
+    - "Đừng đặt bean listener là `@Lazy`: khi đó context không đăng ký các phương thức của nó."
+  takeaways:
+    - "Mặc định: đồng bộ, cùng luồng, cùng transaction."
+    - "Sự kiện trong bộ nhớ sẽ mất nếu ứng dụng dừng; hãy dùng message broker hoặc transactional outbox khi việc giao nhận phải được đảm bảo."
+    - "Sự kiện dùng để tách rời trong một ứng dụng, không thay thế cho việc nhắn tin giữa các service."
+  note: "Sự kiện generic như `EntityCreated<Person>` chỉ tới được listener cho `EntityCreated<Person>` nếu kiểu generic của đối tượng được phát có thể xác định, ví dụ qua lớp con `PersonCreated extends EntityCreated<Person>` hoặc bằng cách cài đặt `ResolvableTypeProvider`, do type erasure."
+examples:
+  - title: Phát và lắng nghe
+    description: "Sự kiện là record, listener có thứ tự, điều kiện SpEL và listener phát sự kiện tiếp theo."
+    code: publishListen
+  - title: Lắng nghe sau commit
+    description: "Các phase của `@TransactionalEventListener`, `fallbackExecution`, và ghi dữ liệu với `REQUIRES_NEW`."
+    code: transactionalListener
+  - title: Listener bất đồng bộ
+    description: "`@Async` trên listener, giới hạn của nó, và multicaster bất đồng bộ."
+    code: asyncListener
+  - title: Listener lỗi làm rollback bên phát
+    description: Exception của listener đồng bộ đi ngược qua `publishEvent()`.
+    code: listenerFailure
+pitfalls:
+  - title: Tác dụng phụ lỗi làm rollback nghiệp vụ chính
+    why: "Listener đồng bộ chạy trong transaction của bên phát; khi mail server sập, exception của nó rollback việc đăng ký đã kích hoạt nó."
+    fix: "Dùng `@TransactionalEventListener` (sau commit) cho tác dụng phụ, có thể kèm `@Async`, và xử lý lỗi bên trong listener."
+    code: listenerFailure
+  - title: Email về đơn hàng chưa từng tồn tại
+    why: "`@EventListener` thường gửi xác nhận ngay lập tức, trong khi transaction vẫn có thể rollback sau đó."
+    fix: "Dùng `@TransactionalEventListener`, có phase mặc định là `AFTER_COMMIT`."
+    code: transactionalListener
+  - title: Dữ liệu ghi trong listener sau commit bị mất
+    why: "Ở `AFTER_COMMIT` transaction gốc đã commit; lời gọi repository vẫn tham gia vào nó, nhưng thay đổi không bao giờ được commit."
+    fix: "Gắn `@Transactional(propagation = REQUIRES_NEW)` cho listener để nó chạy trong transaction riêng."
+    code: transactionalListener
+  - title: Listener transaction không bao giờ được gọi
+    why: "Sự kiện được phát ngoài transaction, ví dụ từ phương thức không có `@Transactional` hoặc được gọi qua `this`, nên listener bị bỏ qua một cách âm thầm."
+    fix: "Phát từ bên trong transaction, hoặc đặt `fallbackExecution = true` nếu chạy không có transaction là chấp nhận được."
+    code: transactionalListener
+useCases:
+  - title: Thông báo sau khi đặt hàng
+    scenario: "Sau khi lưu đơn hàng, gửi email xác nhận, cộng điểm thưởng và cập nhật phân tích."
+    why: "Service đơn hàng phát một sự kiện `OrderPlaced`; mỗi phản ứng là một `@TransactionalEventListener` độc lập, và phản ứng mới không cần sửa code đơn hàng."
+    code: transactionalListener
+  - title: Giữ chỉ mục tìm kiếm đồng bộ
+    scenario: "Thay đổi sản phẩm phải tới chỉ mục tìm kiếm, nhưng người dùng không nên phải chờ."
+    why: "Listener `@Async` cập nhật chỉ mục trên luồng khác sau khi thay đổi được phát."
+    code: asyncListener
+  - title: Phá vòng phụ thuộc
+    scenario: "Module người dùng cần báo cho module thanh toán về người dùng mới, trong khi thanh toán đã phụ thuộc vào người dùng."
+    why: "Người dùng phát `UserRegistered` và thanh toán lắng nghe, nên lời gọi chỉ đi một chiều và vòng phụ thuộc biến mất."
+    code: publishListen
+questions:
+  common:
+    - question: Làm sao phát và lắng nghe sự kiện trong Spring?
+      answer:
+        - "Inject `ApplicationEventPublisher` và gọi `publishEvent(event)`; từ 4.2 sự kiện có thể là bất kỳ đối tượng nào."
+        - "Gắn `@EventListener` lên phương thức bean có tham số là kiểu sự kiện, hoặc cài đặt `ApplicationListener<E>`."
+        - "`@EventListener` còn hỗ trợ `condition` bằng SpEL, sắp thứ tự bằng `@Order`, và trả về sự kiện mới để phát."
+      code: publishListen
+    - question: Sự kiện Spring là đồng bộ hay bất đồng bộ?
+      answer:
+        - "Mặc định đồng bộ: `publishEvent()` chặn cho tới khi mọi listener chạy xong, và listener chạy trong luồng của bên phát."
+        - "Chúng còn chạy trong transaction của bên phát, nên exception của listener tới được bên phát."
+        - "Để listener bất đồng bộ, thêm `@Async` (cùng `@EnableAsync`), hoặc cấu hình `applicationEventMulticaster` với task executor."
+      code: asyncListener
+    - question: "@TransactionalEventListener là gì?"
+      answer:
+        - "Listener gắn với transaction của bên phát, được gọi ở một phase nhất định: `AFTER_COMMIT` (mặc định), `AFTER_ROLLBACK`, `AFTER_COMPLETION` hoặc `BEFORE_COMMIT`."
+        - "Nếu không có transaction khi sự kiện được phát, listener không được gọi, trừ khi `fallbackExecution = true`."
+        - "Đây là công cụ đúng cho tác dụng phụ chỉ được xảy ra khi dữ liệu thực sự được lưu, như email."
+      code: transactionalListener
+    - question: Spring phát những sự kiện có sẵn nào?
+      answer:
+        - "`ContextRefreshedEvent` khi context được khởi tạo hoặc refresh, `ContextStartedEvent` và `ContextStoppedEvent` khi `start()` và `stop()`, và `ContextClosedEvent` khi `close()`."
+        - "`RequestHandledEvent` (và `ServletRequestHandledEvent`) sau một HTTP request do `DispatcherServlet` xử lý."
+        - "Spring Boot thêm các sự kiện ứng dụng như `ApplicationStartedEvent` và `ApplicationReadyEvent`."
+  deep:
+    - question: Điều gì xảy ra khi listener đồng bộ ném exception?
+      answer:
+        - "Với multicaster mặc định, exception lan ra khỏi `publishEvent()` tới bên phát, và các listener sau không được gọi."
+        - "Nếu bên phát đang trong transaction, exception có thể rollback nó: một tác dụng phụ thất bại làm hủy thao tác chính."
+        - "Lựa chọn: bắt lỗi trong listener, dùng `@TransactionalEventListener` và `@Async`, hoặc đặt `ErrorHandler` cho một `SimpleApplicationEventMulticaster` riêng."
+      code: listenerFailure
+    - question: Vì sao listener AFTER_COMMIT không thể đơn giản lưu vào cơ sở dữ liệu?
+      answer:
+        - "Transaction của bên phát đã commit, nhưng tài nguyên của nó vẫn gắn với luồng."
+        - "Javadoc cảnh báo code truy cập dữ liệu ở phase này vẫn tham gia vào transaction gốc, nhưng thay đổi của nó không được commit."
+        - "Chạy phần việc của listener trong transaction mới bằng `@Transactional(propagation = REQUIRES_NEW)`."
+      code: transactionalListener
+    - question: Listener sự kiện @Async có những giới hạn gì?
+      answer:
+        - "Exception không lan về bên phát; với phương thức `void` chúng đi tới `AsyncUncaughtExceptionHandler`."
+        - "Trả về giá trị không phát sự kiện tiếp theo; hãy phát nó rõ ràng bằng `ApplicationEventPublisher`."
+        - "Ngữ cảnh gắn với luồng như transaction, security context và MDC của log không có trong luồng của listener."
+      code: asyncListener
+    - question: Sự kiện Spring hay message broker như Kafka?
+      answer:
+        - "Sự kiện Spring nằm trong bộ nhớ của một JVM: nếu ứng dụng dừng trước khi listener chạy, sự kiện bị mất, và service khác không bao giờ thấy nó."
+        - "Broker lưu bền tin nhắn, giao chúng tới service khác và hỗ trợ thử lại và phát lại."
+        - "Cầu nối thường dùng là transactional outbox: lưu sự kiện trong cùng transaction với dữ liệu, rồi phát nó lên broker sau đó."

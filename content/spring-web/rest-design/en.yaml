@@ -1,0 +1,105 @@
+# English text. Format: content/schema/lesson.schema.json
+title: REST API Design
+description: "Designing resources, methods, status codes, pagination and versioning that clients can rely on."
+reminder: "Model resources as nouns and use HTTP methods as verbs: GET reads (safe), PUT replaces and DELETE removes (idempotent), POST creates or triggers actions (not idempotent), PATCH changes part of a resource. Status codes tell the client what to do next: 2xx done, 4xx fix the request, 5xx try again later. Paginate every list, version only for breaking changes."
+explanation:
+  intro: "A REST API is a contract. Clients written by other teams depend on its URLs, methods, status codes and JSON shapes, so mistakes are expensive to fix later. Following HTTP's own meaning also makes caches, proxies, retries and tools work for you."
+  details:
+    - "Safe methods (GET, HEAD, OPTIONS) do not change state, so they can be cached and prefetched. Idempotent methods (also PUT and DELETE) give the same result when repeated, so a client or proxy can retry them after a timeout. POST is neither; PATCH is not idempotent in general (\"add 1\" is not)."
+    - "Status codes: 201 with a `Location` header after creating, 204 when there is no body, 400 for malformed or invalid input, 401 when not authenticated and 403 when not allowed, 404 when absent, 409 for a conflict with the current state, 412 when a precondition such as `If-Match` fails, 429 when rate limited."
+    - "Pagination: offset (`page`, `size`) is simple and supports jumping to a page, but gets slower with large offsets and shifts when rows are inserted. Keyset or cursor pagination (`after=lastId`) uses an index and stays stable, but only supports \"next\". Always cap the page size."
+    - "Concurrency: send the resource version as an `ETag`; clients send it back in `If-Match`, and a mismatch returns 412 instead of silently overwriting someone else's change."
+    - "Versioning: URI versions (`/v1/`) are the simplest to see and route; header or media type versions keep URLs stable. Avoid needing them: adding optional fields is backwards compatible, while renaming, removing or changing the meaning of fields is breaking."
+  rules:
+    - "Use nouns and plural collections (`/orders/42`), not verbs (`/getOrder`)."
+    - "Never change state in a GET."
+    - "Return 201 with `Location` for creation and a consistent error body (`ProblemDetail`) for every 4xx and 5xx."
+    - "Never return an unbounded list; paginate and cap `size`."
+  takeaways:
+    - "Model state transitions that do not fit CRUD as sub-resources or actions: `POST /orders/42/cancel`."
+    - "Make POST safe to retry with an `Idempotency-Key` header when duplicates are costly (payments, orders)."
+    - "Document the API with OpenAPI (for example springdoc) and treat breaking changes as a new version."
+  note: "401 is named \"Unauthorized\" but means unauthenticated; 403 is the \"you are known but not allowed\" code. Some APIs return 404 instead of 403 so they do not reveal that a resource exists."
+examples:
+  - title: Resources and methods
+    description: "URL and method design for a collection, plus returning 201 with a `Location` header."
+    code: resourceDesign
+  - title: Status codes that matter
+    description: "What each common code tells the client."
+    code: statusCodes
+  - title: Offset and keyset pagination
+    description: "Spring Data `Pageable` versus a cursor on an indexed column."
+    code: pagination
+  - title: Optimistic concurrency with ETag
+    description: "`ETag` and `If-Match` prevent lost updates; a mismatch returns 412."
+    code: conditionalUpdate
+pitfalls:
+  - title: Deep offset pagination
+    why: "`OFFSET 100000` makes the database read and throw away 100,000 rows, and rows inserted between requests are shown twice or skipped. A `Page` also runs a `count` query on every request."
+    fix: "Use keyset pagination for feeds, logs and exports; use `Slice` when no total is needed; cap the page size."
+    code: pagination
+  - title: Wrong status codes
+    why: "Returning 200 with `{\"error\": ...}`, or 500 for invalid input, breaks clients, monitoring and retries: a 500 suggests retrying, a 4xx says not to."
+    fix: "Use 4xx for client errors and 5xx only for server failures, with a `ProblemDetail` body."
+    code: statusCodes
+  - title: "Breaking clients with \"small\" changes"
+    why: "Renaming a field, making an optional field required or changing a type breaks every client that depends on it, even if the change looks minor."
+    fix: "Only add optional fields; deprecate before removing; introduce a new version for real breaking changes."
+    code: versioning
+useCases:
+  - title: Infinite scroll
+    scenario: "A mobile feed loads more items as the user scrolls through millions of posts."
+    why: "Keyset pagination stays fast at any depth and never repeats or skips items."
+    code: pagination
+  - title: Two admins editing the same order
+    scenario: "Two people edit the same order in a back-office tool at the same time."
+    why: "`ETag` and `If-Match` turn the second save into a 412, so nobody's change is lost silently."
+    code: conditionalUpdate
+  - title: Long-running operations
+    scenario: "Generating a report takes minutes."
+    why: "Return 202 Accepted with a link to a status resource, instead of keeping the request open."
+    code: statusCodes
+questions:
+  common:
+    - question: Which HTTP methods are idempotent, and why does it matter?
+      answer:
+        - "GET, HEAD, OPTIONS, PUT and DELETE are idempotent: repeating them leaves the server in the same state. POST is not; PATCH is not in general."
+        - "It matters for retries: a client, gateway or library can safely retry an idempotent request after a timeout."
+        - "To make POST retry-safe, use an idempotency key stored on the server."
+      code: resourceDesign
+    - question: What is the difference between PUT and PATCH?
+      answer:
+        - "PUT replaces the whole resource with the representation sent; missing fields are reset. It is idempotent."
+        - "PATCH sends only the changes (JSON Merge Patch or JSON Patch); it may not be idempotent."
+        - "In practice, many APIs use PUT for full updates of small resources and PATCH for partial updates."
+    - question: When do you return 400, 401, 403, 404, 409 and 422?
+      answer:
+        - "400: malformed request or failed validation. 422: well-formed but semantically invalid (some teams use it for validation)."
+        - "401: not authenticated. 403: authenticated but not allowed."
+        - "404: resource does not exist. 409: conflicts with current state, such as a duplicate or an invalid state change."
+      code: statusCodes
+    - question: How do you paginate a large list?
+      answer:
+        - "Offset: `?page=3&size=20`, with Spring Data's `Pageable`; simple, supports page numbers, but slow for deep pages and unstable under inserts."
+        - "Keyset: `?after=1050&size=20` with `WHERE id > :after ORDER BY id`; fast and stable, but only next and previous."
+        - "Always cap the size, and avoid the `count` query (use `Slice`) when the total is not needed."
+      code: pagination
+  deep:
+    - question: How do you version a REST API?
+      answer:
+        - "URI (`/v1/orders`), header (`X-API-Version`), or media type (`application/vnd.shop.v2+json`); URI is the most common because it is visible and easy to route."
+        - "Spring Framework 7 adds built-in API versioning with a `version` attribute on mappings."
+        - "Version only for breaking changes; additive changes do not need a new version if clients ignore unknown fields."
+      code: versioning
+    - question: How do you prevent lost updates in a REST API?
+      answer:
+        - "Optimistic concurrency: return the resource's version as an `ETag`."
+        - "Clients send it back in `If-Match`; the server compares it with the current version (for example JPA `@Version`) and returns 412 on mismatch."
+        - "The client then re-reads the resource and reapplies its change."
+      code: conditionalUpdate
+    - question: How do you model an action that is not CRUD, such as cancelling an order?
+      answer:
+        - "As a sub-resource or action endpoint: `POST /orders/42/cancel`, returning the new state or 409 if the order cannot be cancelled."
+        - "Or as a state change: `PATCH /orders/42` with `{\"status\": \"CANCELLED\"}`; simpler, but the transition rules are less visible."
+        - "Avoid GET for actions and avoid verbs in collection names."
+      code: resourceDesign

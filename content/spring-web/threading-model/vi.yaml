@@ -1,0 +1,106 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: Mô hình thread của Servlet và virtual thread
+description: "Cách Spring MVC dùng một thread cho mỗi request, vì sao controller phải không có trạng thái, và virtual thread thay đổi điều gì."
+reminder: "Spring MVC trên Tomcat phục vụ mỗi request trên một worker thread lấy từ pool (mặc định 200) và thread đó bị chặn trong lúc chờ database hay service khác. Controller và service là singleton được mọi thread đó dùng chung, nên không được giữ trạng thái theo request trong trường. Virtual thread (Java 21, `spring.threads.virtual.enabled=true`) làm việc chặn trở nên rẻ, nhưng các giới hạn phía sau, như pool của database, vẫn giữ nguyên."
+explanation:
+  intro: "Mô hình servlet là một thread cho mỗi request: container lấy một thread từ pool, chạy filter, `DispatcherServlet` và code của bạn trên đó, ghi response, rồi trả thread về pool. Điều này giúp code đơn giản và tuần tự, nhưng số thread giới hạn số request có thể xử lý cùng lúc."
+  details:
+    - "Bean của Spring mặc định là singleton, nên một instance controller phục vụ mọi request cùng lúc trên các thread khác nhau. Biến cục bộ và tham số là riêng của từng thread (trên stack); trường của instance thì dùng chung. Một trường được ghi trong lúc xử lý request là race condition."
+    - "Khi một service phía sau hay một truy vấn chậm đi, mỗi request giữ thread lâu hơn. Với 200 thread và lời gọi mất 10 giây, chỉ 20 request mỗi giây là đủ dùng hết thread; request mới khi đó chờ trong hàng đợi của Tomcat, và mọi endpoint đều chậm, kể cả health check."
+    - "Thread trong pool được dùng lại, nên một `ThreadLocal` (MDC, `SecurityContextHolder`, `RequestContextHolder`, tenant context của bạn) không được xóa sẽ mang dữ liệu sang request tiếp theo trên thread đó. Công việc chuyển sang thread khác (`@Async`, `CompletableFuture`) không thấy các `ThreadLocal` của nơi gọi."
+    - "Virtual thread (Java 21) là thread rẻ do JVM quản lý. Khi một virtual thread bị chặn vì I/O, nó được tháo khỏi carrier thread, nên hàng nghìn cái có thể cùng chờ. Với `spring.threads.virtual.enabled=true` (Spring Boot 3.2+), Tomcat chạy mỗi request trên một virtual thread mới, và bạn vẫn viết code blocking bình thường."
+    - "Xử lý request bất đồng bộ (trả về `Callable`, `DeferredResult` hoặc `CompletableFuture`) giải phóng servlet thread trong lúc kết quả được tạo ở nơi khác, hữu ích cho long polling và lời gọi chậm trên platform thread."
+  rules:
+    - "Controller và service phải không có trạng thái: không lưu dữ liệu theo request trong trường."
+    - "Trạng thái thay đổi được dùng chung cần kiểu thread-safe (`ConcurrentHashMap`, `LongAdder`) hoặc phải chuyển vào database hay cache."
+    - "Xóa mọi `ThreadLocal` bạn đặt, trong `finally` hoặc `afterCompletion`."
+    - "Định kích thước thread pool, connection pool và timeout gọi ra ngoài cùng nhau."
+  takeaways:
+    - "Hầu hết lỗi \"dữ liệu sai ngẫu nhiên\" khi tải cao đến từ một trường trong singleton bean hoặc một `ThreadLocal` bị rò rỉ."
+    - "Với virtual thread, nút thắt chuyển từ thread sang tài nguyên: kết nối database, giới hạn của service phía sau, bộ nhớ."
+    - "Chỉ dùng bean `@RequestScope` khi trạng thái theo request thật sự cần là một bean; thường thì một tham số rõ ràng hơn."
+  note: "Trên Java 21 tới 23, virtual thread bị chặn bên trong khối `synchronized` sẽ pin carrier thread của nó, có thể làm bộ lập lịch bị cạn. Java 24 (JEP 491) đã loại bỏ phần lớn việc pin này; trên phiên bản cũ hơn, hãy ưu tiên `ReentrantLock` quanh lời gọi blocking."
+examples:
+  - title: Trạng thái trong controller singleton
+    description: "Các trường được mọi thread xử lý request dùng chung, và phiên bản không trạng thái."
+    code: statefulController
+  - title: Thread pool của Tomcat
+    description: "Giới hạn mặc định và cách một phụ thuộc chậm làm cạn pool."
+    code: threadPool
+  - title: Virtual thread
+    description: "Bật chúng lên, điều gì trở nên rẻ hơn, và điều gì vẫn giới hạn thông lượng."
+    code: virtualThreads
+  - title: Xử lý request bất đồng bộ
+    description: "`CompletableFuture` và `DeferredResult` giải phóng servlet thread."
+    code: asyncRequest
+pitfalls:
+  - title: Dữ liệu theo request trong trường
+    why: "Controller là một instance được nhiều thread dùng cùng lúc; trường do một request đặt bị request khác đọc, nên người dùng thấy dữ liệu của nhau, và bộ đếm mất cập nhật."
+    fix: "Dùng biến cục bộ và tham số; dùng kiểu thread-safe cho trạng thái thật sự dùng chung."
+    code: statefulController
+  - title: ThreadLocal rò rỉ giữa các request
+    why: "Thread được trả về pool khi giá trị vẫn còn, và request tiếp theo trên nó, có thể từ tenant hay người dùng khác, sẽ thấy giá trị đó."
+    fix: "Đặt giá trị trong filter và xóa nó trong `finally`; sao chép nó một cách tường minh (ví dụ bằng `TaskDecorator`) khi công việc chuyển sang thread khác."
+    code: threadLocalLeak
+  - title: Mong virtual thread xóa bỏ mọi giới hạn
+    why: "Hàng nghìn request đồng thời giờ cùng lúc đổ vào pool database (mặc định 10 kết nối) hoặc một service phía sau mong manh, và xếp hàng hoặc làm quá tải chúng ở đó."
+    fix: "Giữ timeout, định kích thước connection pool có chủ đích, và giới hạn mức đồng thời cho mỗi phụ thuộc bằng semaphore hoặc bulkhead."
+    code: virtualThreads
+useCases:
+  - title: Chẩn đoán sự cố mọi thứ đều chậm
+    scenario: "Mọi endpoint đột nhiên mất vài giây, dù chỉ một trong số đó gọi API đối tác bị chậm."
+    why: "Thread dump cho thấy cả 200 thread của Tomcat đều đang chờ trong cùng một lời gọi client: pool đã cạn, nên cách sửa là timeout và bulkhead."
+    code: threadPool
+  - title: Nhiều lời gọi I/O chậm
+    scenario: "Một service gateway chủ yếu chờ các HTTP service khác và database."
+    why: "Virtual thread cho phép nó xử lý nhiều request đồng thời hơn hẳn với code blocking đơn giản, mà không cần chuyển sang WebFlux."
+    code: virtualThreads
+  - title: Long polling
+    scenario: "Client chờ tới 30 giây để một job hoàn thành."
+    why: "`DeferredResult` giữ kết nối mà không giữ servlet thread."
+    code: asyncRequest
+questions:
+  common:
+    - question: Controller của Spring có thread-safe không?
+      answer:
+        - "Nó là singleton được mọi thread xử lý request dùng cùng lúc, nên chỉ thread-safe nếu không có trạng thái thay đổi được."
+        - "Phụ thuộc được inject trong trường `final` thì ổn; dữ liệu theo request trong trường là race condition."
+        - "Giữ dữ liệu request trong tham số và biến cục bộ."
+      code: statefulController
+    - question: Tomcat xử lý request đồng thời trong Spring MVC thế nào?
+      answer:
+        - "Mỗi request chạy trên một worker thread từ pool, mặc định 200 (`server.tomcat.threads.max`)."
+        - "Thread bận suốt request, kể cả thời gian chờ I/O."
+        - "Kết nối dư chờ trong hàng đợi của Tomcat (`max-connections`, `accept-count`) tới khi có thread rảnh."
+      code: threadPool
+    - question: Điều gì xảy ra khi mọi thread của Tomcat đều bận?
+      answer:
+        - "Request mới chờ trong hàng đợi, nên độ trễ tăng ở mọi endpoint, không chỉ endpoint chậm."
+        - "Khi hàng đợi đầy, client nhận timeout kết nối hoặc bị từ chối."
+        - "Thường do một phụ thuộc chậm không có timeout; sửa bằng timeout, circuit breaker và bulkhead, không chỉ thêm thread."
+      code: threadPool
+    - question: Virtual thread thay đổi gì cho Spring MVC?
+      answer:
+        - "Với `spring.threads.virtual.enabled=true` (Boot 3.2+, Java 21+), mỗi request chạy trên một virtual thread, nên I/O blocking không còn chiếm platform thread khan hiếm."
+        - "Thông lượng của ứng dụng nặng I/O tăng mà không cần sửa code hay chuyển sang reactive."
+        - "Pool database, giới hạn của service phía sau và CPU không đổi và trở thành nút thắt mới."
+      code: virtualThreads
+  deep:
+    - question: Vì sao người dùng có thể thấy dữ liệu của người khác khi tải cao?
+      answer:
+        - "Nguyên nhân điển hình: một trường trong singleton bean được ghi trong lúc xử lý request, bị thread khác đọc trước khi thread đầu xong."
+        - "Nguyên nhân thứ hai: một `ThreadLocal` (tenant, người dùng, MDC) được đặt mà không xóa, bị request tiếp theo trên cùng thread của pool đọc."
+        - "Lỗi này không bao giờ lộ ra trong test một người dùng; test tải và review code tìm trường trong bean mới bắt được."
+      code: threadLocalLeak
+    - question: Pinning là gì, và khi nào nó quan trọng?
+      answer:
+        - "Virtual thread bị pin không thể tháo khỏi carrier thread khi bị chặn, nên nó chặn luôn carrier."
+        - "Trên Java 21 tới 23, việc chặn bên trong `synchronized` (và native frame) gây pin; với ít carrier (mỗi core một cái) điều này có thể làm ứng dụng đứng."
+        - "Java 24 đã sửa cho `synchronized` (JEP 491); trên phiên bản cũ hơn, dùng `ReentrantLock` quanh lời gọi blocking và kiểm tra bằng `-Djdk.tracePinnedThreads`."
+      code: virtualThreads
+    - question: Trả về DeferredResult hoặc CompletableFuture có tác dụng gì?
+      answer:
+        - "Spring MVC bắt đầu xử lý async của servlet: worker thread quay về pool và kết nối vẫn mở."
+        - "Khi kết quả được đặt, request được dispatch lại trên một thread của container để ghi response."
+        - "Nó giúp long polling và lời gọi chậm trên platform thread; với virtual thread, code blocking thông thường thường đơn giản hơn."
+      code: asyncRequest

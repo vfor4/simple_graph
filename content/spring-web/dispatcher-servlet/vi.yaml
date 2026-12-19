@@ -1,0 +1,95 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: DispatcherServlet và luồng request
+description: "Đường đi của một HTTP request qua Spring MVC, từ servlet container tới controller của bạn và quay về."
+reminder: "Spring MVC có một front controller duy nhất là `DispatcherServlet`. Với mỗi request, nó hỏi `HandlerMapping` xem handler nào khớp, nhờ `HandlerAdapter` gọi handler đó (resolve tham số và ghi giá trị trả về bằng `HttpMessageConverter`), chạy interceptor bao quanh, và chuyển exception cho `HandlerExceptionResolver`. Servlet filter chạy trước và sau toàn bộ quá trình này."
+explanation:
+  intro: "Spring MVC được xây trên Servlet API. Container (mặc định là Tomcat trong Spring Boot) nhận kết nối, chọn một worker thread và đưa request qua chuỗi filter tới `DispatcherServlet`, được Spring Boot đăng ký ở `/`. Mọi việc Spring MVC làm đều diễn ra bên trong servlet đó."
+  details:
+    - "Tìm handler: servlet lần lượt hỏi từng `HandlerMapping`. `RequestMappingHandlerMapping` biết mọi phương thức `@RequestMapping` và trả về một `HandlerExecutionChain`: phương thức handler cùng các interceptor áp dụng cho đường dẫn đó."
+    - "Gọi handler: `HandlerAdapter` biết cách gọi loại handler đó. Với controller dùng annotation, `RequestMappingHandlerAdapter` dùng các `HandlerMethodArgumentResolver` để tạo từng tham số (`@PathVariable`, `@RequestBody`, `Principal`, ...) và các `HandlerMethodReturnValueHandler` để xử lý kết quả."
+    - "Ghi response: với `@ResponseBody` (mọi phương thức của `@RestController`), giá trị trả về đi tới một `HttpMessageConverter`, thường là Jackson, được chọn theo kiểu trả về và header `Accept`. Body được ghi trong lúc gọi handler, trước `postHandle`. Với tên view, `ViewResolver` tìm template và render sau đó."
+    - "Lỗi: exception do interceptor hay handler ném ra được chuyển cho các `HandlerExceptionResolver`: các phương thức `@ExceptionHandler` trước, rồi `@ResponseStatus`, rồi cách Spring ánh xạ mặc định các exception của chính nó sang mã 4xx. Nếu không resolver nào xử lý, exception tới container, và Spring Boot forward sang `/error`."
+    - "Interceptor (`HandlerInterceptor`) chạy bên trong servlet: `preHandle` trước handler (trả về `false` để dừng), `postHandle` sau khi gọi thành công, `afterCompletion` luôn chạy ở cuối. Filter chạy bên ngoài servlet, nên thấy cả các request không bao giờ tới Spring MVC."
+  rules:
+    - "Một `DispatcherServlet` xử lý mọi request; mọi thứ khác gắn vào nó dưới dạng bean (mapping, adapter, resolver, converter)."
+    - "Filter = tầng servlet, thấy mọi thứ; interceptor = tầng Spring MVC, biết handler nào chạy."
+    - "Với `@ResponseBody`, response được ghi bên trong lời gọi handler; bạn không thể đổi header trong `postHandle`."
+    - "`@ControllerAdvice` chỉ xử lý exception phát sinh bên trong `DispatcherServlet`, không phải trong filter."
+  takeaways:
+    - "Khi request hoạt động lạ, hãy xác định vấn đề nằm ở đâu trên đường đi: container, filter, mapping, resolve tham số, handler, chuyển đổi, xử lý exception."
+    - "Thêm kiểu tham số tùy chỉnh bằng `HandlerMethodArgumentResolver` thay vì đọc header trong mọi controller."
+    - "Dùng `WebMvcConfigurer` để đăng ký interceptor, argument resolver, converter và CORS, mà vẫn giữ cấu hình mặc định của Spring Boot."
+  note: "Trong ứng dụng cổ điển (không dùng Boot) có hai context: một `WebApplicationContext` gốc cho service, và một context con cho mỗi `DispatcherServlet` chứa controller. Spring Boot thường chỉ dùng một context."
+examples:
+  - title: Hành trình của một request
+    description: "Những gì chạy, theo thứ tự, cho `GET /orders/42`."
+    code: requestJourney
+  - title: Bên trong doDispatch
+    description: "Phiên bản đơn giản hóa của phương thức trung tâm của Spring MVC."
+    code: doDispatch
+  - title: Argument resolver tùy chỉnh
+    description: "Cho controller nhận tham số `CurrentUser`, được resolve một lần ở một chỗ."
+    code: argumentResolver
+pitfalls:
+  - title: Sửa response trong postHandle
+    why: "Với phương thức `@ResponseBody`, converter ghi body trong lúc gọi handler. Tới `postHandle` thì response có thể đã được commit, nên header mới bị mất mà không báo lỗi."
+    fix: "Đặt header trong `preHandle`, trong filter, hoặc trong `ResponseBodyAdvice`, chạy ngay trước khi body được ghi."
+    code: postHandleTooLate
+  - title: Mong @ControllerAdvice bắt exception của filter
+    why: "Filter chạy trước `DispatcherServlet`, nên exception của nó không bao giờ tới các `HandlerExceptionResolver`; client nhận response `/error` của Spring Boot thay vì định dạng của bạn."
+    fix: "Xử lý lỗi ngay trong filter (tự ghi response), hoặc từ filter ủy quyền cho một bean `HandlerExceptionResolver`."
+  - title: Làm việc theo request ở sai tầng
+    why: "Logic cần handler (annotation trên phương thức) không hợp với filter, còn logic phải bao cả file tĩnh, bảo mật hay lỗi thì không hợp với interceptor."
+    fix: "Chọn theo thứ bạn cần: request thô và mọi thứ → filter; phương thức handler → interceptor; lời gọi nghiệp vụ → AOP."
+useCases:
+  - title: Debug lỗi 404 hoặc 405
+    scenario: "Một endpoint trả về 404 dù controller có tồn tại."
+    why: "Biết rằng `RequestMappingHandlerMapping` quyết định, bạn kiểm tra đường dẫn, HTTP method, `consumes`/`produces` và controller có nằm trong package được scan không; `logging.level.org.springframework.web=DEBUG` in ra quyết định mapping."
+  - title: Inject người dùng hoặc tenant hiện tại
+    scenario: "Nhiều endpoint cần tenant của người gọi lấy từ header."
+    why: "Một `HandlerMethodArgumentResolver` biến nó thành tham số có kiểu, kiểm thử một lần và dùng lại khắp nơi."
+    code: argumentResolver
+  - title: Trang server-side và API trong một ứng dụng
+    scenario: "Giao diện admin bằng Thymeleaf bên cạnh một JSON API."
+    why: "Cùng một `DispatcherServlet` xử lý cả hai: tên view đi tới `ViewResolver`, giá trị `@ResponseBody` đi tới message converter."
+questions:
+  common:
+    - question: Điều gì xảy ra khi một request tới ứng dụng Spring MVC?
+      answer:
+        - "Container chọn một thread và chạy chuỗi filter, rồi tới `DispatcherServlet`."
+        - "`HandlerMapping` tìm handler và các interceptor của nó; `preHandle` của interceptor chạy."
+        - "`HandlerAdapter` resolve tham số, gọi phương thức controller, và ghi giá trị trả về bằng `HttpMessageConverter` (hoặc render view)."
+        - "`postHandle` và `afterCompletion` chạy; exception đi tới các `HandlerExceptionResolver`; response quay lại qua các filter."
+      code: requestJourney
+    - question: DispatcherServlet là gì?
+      answer:
+        - "Front controller của Spring MVC: một servlet duy nhất nhận mọi request và giao việc cho các bean."
+        - "Bản thân nó không chứa logic; nó điều phối `HandlerMapping`, `HandlerAdapter`, `HandlerExceptionResolver`, `ViewResolver` và các bean khác trong context."
+        - "Spring Boot tự động đăng ký nó ở `/`."
+    - question: HandlerMapping và HandlerAdapter khác nhau thế nào?
+      answer:
+        - "`HandlerMapping` trả lời \"handler nào xử lý request này?\", dựa trên đường dẫn, method, header, `consumes` và `produces`."
+        - "`HandlerAdapter` trả lời \"gọi handler này thế nào?\"; nó che đi sự khác nhau giữa phương thức có annotation, `HttpRequestHandler` hay functional route."
+        - "Sự tách biệt này cho phép Spring MVC hỗ trợ nhiều mô hình lập trình với cùng một servlet."
+    - question: Filter và interceptor khác nhau thế nào?
+      answer:
+        - "Filter thuộc Servlet API và bao toàn bộ request, gồm cả tài nguyên tĩnh, bảo mật và error dispatch; nó có thể thay đối tượng request hoặc response."
+        - "Interceptor thuộc Spring MVC, chỉ chạy cho request được ánh xạ tới handler, và nhận handler, nên có thể đọc annotation trên phương thức."
+        - "Filter chạy đầu tiên khi đi vào và cuối cùng khi đi ra."
+  deep:
+    - question: Vì sao không thể thêm header trong postHandle cho phương thức @RestController?
+      answer:
+        - "Return value handler ghi body bằng message converter bên trong `HandlerAdapter.handle`, trước `postHandle`."
+        - "Khi buffer đã được flush thì response đã commit, và các thay đổi header sau đó bị bỏ qua."
+        - "Hãy dùng `preHandle`, filter, hoặc `ResponseBodyAdvice.beforeBodyWrite`."
+      code: postHandleTooLate
+    - question: Exception từ controller được biến thành HTTP response như thế nào?
+      answer:
+        - "`DispatcherServlet` chuyển chúng cho chuỗi `HandlerExceptionResolver`: `ExceptionHandlerExceptionResolver` (`@ExceptionHandler`, trong controller trước rồi tới `@ControllerAdvice`), `ResponseStatusExceptionResolver` (`@ResponseStatus`, `ResponseStatusException`), `DefaultHandlerExceptionResolver` (exception của Spring MVC sang 4xx)."
+        - "Resolver đầu tiên trả về kết quả sẽ thắng."
+        - "Exception không được xử lý đi tới container, và cơ chế trang lỗi của Spring Boot forward sang `/error`, do `BasicErrorController` phục vụ."
+    - question: Làm sao thêm hỗ trợ cho một kiểu tham số mới trong phương thức controller?
+      answer:
+        - "Cài đặt `HandlerMethodArgumentResolver`: `supportsParameter` quyết định nó xử lý tham số nào, `resolveArgument` tạo giá trị từ request."
+        - "Đăng ký trong `WebMvcConfigurer.addArgumentResolvers`; resolver tùy chỉnh được thử sau các resolver có sẵn, nên hãy chọn kiểu hoặc annotation mà các resolver có sẵn không xử lý."
+      code: argumentResolver

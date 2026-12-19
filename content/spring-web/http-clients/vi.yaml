@@ -1,0 +1,104 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: RestTemplate, RestClient và WebClient
+description: "Gọi các HTTP service khác từ Spring: chọn client nào, và cách đặt timeout, xử lý lỗi và retry."
+reminder: "`RestClient` (Spring 6.1+) là client đồng bộ hiện đại với API fluent; `RestTemplate` là client đồng bộ cũ đang ở chế độ bảo trì; `WebClient` là client reactive, non-blocking của WebFlux. Dù dùng cái nào: tạo nó một lần từ builder của Spring Boot, đặt connect timeout và read timeout, ánh xạ lỗi từ xa sang exception của bạn, và chỉ retry lời gọi idempotent."
+explanation:
+  intro: "Hầu hết service đều gọi service khác. Lời gọi từ xa là dòng code mong manh nhất của bạn: mạng lỗi, phía bên kia chậm đi hoặc trả về lỗi. Client bạn chọn ít quan trọng hơn cách bạn cấu hình nó."
+  details:
+    - "`RestTemplate` (từ Spring 3) cung cấp các template method như `getForObject` và `exchange`. Nó hoạt động tốt và có mặt khắp nơi, nhưng ở chế độ bảo trì từ Spring 5; đội Spring dự định deprecate nó trong Spring Framework 7.x. [verify: phiên bản deprecate] Hãy dùng `RestClient` cho code mới."
+    - "`RestClient` có phong cách fluent của `WebClient` (`get().uri(...).retrieve().body(...)`) nhưng đồng bộ, nên không cần stack reactive. Nó dùng cùng message converter và request factory với `RestTemplate`, và có thể tạo từ một `RestTemplate` có sẵn."
+    - "`WebClient` non-blocking và trả về `Mono`/`Flux`. Nó hợp với ứng dụng WebFlux và nhiều lời gọi song song hoặc streaming. Trong ứng dụng servlet, gọi `block()` trên nó vẫn chạy nhưng không có lợi gì hơn `RestClient`."
+    - "HTTP interface (`@HttpExchange`, `@GetExchange`) cho phép khai báo một interface và để Spring sinh client trên `RestClient` hoặc `WebClient`, tương tự Feign."
+    - "Cấu hình nằm trong request factory: JDK `HttpClient`, Apache HttpClient 5, Jetty hoặc Reactor Netty. Timeout, kích thước connection pool và TLS được đặt ở đó. `RestClient.Builder` và `RestTemplateBuilder` của Spring Boot áp dụng converter và observability (metric, tracing) cho mọi client bạn tạo."
+  rules:
+    - "Luôn đặt connect timeout và read timeout, ngắn hơn timeout của chính nơi gọi bạn."
+    - "Tạo client một lần dưới dạng bean và dùng lại; chúng thread-safe và có pool kết nối."
+    - "Tạo từ `RestClient.Builder` hoặc `RestTemplateBuilder` được inject, không phải `new RestTemplate()`, để giữ converter và metric của Spring Boot."
+    - "Chỉ retry request idempotent, có backoff và giới hạn; dùng idempotency key cho POST."
+  takeaways:
+    - "Code đồng bộ mới: `RestClient`, hoặc HTTP interface trên nó. Code reactive: `WebClient`."
+    - "Ánh xạ 4xx và 5xx từ xa sang exception của bạn, để nơi gọi thấy lỗi có ý nghĩa và chi tiết từ xa không bị lộ."
+    - "Với virtual thread, `RestClient` blocking vẫn mở rộng tốt mà không cần code reactive."
+  note: "`ResourceAccessException` bọc lỗi I/O như timeout và kết nối bị từ chối; `HttpClientErrorException` và `HttpServerErrorException` nghĩa là phía bên kia đã trả lời 4xx hoặc 5xx. Chúng cần xử lý khác nhau: loại đầu có thể retry, 4xx thường thì không."
+examples:
+  - title: Cơ bản về RestClient
+    description: "Một bean client đã cấu hình, một GET, một POST kèm idempotency key, và cùng lời gọi đó với `RestTemplate`."
+    code: restClient
+  - title: Timeout và connection pool
+    description: "Đặt connect timeout và read timeout trên request factory, và vì sao kích thước pool quan trọng."
+    code: timeouts
+  - title: Xử lý lỗi từ xa
+    description: "Exception mặc định, coi 404 là rỗng, ánh xạ 5xx, và khi nào retry."
+    code: errorHandling
+  - title: HTTP interface khai báo
+    description: "Khai báo API từ xa dưới dạng Java interface và để Spring cài đặt nó."
+    code: httpInterface
+pitfalls:
+  - title: Không có timeout
+    why: "Factory `HttpURLConnection` của JDK, mặc định cũ của `RestTemplate`, chờ mãi mãi. Khi đó một service phía sau chậm giữ hết thread xử lý request, và service của bạn sập theo."
+    fix: "Đặt connect timeout và read timeout cho mọi client, tính từ ngân sách độ trễ của bạn, và thêm circuit breaker cho các phụ thuộc quan trọng."
+    code: timeouts
+  - title: Tạo client cho mỗi request
+    why: "`new RestTemplate()` trong một phương thức bỏ đi connection pool mỗi lần, nên mỗi lời gọi mở kết nối TCP và TLS mới, và thiếu metric cùng converter của Spring Boot."
+    fix: "Tạo client một lần dưới dạng bean từ builder của Spring Boot và inject nó."
+    code: restClient
+  - title: Gọi block() trong pipeline reactive
+    why: "Trong WebFlux, `block()` trên thread event-loop ném `IllegalStateException`; nếu được phép, nó sẽ làm đứng mọi request do thread đó phục vụ."
+    fix: "Trả về `Mono`/`Flux` và kết hợp bằng `flatMap`; trong ứng dụng servlet, dùng `RestClient` thay vì `WebClient` cộng `block()`."
+    code: webClientBlock
+useCases:
+  - title: Gọi nhà cung cấp thanh toán
+    scenario: "Bước thanh toán phải trừ tiền thẻ qua API bên ngoài, an toàn, kể cả khi mạng lỗi."
+    why: "`RestClient` với timeout ngắn, idempotency key và chỉ retry khi timeout hoặc 503 tránh được cả request bị treo lẫn trừ tiền hai lần."
+    code: restClient
+  - title: Client cho service nội bộ
+    scenario: "Mười service gọi API catalog."
+    why: "Một HTTP interface dùng chung giữ lời gọi có kiểu và ngắn gọn; cài đặt và cấu hình nằm trong một bean."
+    code: httpInterface
+  - title: Gộp nhiều lời gọi
+    scenario: "Một dashboard cần dữ liệu từ năm service cùng lúc."
+    why: "`WebClient` với `Mono.zip` chạy các lời gọi song song mà không cần một thread cho mỗi lời gọi; với virtual thread, các lời gọi `RestClient` song song là lựa chọn đơn giản hơn."
+questions:
+  common:
+    - question: RestTemplate, RestClient và WebClient khác nhau thế nào?
+      answer:
+        - "`RestTemplate`: đồng bộ, API template method, đang ở chế độ bảo trì."
+        - "`RestClient`: đồng bộ với API fluent, Spring 6.1+, là thay thế được khuyến nghị cho `RestTemplate`."
+        - "`WebClient`: non-blocking, reactive (`Mono`/`Flux`), thuộc WebFlux; tốt nhất cho ứng dụng reactive và mức đồng thời cao."
+      code: restClient
+    - question: RestTemplate có bị deprecate không? Nên dùng gì?
+      answer:
+        - "Nó ở chế độ bảo trì từ Spring 5: chỉ sửa lỗi, không thêm tính năng; việc deprecate chính thức được dự định trong Spring Framework 7.x. [verify: phiên bản deprecate]"
+        - "Code cũ vẫn có thể tiếp tục dùng; code mới nên dùng `RestClient` (hoặc `WebClient` trong ứng dụng reactive)."
+        - "`RestClient.create(restTemplate)` dùng lại cấu hình của template có sẵn trong lúc chuyển đổi."
+    - question: Làm sao cấu hình timeout cho HTTP client?
+      answer:
+        - "Trên request factory: connect timeout để mở kết nối và read timeout để chờ dữ liệu."
+        - "Với client có pool, thêm timeout để lấy kết nối từ pool."
+        - "Chọn giá trị từ ngân sách độ trễ của bạn; giá trị mặc định thường là vô hạn hoặc rất dài."
+      code: timeouts
+    - question: Làm sao xử lý response lỗi từ service khác?
+      answer:
+        - "Mặc định `retrieve()` ném `HttpClientErrorException` cho 4xx và `HttpServerErrorException` cho 5xx; lỗi I/O ném `ResourceAccessException`."
+        - "Bắt exception cụ thể khi một mã là câu trả lời bình thường (`HttpClientErrorException.NotFound` → rỗng), và dùng `onStatus` để ném exception của bạn."
+        - "Không bao giờ để body lỗi từ xa đi nguyên vẹn tới client của bạn."
+      code: errorHandling
+  deep:
+    - question: Khi nào retry một lời gọi HTTP là an toàn?
+      answer:
+        - "Khi request idempotent (GET, PUT, DELETE) hoặc mang idempotency key mà server dùng để loại trùng."
+        - "Khi lỗi là tạm thời: lỗi kết nối, timeout, 502, 503, 504, hoặc 429 sau `Retry-After`; không phải 400, 401 hay 404."
+        - "Dùng exponential backoff có jitter và giới hạn nhỏ, và giữ tổng thời gian trong timeout của nơi gọi."
+      code: errorHandling
+    - question: Vì sao gọi block() trên WebClient lỗi trong WebFlux?
+      answer:
+        - "WebFlux phục vụ request trên vài thread event-loop; block một trong số đó làm dừng mọi request nó phục vụ."
+        - "Reactor phát hiện `block()` trên thread non-blocking như vậy và ném `IllegalStateException`."
+        - "Hãy trả về `Mono`/`Flux`, hoặc chuyển công việc blocking không tránh được sang `Schedulers.boundedElastic()`."
+      code: webClientBlock
+    - question: Service của bạn chậm đi khi một phụ thuộc chậm. Vì sao, và bảo vệ nó thế nào?
+      answer:
+        - "Mỗi lời gọi giữ một thread xử lý request trong lúc chờ; với timeout dài hoặc không có, thread pool đầy và mọi endpoint bị đứng."
+        - "Connection pool nhỏ tạo thêm hàng đợi thứ hai: thread chờ một kết nối rảnh."
+        - "Dùng timeout ngắn, bulkhead (pool hoặc giới hạn riêng cho mỗi phụ thuộc), circuit breaker và fallback."
+      code: timeouts

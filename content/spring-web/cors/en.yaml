@@ -1,0 +1,97 @@
+# English text. Format: content/schema/lesson.schema.json
+title: CORS
+description: "Why browsers block cross-origin API calls, how preflight requests work, and how to configure CORS in Spring."
+reminder: "Browsers stop JavaScript from reading responses from another origin (scheme, host and port) unless the server allows it with `Access-Control-Allow-*` headers. Requests other than simple ones are preceded by an `OPTIONS` preflight. In Spring, configure CORS once with `WebMvcConfigurer.addCorsMappings` or a `CorsConfigurationSource`, and with Spring Security also call `http.cors(...)` so preflights are not rejected as unauthenticated."
+explanation:
+  intro: "The same-origin policy protects users: a page from `evil.com` must not read your bank's API with your cookies. CORS (Cross-Origin Resource Sharing) is how a server tells the browser which other origins may read its responses. It is enforced by the browser only; servers, Postman and curl ignore it."
+  details:
+    - "An origin is scheme + host + port: `https://app.shop.com` and `https://api.shop.com` are different origins, and so are `http://localhost:3000` and `http://localhost:8080`."
+    - "Simple requests (GET, HEAD or POST with a form or plain text content type, and no custom headers) are sent directly; the browser then checks `Access-Control-Allow-Origin` on the response and hides it from JavaScript if it does not match. The request itself still reached the server."
+    - "Other requests, such as PUT, DELETE, `Content-Type: application/json` or an `Authorization` header, are preceded by a preflight: an `OPTIONS` request with `Origin`, `Access-Control-Request-Method` and `Access-Control-Request-Headers`. Only if the answer allows them does the browser send the real request. `Access-Control-Max-Age` lets the browser cache the answer."
+    - "Credentials (cookies, HTTP authentication) are sent cross-origin only if the client asks for it and the server answers `Access-Control-Allow-Credentials: true` with an explicit origin, never `*`."
+    - "Spring MVC handles CORS in its handler mappings, using `@CrossOrigin` or the global `CorsRegistry`. Spring Security runs earlier, as a filter, so it must handle CORS too: `http.cors(...)` adds a `CorsFilter` that answers preflights before authentication."
+  rules:
+    - "List exact origins in production; use `allowedOriginPatterns` for subdomains; never reflect any origin with credentials."
+    - "With Spring Security, always enable `http.cors(...)`."
+    - "Expose the response headers JavaScript must read (`Location`, custom ids) with `exposedHeaders`."
+    - "CORS is not protection for your API: it only limits what browsers let pages read. Authentication and authorization still decide access."
+  takeaways:
+    - "\"Works in Postman, fails in the browser\" almost always means CORS: check the preflight in the browser's network tab."
+    - "Error responses need CORS headers too, otherwise a 401 or 500 shows up as a CORS error and hides the real cause."
+    - "Serving the frontend and the API from the same origin (a reverse proxy or one domain) avoids CORS entirely."
+  note: "CORS does not stop CSRF: a simple cross-site form POST is still sent with cookies, the browser only hides the response. Protect cookie-based sessions with CSRF tokens or `SameSite` cookies."
+examples:
+  - title: A preflight, step by step
+    description: "The `OPTIONS` request, the headers the server must return, and why Postman does not care."
+    code: preflight
+  - title: Global CORS configuration in Spring MVC
+    description: "`addCorsMappings` for the API and `@CrossOrigin` for one endpoint."
+    code: webMvcCors
+  - title: CORS with Spring Security
+    description: "Handle CORS inside the security chain so preflights are not rejected."
+    code: securityCors
+pitfalls:
+  - title: Configuring CORS only in Spring MVC when Security is present
+    why: "The preflight has no credentials, so Spring Security rejects it before Spring MVC can add CORS headers; the browser reports a CORS error."
+    fix: "Add `http.cors(Customizer.withDefaults())` and provide a `CorsConfigurationSource` bean (or keep the MVC configuration, which it can use)."
+    code: securityCors
+  - title: Wildcard origin with credentials
+    why: "`allowedOrigins(\"*\")` with `allowCredentials(true)` fails at startup in Spring, and browsers reject that combination anyway. The \"fix\" of echoing any `Origin` lets every website make authenticated calls."
+    fix: "List the origins, or use `allowedOriginPatterns` with a specific domain pattern."
+    code: credentials
+  - title: Treating CORS as API security
+    why: "Non-browser clients ignore CORS, and simple requests still reach and change the server; only reading the response is blocked."
+    fix: "Protect endpoints with authentication and authorization, and use CSRF protection for cookie-based sessions."
+    code: preflight
+useCases:
+  - title: SPA on a different domain
+    scenario: "A React app on `app.shop.com` calls an API on `api.shop.com` with a bearer token."
+    why: "A CORS mapping for that origin with the `Authorization` header allowed, plus `http.cors(...)` in Security."
+    code: securityCors
+  - title: Local development
+    scenario: "The frontend dev server runs on `localhost:5173`, the API on `localhost:8080`."
+    why: "Allow the dev origin in a development profile only, or use the dev server's proxy so the browser sees one origin."
+    code: webMvcCors
+questions:
+  common:
+    - question: What is CORS, and why does a request work in Postman but fail in the browser?
+      answer:
+        - "The same-origin policy stops JavaScript from reading responses from another origin; CORS headers from the server relax it for allowed origins."
+        - "Only browsers enforce it; Postman and curl send the request and show the response regardless."
+        - "So the server works, but it does not send the right `Access-Control-Allow-*` headers for the page's origin."
+      code: preflight
+    - question: What is a preflight request?
+      answer:
+        - "An `OPTIONS` request the browser sends before a non-simple request (PUT, DELETE, JSON body, custom headers such as `Authorization`)."
+        - "It asks whether the origin, method and headers are allowed; the real request is sent only if the answer allows them."
+        - "`Access-Control-Max-Age` lets the browser cache the answer to avoid a preflight on every call."
+      code: preflight
+    - question: How do you configure CORS in Spring Boot?
+      answer:
+        - "Per endpoint with `@CrossOrigin`, or globally with `WebMvcConfigurer.addCorsMappings`."
+        - "Or with a `CorsConfigurationSource` bean, which Spring Security's `http.cors(...)` uses."
+        - "Set allowed origins, methods, headers, exposed headers, credentials and max age."
+      code: webMvcCors
+    - question: How does CORS work together with Spring Security?
+      answer:
+        - "Security filters run before Spring MVC, and the preflight carries no credentials, so without extra setup it is rejected."
+        - "`http.cors(Customizer.withDefaults())` puts a `CorsFilter` into the security chain that answers preflights first."
+      code: securityCors
+  deep:
+    - question: Why can't you use allowedOrigins("*") with allowCredentials(true)?
+      answer:
+        - "Browsers refuse credentialed responses with `Access-Control-Allow-Origin: *`; the origin must be explicit."
+        - "Spring rejects the combination at startup with an `IllegalArgumentException`."
+        - "Use explicit origins or `allowedOriginPatterns`; echoing every origin would let any site use the user's session."
+      code: credentials
+    - question: Does CORS protect your API from attacks?
+      answer:
+        - "No. It controls what browsers let pages read, not who can call the API: scripts and servers ignore it."
+        - "Simple cross-site requests, such as a form POST, still reach the server with cookies; that is CSRF, which needs tokens or `SameSite` cookies."
+        - "Real protection comes from authentication, authorization and CSRF defenses."
+      code: preflight
+    - question: The browser shows a CORS error for a request that fails with 500. Why?
+      answer:
+        - "The error response did not include CORS headers, so the browser hid it and reported a CORS failure instead of the 500."
+        - "This happens when the error is produced by a component that runs before or outside the CORS handling, such as a filter or the `/error` page."
+        - "Check the network tab for the real status, and make sure CORS is handled early (in Security's chain or a `CorsFilter`)."

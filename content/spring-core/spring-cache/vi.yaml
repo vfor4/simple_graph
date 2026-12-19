@@ -1,0 +1,122 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: Cache với @Cacheable
+description: "Lớp trừu tượng cache của Spring: cache kết quả phương thức theo kiểu khai báo, giữ cache luôn mới, và chọn provider."
+reminder: "Với `@EnableCaching`, lời gọi tới phương thức `@Cacheable` qua proxy trước hết tra cache bằng một khóa tạo từ các tham số; nếu trúng, phương thức không chạy. `@CachePut` luôn chạy phương thức và lưu kết quả, còn `@CacheEvict` xóa mục khỏi cache. Lớp trừu tượng chỉ quyết định khi nào đọc và ghi; provider (Caffeine, Redis...) quyết định lưu trữ, hết hạn và kích thước. Mặc định của Spring Boot là một map trong bộ nhớ không có hết hạn."
+explanation:
+  intro: "Các lời gọi tốn kém và lặp lại, như nạp sản phẩm, bảng giá hay tỷ giá từ xa, có thể trả về kết quả đã lưu thay vì làm lại. Lớp trừu tượng cache của Spring thêm điều này bằng annotation, qua cùng cơ chế proxy với `@Transactional`, và để việc lưu trữ thực sự cho một `CacheManager` có thể thay thế."
+  details:
+    - "`@Cacheable(\"products\")` đặt tên cache. Mỗi lời gọi qua proxy, Spring tạo một khóa và tra cứu: nếu trúng, nó trả về giá trị đã lưu mà không chạy phương thức; nếu trượt, nó chạy phương thức và lưu kết quả. Exception không được cache."
+    - "Khóa mặc định đến từ `SimpleKeyGenerator`: không có tham số cho `SimpleKey.EMPTY`, một tham số thì chính nó là khóa, nhiều tham số được gộp thành một `SimpleKey`, nên tham số cần `equals()` và `hashCode()` đúng. Một `key` bằng SpEL như `#sku` hay `#p0` chọn những phần thực sự quan trọng, và có thể dùng cả `#root.methodName` hay `#root.args`."
+    - "`condition` được đánh giá trước lời gọi và có thể bỏ qua cache hoàn toàn; `unless` được đánh giá sau đó và có thể chặn việc lưu kết quả, dùng `#result`. `sync = true` chỉ cho một luồng tính giá trị bị thiếu trong khi các luồng khác chờ; mặc định không có gì bị khóa và nhiều luồng có thể cùng tính một giá trị."
+    - "`@CachePut` luôn chạy phương thức và đưa kết quả vào cache, để giữ mục cache mới sau khi cập nhật. `@CacheEvict` xóa một mục, hoặc cả cache với `allEntries = true`, sau khi phương thức trả về thành công (`beforeInvocation = true` xóa ngay cả khi nó ném exception). `@Caching` gom nhiều thao tác, và `@CacheConfig` đặt thiết lập dùng chung như tên cache cho một lớp."
+    - "Nó dựa trên proxy: chỉ lời gọi từ bên ngoài đi qua proxy mới được cache, và với proxy chỉ nên gắn annotation lên phương thức public; annotation trên phương thức không public bị âm thầm bỏ qua. Hãy gắn annotation lên lớp cụ thể thay vì interface."
+    - "Provider: Spring Boot tự cấu hình một provider khi có `@EnableCaching`, dò theo thứ tự Generic, JCache, Hazelcast, Infinispan, Couchbase, Redis, Caffeine, Cache2k và cuối cùng là Simple, một `ConcurrentHashMap` không có hết hạn hay giới hạn kích thước. `spring.cache.type` buộc chọn một provider (`none` tắt cache), và thiết lập của provider như `spring.cache.caffeine.spec` hay `spring.cache.redis.time-to-live` thêm giới hạn và hết hạn."
+  rules:
+    - "Chỉ cache kết quả tốn kém để tính và thay đổi ít hơn số lần được đọc."
+    - "Luôn đặt giới hạn kích thước và thời gian hết hạn cho cache trên production; provider simple mặc định không có cả hai."
+    - "Ghép mỗi đường ghi dữ liệu với `@CachePut` hoặc `@CacheEvict`, hoặc chấp nhận dữ liệu cũ cho tới khi hết hạn."
+    - "Cache giá trị bất biến (record, DTO), không cache entity JPA có thể thay đổi hoặc nạp lazy."
+    - "Dùng khóa rõ ràng khi một số tham số không ảnh hưởng tới kết quả."
+  takeaways:
+    - "Lớp trừu tượng quyết định khi nào đọc và ghi cache; provider quyết định dữ liệu được lưu và hết hạn thế nào."
+    - "Cache cục bộ là theo từng instance; nhiều instance cần cache dùng chung hoặc thời gian hết hạn ngắn để nhất quán."
+    - "Cache thêm vào một bài toán nhất quán; hãy đo để chắc lời gọi thực sự chậm trước đã."
+  note: "Lớp trừu tượng cache không xử lý đặc biệt cho việc chạy đồng thời giữa các luồng hay giữa các tiến trình: không có khóa trừ khi `sync = true`, và sự nhất quán giữa nhiều instance ứng dụng là việc của provider và cấu hình của nó."
+examples:
+  - title: "Cơ bản về @Cacheable"
+    description: "Bật cache, lời gọi đầu tiên và các lời gọi sau, và provider mặc định của Spring Boot."
+    code: cacheableBasics
+  - title: Khóa, điều kiện và sync
+    description: "Khóa mặc định và khóa SpEL, `condition` so với `unless`, và `sync = true`."
+    code: keysConditions
+  - title: Giữ cache luôn mới
+    description: "`@CachePut`, `@CacheEvict`, `allEntries`, `@Caching` và `@CacheConfig`."
+    code: putEvict
+  - title: Chọn và cấu hình provider
+    description: "Thứ tự dò của Spring Boot, thiết lập Caffeine và Redis, và tắt cache."
+    code: providers
+pitfalls:
+  - title: Tự gọi và phương thức private
+    why: "Lời gọi qua `this` bỏ qua proxy, và annotation trên phương thức không public bị bỏ qua mà không có lỗi nào, nên cache không bao giờ được dùng."
+    fix: "Gọi phương thức được cache từ một bean khác, và giữ phương thức được cache là public."
+    code: cachePitfalls
+  - title: Cache mặc định không giới hạn trên production
+    why: "Provider simple của Spring Boot là một `ConcurrentHashMap` không có eviction hay hết hạn: các mục nằm mãi mãi và bộ nhớ tăng theo số khóa."
+    fix: "Thêm Caffeine với `maximumSize` và `expireAfterWrite`, hoặc cache Redis với time to live."
+    code: providers
+  - title: Sửa đối tượng đã được cache
+    why: "Cache trong bộ nhớ trả về cùng một instance cho mọi bên gọi, nên sửa nó là sửa giá trị trong cache cho tất cả mọi người."
+    fix: "Cache đối tượng bất biến như record, hoặc sao chép trước khi sửa."
+    code: cachePitfalls
+  - title: Dữ liệu cũ giữa các instance
+    why: "Với cache cục bộ, cập nhật trên một instance chỉ xóa mục của instance đó; các instance khác vẫn phục vụ giá trị cũ."
+    fix: "Dùng cache dùng chung như Redis cho dữ liệu hay thay đổi, hoặc giữ thời gian hết hạn đủ ngắn để nghiệp vụ chấp nhận được."
+    code: cachePitfalls
+  - title: Khóa mặc định sai
+    why: "Với nhiều tham số, mỗi tổ hợp là một mục riêng; một cờ hay request ID không ảnh hưởng tới kết quả làm cache bị chia nhỏ và tỷ lệ trúng giảm."
+    fix: "Đặt `key` là các tham số quyết định kết quả, ví dụ `key = \"#sku\"`."
+    code: keysConditions
+useCases:
+  - title: Dữ liệu tham chiếu
+    scenario: "Quốc gia, tiền tệ và danh mục sản phẩm được đọc ở mọi request nhưng chỉ thay đổi vài lần một năm."
+    why: "`@Cacheable` với thời gian hết hạn dài loại bỏ gần như mọi lần đọc cơ sở dữ liệu, và `@CacheEvict(allEntries = true)` ở thao tác cập nhật của admin xóa nó."
+    code: putEvict
+  - title: Service bên ngoài chậm
+    scenario: "API tỷ giá chậm và bị giới hạn tần suất, và tỷ giá cũ một phút là chấp nhận được."
+    why: "`@Cacheable(sync = true)` với time to live một phút chỉ gọi API một lần cho mỗi cặp tiền tệ mỗi phút, kể cả khi có request đồng thời."
+    code: keysConditions
+  - title: Trang sản phẩm trong cửa hàng nhiều instance
+    scenario: "Mười instance phục vụ trang sản phẩm thỉnh thoảng được chỉnh sửa."
+    why: "Cache Redis được mọi instance dùng chung, nên `@CachePut` khi cập nhật giúp mọi instance thấy phiên bản mới."
+    code: providers
+questions:
+  common:
+    - question: "@Cacheable hoạt động thế nào?"
+      answer:
+        - "Với `@EnableCaching`, Spring bọc bean trong một proxy. Khi có lời gọi, nó tạo khóa từ các tham số và tra trong cache được đặt tên."
+        - "Nếu trúng, giá trị trong cache được trả về và phương thức không được thực thi; nếu trượt, phương thức chạy và kết quả được lưu."
+        - "Nó chỉ hoạt động với lời gọi qua proxy, nên tự gọi và phương thức không public không được cache."
+      code: cacheableBasics
+    - question: "@Cacheable, @CachePut và @CacheEvict khác nhau thế nào?"
+      answer:
+        - "`@Cacheable` bỏ qua phương thức khi khóa có trong cache, và lưu kết quả trong trường hợp ngược lại."
+        - "`@CachePut` luôn chạy phương thức và ghi kết quả vào cache, dùng sau khi cập nhật."
+        - "`@CacheEvict` xóa một mục hoặc, với `allEntries = true`, tất cả; mặc định chỉ sau khi phương thức thành công."
+      code: putEvict
+    - question: Khóa cache mặc định được tạo thế nào?
+      answer:
+        - "`SimpleKeyGenerator`: không có tham số cho `SimpleKey.EMPTY`, một tham số được dùng làm khóa, nhiều tham số tạo thành một `SimpleKey` gồm tất cả."
+        - "Tham số phải cài đặt `equals()` và `hashCode()` đúng."
+        - "Ghi đè bằng `key` SpEL (ví dụ `#id` hoặc `#p0`) hoặc một `keyGenerator` riêng; đặt cả hai là lỗi."
+      code: keysConditions
+    - question: Spring Boot mặc định dùng cache provider nào?
+      answer:
+        - "Nếu không có `CacheManager` nào được định nghĩa, Boot dò provider theo thứ tự: Generic, JCache, Hazelcast, Infinispan, Couchbase, Redis, Caffeine, Cache2k, Simple."
+        - "Không có thư viện cache nào, nó dùng provider simple: một `ConcurrentHashMap` trong bộ nhớ không có hết hạn hay giới hạn kích thước."
+        - "`spring.cache.type` buộc chọn một provider, và `none` tắt cache."
+      code: providers
+  deep:
+    - question: condition và unless khác nhau thế nào?
+      answer:
+        - "`condition` được đánh giá trước khi phương thức chạy; nếu nó là false, cache không được đọc cũng không được ghi cho lời gọi này."
+        - "`unless` được đánh giá sau khi phương thức chạy và có thể dùng `#result`; nếu nó là true, kết quả không được lưu."
+        - "Ví dụ: `condition = \"#query.length() < 30\"` bỏ qua truy vấn dài, `unless = \"#result.isEmpty()\"` tránh cache kết quả rỗng."
+      code: keysConditions
+    - question: Làm sao tránh cache stampede, khi nhiều luồng cùng tính một giá trị bị thiếu?
+      answer:
+        - "Mặc định lớp trừu tượng không khóa: nhiều luồng cùng trượt cache một lúc đều chạy phương thức."
+        - "`@Cacheable(sync = true)` cho một luồng tính giá trị trong khi các luồng khác chờ nó; điều này áp dụng trong một instance ứng dụng."
+        - "Giữa các instance, dùng tính năng của provider hoặc khóa phân tán, và làm mới các mục hay dùng trước khi chúng hết hạn."
+      code: keysConditions
+    - question: Làm sao giữ cache nhất quán với cơ sở dữ liệu và giữa các instance?
+      answer:
+        - "Cập nhật hoặc xóa ở mọi đường ghi bằng `@CachePut` hoặc `@CacheEvict`; những lần ghi không đi qua ứng dụng cần thời gian hết hạn."
+        - "Cache cục bộ là theo instance, nên xóa ở một instance không tới được các instance khác; cache dùng chung như Redis, hoặc TTL ngắn, giải quyết điều đó."
+        - "Nhớ rằng mặc định việc xóa xảy ra sau phương thức; nếu transaction commit muộn hơn, một luồng khác có thể cache lại dữ liệu cũ ở giữa, điều mà TTL ngắn cũng giới hạn được."
+      code: putEvict
+    - question: Vì sao không nên cache entity JPA?
+      answer:
+        - "Cache trong bộ nhớ trả về cùng một instance, nên bên gọi sửa nó là sửa bản trong cache, và có thể vô tình lưu nó."
+        - "Entity đã detach có association lazy sẽ ném `LazyInitializationException` khi bên gọi sau chạm vào chúng ngoài session."
+        - "Cache phân tán phải tuần tự hóa cả đồ thị đối tượng. Hãy cache DTO hoặc record bất biến được tạo cho mục đích này."
+      code: cachePitfalls

@@ -1,0 +1,118 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: Environment, thuộc tính và @Value
+description: Giá trị cấu hình đến từ đâu, và chúng tới bean của bạn bằng cách nào.
+reminder: "`Environment` giữ các profile đang bật và một danh sách `PropertySource` có thứ tự; một lần tra cứu trả về giá trị từ nguồn đầu tiên có khóa đó. `@Value(\"${key:default}\")` inject một thuộc tính, và `#{...}` đánh giá một biểu thức SpEL. Không có `PropertySourcesPlaceholderConfigurer`, Spring thuần inject `${key}` chưa giải quyết dưới dạng văn bản; Spring Boot định nghĩa sẵn một cái, nên thuộc tính thiếu làm khởi động thất bại."
+explanation:
+  intro: "Cấu hình nên nằm ngoài code để một bản build chạy được ở mọi nơi. Lớp trừu tượng `Environment` của Spring gom giá trị từ thuộc tính hệ thống, biến môi trường, file và các nguồn khác sau một API duy nhất, và `@Value` cùng placeholder đưa chúng vào bean."
+  details:
+    - "`Environment` mô hình hóa hai thứ: profile và thuộc tính. Thuộc tính đến từ các đối tượng `PropertySource` được tìm theo thứ tự; giá trị không được gộp, nguồn đầu tiên chứa khóa sẽ thắng. `StandardEnvironment` có hai nguồn, thuộc tính hệ thống JVM rồi đến biến môi trường hệ điều hành, nên `-Dkey=value` thắng biến môi trường. Spring Boot thêm nhiều nguồn nữa, với tham số dòng lệnh nằm trên `application.properties`."
+    - "`@Value(\"${shop.name}\")` inject một thuộc tính vào trường, setter hoặc tham số constructor. Giá trị mặc định đặt sau dấu hai chấm: `${shop.tax-rate:0.1}`, và `${key:}` nghĩa là chuỗi rỗng. Giá trị được chuyển sang kiểu đích: số, boolean, và giá trị phân cách bằng dấu phẩy thành mảng hoặc collection."
+    - "`#{...}` là biểu thức SpEL, được đánh giá lúc chạy: nó có thể tham chiếu bean, `systemProperties` và gọi phương thức. Placeholder bên trong SpEL được giải quyết trước, như trong `#{${shop.tax-rate} * 100}`."
+    - "Placeholder được giải quyết bởi một embedded value resolver. Mặc định của Spring thuần là dễ dãi: `${key}` không giải quyết được sẽ được inject nguyên văn. Khai báo `PropertySourcesPlaceholderConfigurer` (một `BeanFactoryPostProcessor`, nên phương thức `@Bean` của nó phải là `static`) khiến placeholder không giải quyết được làm khởi động thất bại. Spring Boot đăng ký sẵn một cái cho bạn."
+    - "`@PropertySource` trên lớp `@Configuration` thêm một file `.properties` vào `Environment`. Nó không nạp được YAML, và các nguồn của nó được thêm trong lúc refresh, quá muộn cho một số thiết lập của Spring Boot. Trong Spring Boot, cách thông thường là `application.properties`, file theo profile và `spring.config.import`."
+    - "Code có thể đọc `Environment` trực tiếp: `getProperty(key)`, `getProperty(key, Integer.class, default)` và `getRequiredProperty(key)`, thứ ném exception khi thiếu. Với nhóm giá trị liên quan, `@ConfigurationProperties` của Spring Boot gắn chúng vào một đối tượng có kiểu và được kiểm tra hợp lệ (xem chủ đề Spring Boot)."
+  rules:
+    - "Chỉ đặt giá trị mặc định khi nó thực sự an toàn; thiếu URL cơ sở dữ liệu nên làm khởi động thất bại, không âm thầm dùng giá trị thay thế."
+    - "Inject qua constructor (`@Value` trên tham số), để giá trị được đặt trước khi bean được dùng và có thể là `final`."
+    - "Gom từ vài thuộc tính liên quan trở lên vào một lớp `@ConfigurationProperties` thay vì nhiều trường `@Value`."
+    - "Viết khóa dạng kebab-case (`shop.tax-rate`) trong `@Value`, dạng mà relaxed binding của Spring Boot khớp đáng tin cậy nhất."
+    - "Không bao giờ commit bí mật trong file thuộc tính; inject chúng qua biến môi trường hoặc kho bí mật."
+  takeaways:
+    - "`${...}` đọc cấu hình; `#{...}` tính toán bằng SpEL."
+    - "Giá trị thuộc tính được đọc một lần, khi bean được tạo; muốn thay đổi cần khởi động lại hoặc một cơ chế refresh."
+    - "Khi một giá trị gây bất ngờ, hãy kiểm tra `PropertySource` nào cung cấp nó; endpoint `env` của Spring Boot Actuator liệt kê chúng."
+  note: "`@Value` được xử lý bởi một `BeanPostProcessor`, nên nó chỉ hoạt động trên bean do container tạo, và không hoạt động trên trường `static`: Spring bỏ qua chúng và trường giữ giá trị mặc định."
+examples:
+  - title: "@Value: placeholder, giá trị mặc định và SpEL"
+    description: "Giá trị bắt buộc và tùy chọn, chuyển đổi sang danh sách và giá trị được tính toán."
+    code: valueInjection
+  - title: API của Environment
+    description: "Tra cứu có kiểu, thuộc tính bắt buộc, kiểm tra profile và thứ tự các nguồn thuộc tính."
+    code: environmentApi
+  - title: "@PropertySource"
+    description: "Thêm file properties vào `Environment`, và giới hạn của nó."
+    code: propertySource
+  - title: Khi việc inject trục trặc
+    description: "Placeholder không giải quyết được, trường `static` và giá trị không bao giờ đổi."
+    code: placeholderFailures
+pitfalls:
+  - title: "Inject nguyên văn \"${key}\""
+    why: "Trong Spring thuần không có `PropertySourcesPlaceholderConfigurer`, thuộc tính thiếu không gây lỗi: bean nhận văn bản `${mail.host}` và lỗi rất lâu sau đó, xa nguyên nhân."
+    fix: "Khai báo bean `PropertySourcesPlaceholderConfigurer` `static` (Spring Boot đã làm sẵn), để thuộc tính thiếu chặn việc khởi động."
+    code: placeholderFailures
+  - title: "@Value trên trường static"
+    why: "Post-processor xử lý `@Value` bỏ qua trường static, nên trường âm thầm giữ `0` hoặc `null`."
+    fix: "Inject vào trường instance hoặc tham số constructor; nếu thực sự cần static, đặt nó từ một phương thức instance."
+    code: placeholderFailures
+  - title: Mong giá trị tự cập nhật lúc chạy
+    why: "`@Value` được giải quyết một lần khi bean được tạo; đổi biến môi trường hoặc file sau đó không ảnh hưởng tới bean đang chạy."
+    fix: "Khởi động lại, hoặc dùng cơ chế dành cho việc đó, như scope tạo lại bean khi refresh trong Spring Cloud, hoặc đọc giá trị từ nguồn động mỗi lần."
+    code: placeholderFailures
+  - title: YAML với @PropertySource
+    why: "`@PropertySource(\"classpath:app.yml\")` không nạp cấu trúc YAML, nên các thuộc tính mong đợi bị thiếu."
+    fix: "Dùng file `.properties` với `@PropertySource`, hoặc trong Spring Boot đặt giá trị trong `application.yml` hay import file bằng `spring.config.import`."
+    code: propertySource
+useCases:
+  - title: Một bản build, nhiều môi trường
+    scenario: "URL và thông tin đăng nhập cơ sở dữ liệu khác nhau giữa staging và production."
+    why: "Code dùng `${db.url}`; mỗi môi trường cung cấp giá trị qua biến môi trường hoặc tham số dòng lệnh, vốn được ưu tiên hơn file đóng gói."
+    code: environmentApi
+  - title: Giới hạn điều chỉnh được với mặc định an toàn
+    scenario: "Kích thước batch, timeout và số lần thử lại mà bộ phận vận hành có thể cần thay đổi."
+    why: "`@Value(\"${export.batch:500}\")` ghi rõ giá trị mặc định trong code, và thuộc tính ghi đè nó mà không cần build lại."
+    code: valueInjection
+  - title: Module cũ có file properties riêng
+    scenario: "Một module đi kèm `payment.properties` và được dùng trong ứng dụng không có Spring Boot."
+    why: "`@PropertySource` trên cấu hình của module thêm file vào `Environment`, và placeholder configurer khiến khóa thiếu lỗi ngay."
+    code: propertySource
+questions:
+  common:
+    - question: "${...} và #{...} trong @Value khác nhau thế nào?"
+      answer:
+        - "`${key}` là property placeholder: nó được thay bằng giá trị của `key` từ `Environment`, với giá trị mặc định tùy chọn như `${key:default}`."
+        - "`#{expression}` là SpEL: nó được đánh giá lúc chạy và có thể tham chiếu bean, `systemProperties`, gọi phương thức và tính toán."
+        - "Chúng kết hợp được: trong `#{${rate} * 100}` placeholder được giải quyết trước và kết quả được dùng trong biểu thức."
+      code: valueInjection
+    - question: Environment là gì, và các nguồn thuộc tính được tìm theo thứ tự nào?
+      answer:
+        - "`Environment` cho truy cập các profile đang bật và thuộc tính gom từ một danh sách `PropertySource` có thứ tự."
+        - "Việc tra cứu đi qua các nguồn theo thứ tự và nguồn đầu tiên có khóa sẽ thắng; giá trị không được gộp."
+        - "Trong `StandardEnvironment`, thuộc tính hệ thống JVM đứng trước biến môi trường hệ điều hành. Spring Boot thêm nhiều nguồn nữa, với tham số dòng lệnh trên biến môi trường và biến môi trường trên `application.properties`."
+      code: environmentApi
+    - question: Điều gì xảy ra nếu thuộc tính dùng trong @Value bị thiếu?
+      answer:
+        - "Có giá trị mặc định (`${key:default}`) thì giá trị mặc định được dùng."
+        - "Không có, trong Spring Boot hoặc khi có `PropertySourcesPlaceholderConfigurer`, khởi động thất bại với \"Could not resolve placeholder\"."
+        - "Trong Spring thuần không có configurer đó, resolver mặc định dễ dãi inject nguyên văn `${key}`."
+      code: placeholderFailures
+    - question: Làm sao nạp một file properties riêng?
+      answer:
+        - "`@PropertySource(\"classpath:/file.properties\")` trên lớp `@Configuration` thêm nó vào `Environment`."
+        - "Nó hỗ trợ placeholder trong đường dẫn và có thể lặp lại, nhưng không nạp được YAML."
+        - "Trong Spring Boot, nên dùng `application.properties`, file theo profile hoặc `spring.config.import`, vốn được nạp đủ sớm cho mọi thiết lập."
+      code: propertySource
+  deep:
+    - question: Vì sao phương thức @Bean của PropertySourcesPlaceholderConfigurer phải là static?
+      answer:
+        - "Nó là `BeanFactoryPostProcessor`, phải chạy trước khi bean thông thường được tạo, kể cả lớp cấu hình khai báo nó."
+        - "Phương thức `static` được gọi mà không cần tạo lớp cấu hình, nên lớp đó vẫn được xử lý đầy đủ, kể cả `@Value` và `@Autowired`."
+        - "Với phương thức không static, lớp cấu hình bị tạo quá sớm và các annotation như `@Autowired` hay `@PostConstruct` trong nó có thể không được xử lý."
+      code: placeholderFailures
+    - question: Vì sao @Value không hoạt động trên trường static?
+      answer:
+        - "Việc inject do `AutowiredAnnotationBeanPostProcessor` làm trên instance bean; trường static thuộc về lớp, không thuộc về bean."
+        - "Spring bỏ qua trường static được gắn annotation (nó ghi log rằng không hỗ trợ), nên trường giữ giá trị mặc định."
+        - "Cấu hình static còn che giấu phụ thuộc và hỏng khi hai context với giá trị khác nhau cùng tồn tại trong một JVM."
+      code: placeholderFailures
+    - question: Bạn sẽ thêm một nguồn thuộc tính riêng thế nào, ví dụ giá trị từ cơ sở dữ liệu hay vault?
+      answer:
+        - "Cài đặt một `PropertySource` và thêm nó bằng `environment.getPropertySources().addFirst(...)` (ưu tiên cao nhất) hoặc `addLast(...)`."
+        - "Nó phải được thêm trước khi các bean dùng giá trị được tạo; trong Spring Boot, `EnvironmentPostProcessor` chạy đủ sớm."
+        - "Các tích hợp sẵn có, như Spring Cloud Config hay Vault, làm việc này cho bạn và còn có thể refresh giá trị."
+      code: environmentApi
+    - question: Khi nào dùng Environment trực tiếp thay vì @Value?
+      answer:
+        - "Khi khóa chỉ biết lúc chạy, ví dụ được ghép từ tên tenant hay đối tác."
+        - "Khi cần tra cứu có kiểu với giá trị mặc định trong code, kiểm tra `getRequiredProperty`, hoặc kiểm tra profile với `matchesProfiles`."
+        - "Với khóa cố định, `@Value` hoặc `@ConfigurationProperties` rõ ràng hơn vì phụ thuộc hiện rõ trong constructor."
+      code: environmentApi

@@ -1,0 +1,116 @@
+# English text. Format: content/schema/lesson.schema.json
+title: Application Events
+description: Decoupling components with publish and listen inside one application, synchronously, asynchronously or after a transaction.
+reminder: "A bean publishes an event with `ApplicationEventPublisher.publishEvent(...)`, and any bean method annotated with `@EventListener` that accepts that type is called. By default listeners run synchronously, in the publisher's thread and transaction, and `publishEvent` waits for them. `@TransactionalEventListener` runs a listener after the transaction commits, and `@Async` runs it on another thread."
+explanation:
+  intro: "Events let one component announce that something happened without knowing who reacts. The order service publishes `OrderPlaced`; mail, loyalty points and analytics listen. Adding a reaction means adding a listener, not changing the publisher."
+  details:
+    - "Since Spring 4.2 an event can be any object; Spring wraps non-`ApplicationEvent` objects in a `PayloadApplicationEvent`. Publish with an injected `ApplicationEventPublisher` (the `ApplicationContext` itself implements it). Listen with `@EventListener` on any method of a bean, or by implementing `ApplicationListener<E>`."
+    - "`@EventListener` takes the event type from the method parameter, or from its `value` for several types. `condition` filters with SpEL (`#event.total > 1000`), `@Order` sets the order among listeners, and a non-void return value is published as a new event (a collection or array publishes several)."
+    - "Listeners are synchronous by default: `publishEvent()` blocks until all of them have finished, they run in the publisher's thread, and they take part in the publisher's transaction if there is one. An exception thrown by a listener therefore reaches the publisher, and can roll back its transaction."
+    - "`@TransactionalEventListener` binds a listener to the publisher's transaction: phases `BEFORE_COMMIT`, `AFTER_COMMIT` (the default), `AFTER_ROLLBACK` and `AFTER_COMPLETION`. If the event is published with no transaction active, the listener is not called unless `fallbackExecution = true`. In the after phases the original transaction is finished: data access still joins it, but changes are not committed, so a listener that writes needs `REQUIRES_NEW`."
+    - "Adding `@Async` to a listener runs it on an executor thread. The publisher no longer waits, but exceptions do not propagate to it, the listener cannot publish a follow-up event by returning it, and thread-bound context (security, logging MDC, transactions) is not carried over. Alternatively, a custom `applicationEventMulticaster` bean with a task executor makes every listener asynchronous."
+    - "The container publishes its own events: `ContextRefreshedEvent`, `ContextStartedEvent`, `ContextStoppedEvent`, `ContextClosedEvent`, and in web applications `RequestHandledEvent`. Spring Boot adds startup events such as `ApplicationReadyEvent`."
+  rules:
+    - "Use events for side effects that the publisher does not depend on; when the caller needs a result, call a method."
+    - "Use `@TransactionalEventListener` for side effects that must only happen if data was committed, such as emails or messages to other systems."
+    - "Keep synchronous listeners fast and make them handle their own failures, or they slow down and break the publisher."
+    - "Model events as immutable objects, such as records, named in the past tense: `OrderPlaced`, `UserRegistered`."
+    - "Do not make listener beans `@Lazy`: the context then does not register their methods."
+  takeaways:
+    - "Default: synchronous, same thread, same transaction."
+    - "In-memory events are lost if the application stops; use a message broker or a transactional outbox when delivery must be guaranteed."
+    - "Events are for decoupling inside one application, not a replacement for messaging between services."
+  note: "Generic events such as `EntityCreated<Person>` only reach a listener for `EntityCreated<Person>` if the published object's generic type can be resolved, for example through a subclass `PersonCreated extends EntityCreated<Person>` or by implementing `ResolvableTypeProvider`, because of type erasure."
+examples:
+  - title: Publishing and listening
+    description: "A record event, ordered listeners, a SpEL condition and a listener that publishes a follow-up event."
+    code: publishListen
+  - title: Listening after commit
+    description: "`@TransactionalEventListener` phases, `fallbackExecution`, and writing with `REQUIRES_NEW`."
+    code: transactionalListener
+  - title: Asynchronous listeners
+    description: "`@Async` on a listener, its limits, and an asynchronous multicaster."
+    code: asyncListener
+  - title: A failing listener rolls back the publisher
+    description: A synchronous listener's exception travels back through `publishEvent()`.
+    code: listenerFailure
+pitfalls:
+  - title: A side effect fails and rolls back the business operation
+    why: "A synchronous listener runs inside the publisher's transaction; when the mail server is down, its exception rolls back the registration that triggered it."
+    fix: "Use `@TransactionalEventListener` (after commit) for side effects, possibly with `@Async`, and handle errors inside the listener."
+    code: listenerFailure
+  - title: Emails about orders that never existed
+    why: "A plain `@EventListener` sends the confirmation immediately, and the transaction can still roll back afterwards."
+    fix: "Use `@TransactionalEventListener`, whose default phase is `AFTER_COMMIT`."
+    code: transactionalListener
+  - title: Writes in an after-commit listener are lost
+    why: "In `AFTER_COMMIT` the original transaction has already committed; repository calls still join it, but their changes are never committed."
+    fix: "Annotate the listener with `@Transactional(propagation = REQUIRES_NEW)` so it runs in its own transaction."
+    code: transactionalListener
+  - title: Transactional listener never called
+    why: "The event was published outside a transaction, for example from a method without `@Transactional` or called through `this`, so the listener is skipped silently."
+    fix: "Publish from inside the transaction, or set `fallbackExecution = true` if running without one is acceptable."
+    code: transactionalListener
+useCases:
+  - title: Notifications after an order
+    scenario: "After an order is saved, send a confirmation email, add loyalty points and update analytics."
+    why: "The order service publishes one `OrderPlaced` event; each reaction is an independent `@TransactionalEventListener`, and new reactions need no change to the order code."
+    code: transactionalListener
+  - title: Keeping a search index in sync
+    scenario: "Product changes must reach the search index, but the user should not wait for it."
+    why: "An `@Async` listener updates the index on another thread after the change is published."
+    code: asyncListener
+  - title: Breaking a dependency cycle
+    scenario: "The user module needs to tell the billing module about new users, and billing already depends on users."
+    why: "Users publish `UserRegistered` and billing listens, so the call goes one way only and the cycle disappears."
+    code: publishListen
+questions:
+  common:
+    - question: How do you publish and listen to events in Spring?
+      answer:
+        - "Inject `ApplicationEventPublisher` and call `publishEvent(event)`; since 4.2 the event can be any object."
+        - "Annotate a bean method with `@EventListener` whose parameter is the event type, or implement `ApplicationListener<E>`."
+        - "`@EventListener` also supports a SpEL `condition`, ordering with `@Order`, and returning a new event to publish."
+      code: publishListen
+    - question: Are Spring events synchronous or asynchronous?
+      answer:
+        - "Synchronous by default: `publishEvent()` blocks until every listener has finished, and listeners run in the publisher's thread."
+        - "They also run inside the publisher's transaction, so a listener's exception reaches the publisher."
+        - "To make a listener asynchronous, add `@Async` (with `@EnableAsync`), or configure the `applicationEventMulticaster` with a task executor."
+      code: asyncListener
+    - question: What is @TransactionalEventListener?
+      answer:
+        - "A listener bound to the publisher's transaction, called in a given phase: `AFTER_COMMIT` (default), `AFTER_ROLLBACK`, `AFTER_COMPLETION` or `BEFORE_COMMIT`."
+        - "If no transaction is active when the event is published, the listener is not called, unless `fallbackExecution = true`."
+        - "It is the right tool for side effects that must only happen when the data is really saved, such as emails."
+      code: transactionalListener
+    - question: What built-in events does Spring publish?
+      answer:
+        - "`ContextRefreshedEvent` when the context is initialized or refreshed, `ContextStartedEvent` and `ContextStoppedEvent` on `start()` and `stop()`, and `ContextClosedEvent` on `close()`."
+        - "`RequestHandledEvent` (and `ServletRequestHandledEvent`) after an HTTP request handled by `DispatcherServlet`."
+        - "Spring Boot adds application events such as `ApplicationStartedEvent` and `ApplicationReadyEvent`."
+  deep:
+    - question: What happens when a synchronous listener throws an exception?
+      answer:
+        - "With the default multicaster, the exception propagates out of `publishEvent()` to the publisher, and later listeners are not called."
+        - "If the publisher is in a transaction, the exception can roll it back: a failed side effect undoes the main operation."
+        - "Options: catch errors in the listener, use `@TransactionalEventListener` and `@Async`, or set an `ErrorHandler` on a custom `SimpleApplicationEventMulticaster`."
+      code: listenerFailure
+    - question: "Why can't an AFTER_COMMIT listener simply save to the database?"
+      answer:
+        - "The publisher's transaction has already committed, but its resources are still bound to the thread."
+        - "The Javadoc warns that data access code in this phase still participates in the original transaction, but its changes are not committed."
+        - "Run the listener's work in a new transaction with `@Transactional(propagation = REQUIRES_NEW)`."
+      code: transactionalListener
+    - question: What are the limitations of @Async event listeners?
+      answer:
+        - "Exceptions are not propagated to the publisher; for `void` methods they go to the `AsyncUncaughtExceptionHandler`."
+        - "Returning a value does not publish a follow-up event; publish it explicitly with `ApplicationEventPublisher`."
+        - "Thread-bound context such as the transaction, security context and logging MDC is not available in the listener thread."
+      code: asyncListener
+    - question: Spring events or a message broker like Kafka?
+      answer:
+        - "Spring events live in one JVM's memory: if the application stops before a listener runs, the event is lost, and other services never see it."
+        - "A broker persists messages, delivers them to other services and supports retries and replay."
+        - "A common bridge is the transactional outbox: save the event in the same transaction as the data, and publish it to the broker afterwards."

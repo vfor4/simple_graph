@@ -1,0 +1,122 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: "@Async và @Scheduled"
+description: Chạy phương thức trên luồng nền và theo lịch, cùng các chi tiết về proxy và thread pool đằng sau chúng.
+reminder: "`@Async` (bật bằng `@EnableAsync`) làm lời gọi qua proxy của bean chạy trên một luồng của executor; phương thức trả về `void` hoặc một `Future` như `CompletableFuture`. `@Scheduled` (bật bằng `@EnableScheduling`) chạy phương thức `void` không tham số với `fixedRate`, `fixedDelay` hoặc `cron`. Cả hai hoạt động qua proxy, nên lời gọi qua `this` không bất đồng bộ, và cả hai chạy trên thread pool có giá trị mặc định mà bạn nên biết."
+explanation:
+  intro: "Có việc không nên chặn bên gọi, như gửi email hay dựng báo cáo, và có việc phải chạy theo lịch, như dọn dẹp hằng đêm. Spring thêm cả hai theo kiểu khai báo: một annotation, một executor và một post-processor bọc bean."
+  details:
+    - "`@EnableAsync` đăng ký một post-processor bọc các bean có phương thức `@Async` trong proxy. Khi bên gọi gọi phương thức đó qua proxy, lời gọi được gửi tới một `TaskExecutor` và bên gọi tiếp tục ngay. Kiểu trả về là `void` hoặc `Future`; khai báo `CompletableFuture` giúp bên gọi kết hợp và chờ bằng `join()`."
+    - "Executor nào chạy nó: một qualifier trong annotation (`@Async(\"reportExecutor\")`) chọn bean cụ thể. Nếu không, Spring thuần tìm một bean `TaskExecutor` duy nhất hoặc một `Executor` tên `taskExecutor`, và quay về `SimpleAsyncTaskExecutor`, thứ tạo luồng mới cho mỗi tác vụ. Spring Boot tự cấu hình `applicationTaskExecutor`, một `ThreadPoolTaskExecutor` mặc định có 8 luồng lõi (`spring.task.execution.pool.*`), hoặc virtual thread khi `spring.threads.virtual.enabled=true`."
+    - "Exception: từ phương thức trả về `Future`, chúng được ném lại khi bên gọi gọi `get()` hoặc `join()`. Từ phương thức `void` thì không ai nhận được; chúng đi tới một `AsyncUncaughtExceptionHandler`, mặc định chỉ ghi log. Hãy cung cấp handler riêng qua `AsyncConfigurer`."
+    - "`@EnableScheduling` chạy các phương thức `@Scheduled`, vốn phải trả về `void` và không nhận tham số. `fixedRate` đo giữa các thời điểm bắt đầu, `fixedDelay` đo từ lúc một lần chạy kết thúc tới lúc lần sau bắt đầu, `initialDelay` hoãn lần chạy đầu, và `cron` dùng sáu trường (giây, phút, giờ, ngày trong tháng, tháng, ngày trong tuần) với `zone` tùy chọn. Giá trị có thể lấy từ thuộc tính, như `cron = \"${jobs.cron}\"`."
+    - "Các tác vụ theo lịch dùng chung một scheduler, trong Spring Boot mặc định chỉ có một luồng (`spring.task.scheduling.pool.size`), nên một job dài làm chậm các job khác. Tác vụ định kỳ trên scheduler dạng thread pool không chồng lên chính nó; lần chạy bị trễ sẽ bắt đầu trễ."
+    - "Cả hai tính năng dựa trên proxy: lời gọi qua `this`, lời gọi từ `@PostConstruct` (trước khi có proxy) và phương thức `@Async` khai báo trong lớp `@Configuration` đều không bị chặn lại. Luồng bất đồng bộ cũng không kế thừa ngữ cảnh gắn với luồng: transaction, security context và MDC của log ở bên gọi đều không có."
+  rules:
+    - "Định nghĩa `ThreadPoolTaskExecutor` có giới hạn cho từng loại việc bất đồng bộ, và đặt tên cho luồng của nó."
+    - "Trả về `CompletableFuture` khi bên gọi cần kết quả hoặc phải biết về lỗi; đăng ký `AsyncUncaughtExceptionHandler` cho phương thức `void`."
+    - "Gọi phương thức `@Async` từ một bean khác, không bao giờ qua `this`."
+    - "Tăng kích thước pool của scheduler hoặc giao job dài cho một executor để một job chậm không chặn phần còn lại."
+    - "Trong cluster, bảo vệ job chỉ được chạy một lần bằng khóa phân tán hoặc scheduler dạng cluster."
+  takeaways:
+    - "`@Async` thay đổi nơi code chạy, không làm nó an toàn: trạng thái dùng chung vẫn cần an toàn luồng."
+    - "Phương thức bất đồng bộ chạy ngoài transaction của bên gọi."
+    - "Mọi instance của ứng dụng đều chạy mọi phương thức `@Scheduled`."
+  note: "Trong Spring thuần không cấu hình executor, `@Async` quay về `SimpleAsyncTaskExecutor`, thứ tạo một luồng cho mỗi lời gọi và không tái sử dụng luồng nào. Khi tải cao điều đó nghĩa là số luồng không giới hạn, nên luôn cấu hình executor khi không dùng Spring Boot."
+examples:
+  - title: "@Async với void và CompletableFuture"
+    description: "Lời gọi bắn-rồi-quên, và hai truy vấn được khởi chạy song song rồi chờ cả hai."
+    code: asyncBasics
+  - title: Cấu hình executor và xử lý exception
+    description: "Một pool có giới hạn, chọn nó bằng `@Async(\"name\")`, và executor nào được dùng mặc định."
+    code: executorConfig
+  - title: "@Scheduled: fixedRate, fixedDelay và cron"
+    description: "Ba kiểu kích hoạt, độ trễ ban đầu, múi giờ và biểu thức cron từ thuộc tính."
+    code: scheduledBasics
+  - title: Những chỗ @Async và @Scheduled gây bất ngờ
+    description: "Tự gọi, mất transaction và ngữ cảnh, `@PostConstruct`, và job chạy trên mọi instance."
+    code: asyncPitfalls
+pitfalls:
+  - title: Gọi phương thức @Async từ cùng lớp
+    why: "Lời gọi đi qua `this`, không qua proxy, nên nó chạy đồng bộ trong luồng của bên gọi, và không có lỗi nào."
+    fix: "Chuyển phương thức bất đồng bộ sang bean khác và inject nó."
+    code: asyncPitfalls
+  - title: Mong có transaction hoặc security context trong phương thức @Async
+    why: "Phương thức chạy trên luồng khác, ngoài transaction của bên gọi, vốn có thể chưa commit; `SecurityContext` và MDC gắn với luồng nên cũng không có."
+    fix: "Truyền dữ liệu cần thiết qua tham số, bắt đầu việc bất đồng bộ sau khi commit (ví dụ từ `@TransactionalEventListener`), và truyền ngữ cảnh bằng task decorator nếu cần."
+    code: asyncPitfalls
+  - title: Mất exception trong phương thức @Async void
+    why: "Không có bên gọi nào nhận exception; mặc định nó chỉ được ghi log, nên lỗi không ai để ý."
+    fix: "Trả về `CompletableFuture` và xử lý lỗi, hoặc đăng ký `AsyncUncaughtExceptionHandler` có cảnh báo."
+    code: executorConfig
+  - title: Một job theo lịch chậm chặn mọi job khác
+    why: "Scheduler của Spring Boot mặc định có một luồng; khi một job dài đang chạy, mọi phương thức `@Scheduled` khác phải chờ."
+    fix: "Đặt `spring.task.scheduling.pool.size`, hoặc để job giao việc của nó cho một executor."
+    code: scheduledBasics
+  - title: Job theo lịch chạy trên mọi instance
+    why: "Mỗi instance của ứng dụng có scheduler riêng, nên job hằng đêm chạy một lần trên mỗi pod và có thể gửi email trùng hoặc trừ tiền hai lần."
+    fix: "Dùng khóa phân tán như ShedLock, scheduler dạng cluster như Quartz với cơ sở dữ liệu, hoặc scheduler bên ngoài gọi tới một instance."
+    code: asyncPitfalls
+useCases:
+  - title: Gửi email mà không làm chậm request
+    scenario: "Đăng ký phải phản hồi ngay trong khi email chào mừng được gửi."
+    why: "Phương thức `@Async` trong service mail trả về ngay; email được gửi trên một luồng của executor."
+    code: asyncBasics
+  - title: Gom kết quả từ nhiều lời gọi chậm
+    scenario: "Một dashboard cần dữ liệu từ ba service chậm và độc lập."
+    why: "Ba phương thức `@Async` trả về `CompletableFuture` chạy song song, và tổng thời gian là lời gọi chậm nhất thay vì tổng cộng."
+    code: asyncBasics
+  - title: Bảo trì hằng đêm
+    scenario: "Xóa các phiên hết hạn mỗi đêm lúc 2 giờ sáng theo giờ địa phương."
+    why: "`@Scheduled(cron = \"0 0 2 * * *\", zone = ...)` thể hiện lịch theo kiểu khai báo, và biểu thức có thể lấy từ cấu hình."
+    code: scheduledBasics
+questions:
+  common:
+    - question: "@Async hoạt động thế nào?"
+      answer:
+        - "`@EnableAsync` đăng ký một post-processor bọc các bean có phương thức `@Async` trong proxy."
+        - "Lời gọi qua proxy được gửi tới một `TaskExecutor` và trả về ngay: `void`, hoặc một `Future`/`CompletableFuture` hoàn thành sau."
+        - "Chỉ lời gọi qua proxy mới bất đồng bộ; lời gọi từ cùng lớp chạy đồng bộ."
+      code: asyncBasics
+    - question: "@Async mặc định dùng thread pool nào?"
+      answer:
+        - "Spring thuần: một bean `TaskExecutor` duy nhất, hoặc bean `Executor` tên `taskExecutor`; nếu không có, `SimpleAsyncTaskExecutor`, thứ tạo luồng mới cho mỗi tác vụ."
+        - "Spring Boot: `applicationTaskExecutor` được tự cấu hình, một `ThreadPoolTaskExecutor` mặc định có 8 luồng lõi, hoặc virtual thread khi được bật."
+        - "Thực hành tốt: định nghĩa executor có giới hạn của riêng bạn và nêu tên nó trong `@Async(\"name\")`."
+      code: executorConfig
+    - question: fixedRate, fixedDelay và cron khác nhau thế nào?
+      answer:
+        - "`fixedRate`: chu kỳ được đo giữa các thời điểm bắt đầu của các lần chạy."
+        - "`fixedDelay`: chu kỳ được đo từ lúc một lần chạy kết thúc tới lúc lần sau bắt đầu, nên các lần chạy không bao giờ chồng nhau và lần chạy chậm đẩy lịch lùi lại."
+        - "`cron`: theo lịch, sáu trường từ giây tới ngày trong tuần, với `zone` tùy chọn; `initialDelay` có thể hoãn lần chạy đầu của rate hoặc delay."
+      code: scheduledBasics
+    - question: Exception trong phương thức @Async được xử lý thế nào?
+      answer:
+        - "Với phương thức trả về `Future` hoặc `CompletableFuture`, exception được lưu lại và ném ra (được bọc) khi bên gọi gọi `get()` hoặc `join()`."
+        - "Với phương thức `void` không có bên gọi nào nhận; nó đi tới `AsyncUncaughtExceptionHandler`, mặc định ghi log."
+        - "Cấu hình handler riêng qua `AsyncConfigurer`."
+      code: executorConfig
+  deep:
+    - question: Phương thức @Async có chạy trong transaction của bên gọi không?
+      answer:
+        - "Không. Transaction gắn với một luồng, và phương thức bất đồng bộ chạy trên luồng khác."
+        - "Nếu bản thân nó có `@Transactional`, nó bắt đầu transaction riêng, không thấy được dữ liệu chưa commit của bên gọi."
+        - "Bắt đầu việc bất đồng bộ sau khi bên gọi commit, ví dụ từ `@TransactionalEventListener`, và truyền ID thay vì entity đang được quản lý."
+      code: asyncPitfalls
+    - question: Làm sao chỉ chạy job @Scheduled một lần trong cluster?
+      answer:
+        - "Spring không điều phối các instance: mọi instance có `@EnableScheduling` đều chạy mọi job."
+        - "Lựa chọn: khóa phân tán (ví dụ ShedLock, dùng bảng cơ sở dữ liệu hoặc Redis), Quartz ở chế độ cluster với cơ sở dữ liệu dùng chung, hoặc scheduler bên ngoài (Kubernetes CronJob) kích hoạt một instance."
+        - "Dù vậy vẫn nên làm job idempotent, vì khóa có thể hết hạn khi job chậm vẫn đang chạy."
+      code: asyncPitfalls
+    - question: Vì sao SimpleAsyncTaskExecutor mặc định nguy hiểm trên production?
+      answer:
+        - "Nó không tái sử dụng luồng: mỗi tác vụ tạo một luồng mới, mặc định không có giới hạn trên."
+        - "Một đợt lời gọi dồn dập có thể tạo hàng nghìn luồng nền tảng và làm cạn bộ nhớ hoặc giới hạn của hệ điều hành."
+        - "Cấu hình `ThreadPoolTaskExecutor` với kích thước lõi, tối đa và hàng đợi có giới hạn cùng chính sách từ chối (Spring Boot đã cung cấp executor có pool). Với virtual thread, tạo một luồng cho mỗi tác vụ là rẻ, đó là lý do Boot chuyển sang nó khi chúng được bật."
+      code: executorConfig
+    - question: Một tác vụ theo lịch có thể chồng lên chính nó không?
+      answer:
+        - "Với scheduler dạng thread pool mặc định thì không: tác vụ định kỳ chỉ chạy lại sau khi lần trước đã xong, và lần chạy trễ sẽ bắt đầu trễ."
+        - "Vì vậy với `fixedRate` và các lần chạy dài hơn chu kỳ, các lần chạy bắt đầu nối tiếp nhau."
+        - "Nó có thể chồng nhau nếu phương thức cũng có `@Async`, hoặc nếu đặt nhiều annotation `@Scheduled` trên một phương thức; tài liệu tham khảo cảnh báo các lịch như vậy có thể chạy song song."
+      code: scheduledBasics

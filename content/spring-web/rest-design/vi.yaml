@@ -1,0 +1,105 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: Thiết kế REST API
+description: "Thiết kế tài nguyên, method, status code, phân trang và versioning mà client có thể tin cậy."
+reminder: "Mô hình hóa tài nguyên bằng danh từ và dùng HTTP method làm động từ: GET đọc (an toàn), PUT thay thế và DELETE xóa (idempotent), POST tạo mới hoặc kích hoạt hành động (không idempotent), PATCH sửa một phần tài nguyên. Status code cho client biết bước tiếp theo: 2xx đã xong, 4xx hãy sửa request, 5xx thử lại sau. Phân trang mọi danh sách, chỉ tạo version mới cho thay đổi phá vỡ tương thích."
+explanation:
+  intro: "REST API là một hợp đồng. Client do các đội khác viết phụ thuộc vào URL, method, status code và cấu trúc JSON của nó, nên sai lầm rất tốn kém để sửa về sau. Tuân theo đúng ý nghĩa của HTTP cũng giúp cache, proxy, cơ chế retry và công cụ làm việc cho bạn."
+  details:
+    - "Method an toàn (GET, HEAD, OPTIONS) không đổi trạng thái, nên có thể được cache và tải trước. Method idempotent (thêm PUT và DELETE) cho cùng kết quả khi lặp lại, nên client hoặc proxy có thể retry sau timeout. POST không thuộc loại nào; PATCH nói chung không idempotent (\"cộng 1\" thì không)."
+    - "Status code: 201 kèm header `Location` sau khi tạo, 204 khi không có body, 400 cho input sai cú pháp hoặc không hợp lệ, 401 khi chưa xác thực và 403 khi không được phép, 404 khi không tồn tại, 409 khi xung đột với trạng thái hiện tại, 412 khi điều kiện như `If-Match` không thỏa, 429 khi bị giới hạn tần suất."
+    - "Phân trang: offset (`page`, `size`) đơn giản và cho phép nhảy tới một trang, nhưng chậm dần với offset lớn và bị lệch khi có dòng mới chèn vào. Phân trang keyset hoặc cursor (`after=lastId`) dùng index và ổn định, nhưng chỉ hỗ trợ \"trang tiếp\". Luôn giới hạn kích thước trang."
+    - "Đồng thời: gửi version của tài nguyên dưới dạng `ETag`; client gửi lại nó trong `If-Match`, và nếu không khớp thì trả về 412 thay vì âm thầm ghi đè thay đổi của người khác."
+    - "Versioning: version trong URI (`/v1/`) dễ thấy và dễ định tuyến nhất; version qua header hoặc media type giữ URL ổn định. Tốt nhất là tránh phải dùng: thêm trường tùy chọn là tương thích ngược, còn đổi tên, xóa hoặc đổi ý nghĩa của trường là phá vỡ tương thích."
+  rules:
+    - "Dùng danh từ và collection số nhiều (`/orders/42`), không dùng động từ (`/getOrder`)."
+    - "Không bao giờ đổi trạng thái trong GET."
+    - "Trả về 201 kèm `Location` khi tạo mới và một body lỗi thống nhất (`ProblemDetail`) cho mọi 4xx và 5xx."
+    - "Không bao giờ trả về danh sách không giới hạn; hãy phân trang và giới hạn `size`."
+  takeaways:
+    - "Mô hình hóa các chuyển trạng thái không hợp với CRUD thành tài nguyên con hoặc hành động: `POST /orders/42/cancel`."
+    - "Làm cho POST retry an toàn bằng header `Idempotency-Key` khi trùng lặp gây tốn kém (thanh toán, đơn hàng)."
+    - "Mô tả API bằng OpenAPI (ví dụ springdoc) và coi thay đổi phá vỡ tương thích là một version mới."
+  note: "401 có tên \"Unauthorized\" nhưng nghĩa là chưa xác thực; 403 mới là mã \"biết bạn là ai nhưng không cho phép\". Một số API trả về 404 thay vì 403 để không lộ việc tài nguyên tồn tại."
+examples:
+  - title: Tài nguyên và method
+    description: "Thiết kế URL và method cho một collection, cộng việc trả về 201 kèm header `Location`."
+    code: resourceDesign
+  - title: Các status code quan trọng
+    description: "Mỗi mã thường gặp cho client biết điều gì."
+    code: statusCodes
+  - title: Phân trang offset và keyset
+    description: "`Pageable` của Spring Data so với cursor trên một cột có index."
+    code: pagination
+  - title: Đồng thời lạc quan với ETag
+    description: "`ETag` và `If-Match` ngăn mất cập nhật; không khớp thì trả về 412."
+    code: conditionalUpdate
+pitfalls:
+  - title: Phân trang offset sâu
+    why: "`OFFSET 100000` khiến database đọc rồi bỏ đi 100.000 dòng, và các dòng chèn vào giữa hai request bị hiện hai lần hoặc bị bỏ sót. `Page` còn chạy truy vấn `count` ở mọi request."
+    fix: "Dùng phân trang keyset cho feed, log và xuất dữ liệu; dùng `Slice` khi không cần tổng số; giới hạn kích thước trang."
+    code: pagination
+  - title: Sai status code
+    why: "Trả về 200 kèm `{\"error\": ...}`, hoặc 500 cho input không hợp lệ, làm hỏng client, giám sát và retry: 500 gợi ý thử lại, còn 4xx bảo đừng thử lại."
+    fix: "Dùng 4xx cho lỗi của client và 5xx chỉ cho lỗi của server, kèm body `ProblemDetail`."
+    code: statusCodes
+  - title: "Làm hỏng client bằng thay đổi \"nhỏ\""
+    why: "Đổi tên trường, biến trường tùy chọn thành bắt buộc hay đổi kiểu làm hỏng mọi client phụ thuộc vào nó, dù thay đổi trông có vẻ nhỏ."
+    fix: "Chỉ thêm trường tùy chọn; đánh dấu deprecated trước khi xóa; tạo version mới cho thay đổi phá vỡ tương thích thật sự."
+    code: versioning
+useCases:
+  - title: Cuộn vô hạn
+    scenario: "Feed di động tải thêm khi người dùng cuộn qua hàng triệu bài viết."
+    why: "Phân trang keyset luôn nhanh ở mọi độ sâu và không bao giờ lặp hay bỏ sót mục nào."
+    code: pagination
+  - title: Hai admin sửa cùng một đơn hàng
+    scenario: "Hai người sửa cùng một đơn hàng trong công cụ back-office cùng lúc."
+    why: "`ETag` và `If-Match` biến lần lưu thứ hai thành 412, nên không thay đổi nào bị mất âm thầm."
+    code: conditionalUpdate
+  - title: Thao tác chạy lâu
+    scenario: "Tạo một báo cáo mất vài phút."
+    why: "Trả về 202 Accepted kèm link tới một tài nguyên trạng thái, thay vì giữ request mở."
+    code: statusCodes
+questions:
+  common:
+    - question: HTTP method nào là idempotent, và vì sao điều đó quan trọng?
+      answer:
+        - "GET, HEAD, OPTIONS, PUT và DELETE là idempotent: lặp lại chúng để server ở cùng trạng thái. POST thì không; PATCH nói chung cũng không."
+        - "Nó quan trọng cho retry: client, gateway hay thư viện có thể retry an toàn request idempotent sau timeout."
+        - "Để POST retry an toàn, dùng idempotency key được lưu trên server."
+      code: resourceDesign
+    - question: PUT và PATCH khác nhau thế nào?
+      answer:
+        - "PUT thay thế toàn bộ tài nguyên bằng biểu diễn được gửi; trường bị thiếu bị đặt lại. Nó idempotent."
+        - "PATCH chỉ gửi phần thay đổi (JSON Merge Patch hoặc JSON Patch); nó có thể không idempotent."
+        - "Thực tế, nhiều API dùng PUT để cập nhật toàn bộ tài nguyên nhỏ và PATCH để cập nhật một phần."
+    - question: Khi nào trả về 400, 401, 403, 404, 409 và 422?
+      answer:
+        - "400: request sai cú pháp hoặc không qua validation. 422: đúng cú pháp nhưng sai về ngữ nghĩa (một số đội dùng nó cho validation)."
+        - "401: chưa xác thực. 403: đã xác thực nhưng không được phép."
+        - "404: tài nguyên không tồn tại. 409: xung đột với trạng thái hiện tại, như trùng lặp hoặc chuyển trạng thái không hợp lệ."
+      code: statusCodes
+    - question: Làm sao phân trang một danh sách lớn?
+      answer:
+        - "Offset: `?page=3&size=20`, với `Pageable` của Spring Data; đơn giản, hỗ trợ số trang, nhưng chậm với trang sâu và không ổn định khi có dữ liệu chèn vào."
+        - "Keyset: `?after=1050&size=20` với `WHERE id > :after ORDER BY id`; nhanh và ổn định, nhưng chỉ có trang tiếp và trang trước."
+        - "Luôn giới hạn kích thước, và tránh truy vấn `count` (dùng `Slice`) khi không cần tổng số."
+      code: pagination
+  deep:
+    - question: Làm sao version một REST API?
+      answer:
+        - "URI (`/v1/orders`), header (`X-API-Version`), hoặc media type (`application/vnd.shop.v2+json`); URI phổ biến nhất vì dễ thấy và dễ định tuyến."
+        - "Spring Framework 7 thêm versioning API có sẵn với thuộc tính `version` trên mapping."
+        - "Chỉ tạo version cho thay đổi phá vỡ tương thích; thay đổi bổ sung không cần version mới nếu client bỏ qua trường lạ."
+      code: versioning
+    - question: Làm sao ngăn mất cập nhật trong REST API?
+      answer:
+        - "Đồng thời lạc quan: trả về version của tài nguyên dưới dạng `ETag`."
+        - "Client gửi lại nó trong `If-Match`; server so với version hiện tại (ví dụ `@Version` của JPA) và trả về 412 nếu không khớp."
+        - "Client khi đó đọc lại tài nguyên và áp dụng lại thay đổi của mình."
+      code: conditionalUpdate
+    - question: Mô hình hóa một hành động không phải CRUD, như hủy đơn hàng, thế nào?
+      answer:
+        - "Dưới dạng tài nguyên con hoặc endpoint hành động: `POST /orders/42/cancel`, trả về trạng thái mới hoặc 409 nếu đơn không thể hủy."
+        - "Hoặc dưới dạng đổi trạng thái: `PATCH /orders/42` với `{\"status\": \"CANCELLED\"}`; đơn giản hơn, nhưng quy tắc chuyển trạng thái kém rõ ràng hơn."
+        - "Tránh GET cho hành động và tránh động từ trong tên collection."
+      code: resourceDesign

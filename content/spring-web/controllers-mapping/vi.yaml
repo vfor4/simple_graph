@@ -1,0 +1,103 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: Controller và ánh xạ request
+description: "Cách Spring MVC ánh xạ URL và HTTP method tới phương thức controller và gắn dữ liệu request vào tham số của chúng."
+reminder: "`@RestController` là `@Controller` cộng `@ResponseBody`: giá trị trả về trở thành body của response thay vì tên view. `@RequestMapping` và các dạng rút gọn (`@GetMapping`, `@PostMapping`, ...) khớp theo đường dẫn, method, params, headers, `consumes` và `produces`. Tham số lấy từ đường dẫn (`@PathVariable`), query string (`@RequestParam`), body (`@RequestBody`) và header (`@RequestHeader`)."
+explanation:
+  intro: "Controller là một bean có các phương thức xử lý HTTP request. Khi khởi động, `RequestMappingHandlerMapping` gom mọi phương thức được ánh xạ vào một registry; khi chạy, nó tìm mapping khớp nhất với request, và các argument resolver tạo tham số của phương thức từ request."
+  details:
+    - "Điều kiện mapping: mẫu đường dẫn, HTTP method, `params` (`\"code\"`, `\"!code\"`, `\"type=pdf\"`), `headers`, `consumes` (`Content-Type` của request) và `produces` (những gì phương thức có thể trả về, so với `Accept`). `@RequestMapping` ở mức lớp thêm tiền tố và các điều kiện chung."
+    - "Khi nhiều mapping cùng khớp, mapping cụ thể nhất thắng: ít biến URI và wildcard hơn là cụ thể hơn, nên `/users/me` thắng `/users/{id}`, và `/users/{id}` thắng `/users/**`. Hai mapping có điều kiện giống hệt nhau khiến ứng dụng lỗi khi khởi động với \"Ambiguous mapping\"."
+    - "`@PathVariable` xác định một tài nguyên; `@RequestParam` mang các tùy chọn như lọc, sắp xếp và phân trang. `@RequestParam` mặc định là bắt buộc; dùng `required = false`, `defaultValue` hoặc `Optional`. Kiểu đơn giản được chuyển đổi tự động (số, enum, ngày với `@DateTimeFormat`), và chuyển đổi thất bại là lỗi 400."
+    - "`@RequestBody` đọc toàn bộ body bằng một `HttpMessageConverter` (mặc định là JSON). Một tham số thuộc lớp của bạn mà không có annotation sẽ được gắn từ query và form parameter theo tên trường (ngữ nghĩa `@ModelAttribute`), đây là cách các đối tượng bộ lọc hoạt động."
+    - "Kiểu trả về: một DTO (được serialize, 200), `ResponseEntity<T>` để kiểm soát hoàn toàn status và header, `void` với `@ResponseStatus`, hoặc `ProblemDetail` cho lỗi."
+  rules:
+    - "Dùng `@RestController` cho API; với `@Controller` thường, `String` trả về là tên view."
+    - "Biến đường dẫn để xác định, query parameter để lọc; đừng đặt bộ lọc vào đường dẫn."
+    - "Trả về `ResponseEntity` khi status hoặc header phụ thuộc vào kết quả (201 kèm `Location`, 404, 304)."
+    - "Build với cờ `-parameters` (plugin của Spring Boot đã làm) hoặc đặt tên rõ ràng cho mọi `@PathVariable`/`@RequestParam`."
+  takeaways:
+    - "Giữ controller mỏng: gắn và kiểm tra input, gọi service, chuyển kết quả thành response."
+    - "Đừng bao giờ trả về JPA entity trực tiếp; hãy trả về DTO hoặc record."
+    - "Bật log `DEBUG` cho `org.springframework.web` để xem mapping nào đã khớp."
+  note: "Spring 6 đổi hai giá trị mặc định: dấu gạch chéo cuối không còn khớp (`/orders/` ≠ `/orders`), và mẫu đường dẫn được phân tích bằng `PathPatternParser`, trong đó `**` chỉ được phép ở cuối mẫu."
+examples:
+  - title: Một REST controller
+    description: "Các endpoint CRUD với annotation rút gọn, `ResponseEntity` và `@ResponseStatus`."
+    code: restController
+  - title: Tham số đến từ đâu
+    description: "Giá trị từ đường dẫn, query, header và cookie, một đối tượng gắn từ query parameter, và lỗi gắn dữ liệu trả về gì."
+    code: parameters
+  - title: Mapping nào thắng
+    description: "Quy tắc độ cụ thể, lỗi ambiguous mapping, và thu hẹp bằng `params` hoặc `produces`."
+    code: mappingPrecedence
+pitfalls:
+  - title: Thiếu tên tham số
+    why: "Từ Spring 6.1, tên của tham số `@PathVariable` và `@RequestParam` không ghi tên rõ ràng chỉ lấy được từ cờ biên dịch `-parameters`. Code biên dịch thiếu cờ này lỗi lúc chạy với \"Name for argument ... not specified\"."
+    fix: "Build bằng plugin Maven/Gradle của Spring Boot (nó thêm cờ), cấu hình cờ trong IDE, hoặc ghi tên: `@PathVariable(\"id\")`."
+    code: parameterNames
+  - title: Trả về String từ @Controller
+    why: "Không có `@ResponseBody`, `return \"ok\"` được hiểu là tên view; ứng dụng tìm template tên `ok` và lỗi 500 hoặc 404."
+    fix: "Dùng `@RestController` cho lớp API, hoặc thêm `@ResponseBody` vào phương thức."
+    code: restController
+  - title: Tham số danh sách bắt buộc hoặc tham số tùy chọn
+    why: "`@RequestParam List<String> tag` là bắt buộc, nên request thiếu `tag` nhận lỗi 400; tham số kiểu nguyên thủy `int` với `required = false` lỗi khi bị thiếu vì không gán được `null` cho `int`."
+    fix: "Dùng `required = false`, `defaultValue` hoặc kiểu wrapper (`Integer`, `Optional<Integer>`) cho giá trị tùy chọn."
+    code: parameters
+useCases:
+  - title: Endpoint tìm kiếm với nhiều bộ lọc
+    scenario: "`GET /orders?status=PAID&from=2026-01-01&page=0&size=20`."
+    why: "Gắn các bộ lọc vào một record và thêm `Pageable`; chữ ký phương thức gọn và bộ lọc mới chỉ cần sửa record."
+    code: parameters
+  - title: Hai dạng biểu diễn của một tài nguyên
+    scenario: "Cùng một báo cáo phải tải được dạng CSV và đọc được dạng JSON."
+    why: "Hai phương thức cùng đường dẫn với giá trị `produces` khác nhau; header `Accept` quyết định."
+    code: mappingPrecedence
+  - title: Đường dẫn đặc biệt cạnh đường dẫn id
+    scenario: "`/users/me` trả về người gọi, `/users/{id}` trả về người dùng bất kỳ."
+    why: "Nhờ quy tắc độ cụ thể, `/users/me` thắng mà không cần điều kiện thêm."
+    code: mappingPrecedence
+questions:
+  common:
+    - question: "@Controller và @RestController khác nhau thế nào?"
+      answer:
+        - "`@RestController` là annotation ghép: `@Controller` cộng `@ResponseBody`."
+        - "Với `@ResponseBody`, giá trị trả về được message converter serialize vào body của response."
+        - "Với `@Controller` thường, `String` trả về là tên view được resolve thành template (Thymeleaf, JSP)."
+      code: restController
+    - question: Khi nào dùng @PathVariable, @RequestParam và @RequestBody?
+      answer:
+        - "`@PathVariable`: phần của URL xác định tài nguyên, như `/orders/{id}`."
+        - "`@RequestParam`: giá trị query string hoặc form cho các tùy chọn như lọc, sắp xếp và phân trang; mặc định bắt buộc."
+        - "`@RequestBody`: body của request, được deserialize từ JSON (hoặc định dạng khác) thành đối tượng, thường cho POST, PUT và PATCH."
+      code: parameters
+    - question: ResponseEntity là gì và khi nào dùng?
+      answer:
+        - "Một wrapper chứa status, header và body."
+        - "Dùng khi kết quả quyết định status hoặc header: `201 Created` kèm header `Location`, `204`, `404` khi không có, header cache."
+        - "Với status cố định, trả về DTO (200) hoặc dùng `@ResponseStatus` đơn giản hơn."
+      code: restController
+    - question: Điều gì xảy ra nếu thiếu request parameter bắt buộc hoặc sai kiểu?
+      answer:
+        - "Thiếu: `MissingServletRequestParameterException`; sai kiểu: `MethodArgumentTypeMismatchException`."
+        - "Resolver mặc định của Spring biến cả hai thành 400 Bad Request, dạng `ProblemDetail` nếu được bật."
+        - "Bạn có thể tùy chỉnh body trong một `@ControllerAdvice`."
+      code: parameters
+  deep:
+    - question: Spring chọn thế nào giữa nhiều mapping cùng khớp một request?
+      answer:
+        - "Nó so sánh các mapping khớp theo điều kiện, mẫu đường dẫn trước: mẫu có ít biến URI và wildcard hơn là cụ thể hơn."
+        - "Sau đó các điều kiện khác (params, headers, consumes, produces) phân xử; với `produces`, thứ tự ưu tiên trong header `Accept` được dùng."
+        - "Nếu hai mapping bằng nhau, khởi động thất bại với \"Ambiguous mapping\"; nếu chỉ hòa lúc chạy, request lỗi với `IllegalStateException`."
+      code: mappingPrecedence
+    - question: Vì sao @PathVariable Long id có thể lỗi lúc chạy sau khi nâng lên Spring 6.1?
+      answer:
+        - "Trước đây Spring đọc tên từ thông tin debug (`LocalVariableTableParameterNameDiscoverer`); 6.1 đã bỏ cơ chế này."
+        - "Giờ tên chỉ lấy từ cờ biên dịch `-parameters`, do plugin build của Spring Boot thêm vào."
+        - "Bản build thiếu cờ ném lỗi \"Name for argument ... not specified\"; hãy ghi tên rõ ràng hoặc bật cờ."
+      code: parameterNames
+    - question: Tham số là đối tượng không có annotation nhận giá trị thế nào?
+      answer:
+        - "Spring coi kiểu không đơn giản và không có annotation là `@ModelAttribute`: nó tạo đối tượng (qua constructor với record) và gắn query và form parameter vào theo tên bằng `WebDataBinder`."
+        - "Lỗi chuyển đổi làm request thất bại với 400 (`MethodArgumentNotValidException`, lớp con của `BindException`), trừ khi có tham số `BindingResult` ngay sau nó."
+        - "Điều này khác `@RequestBody`, vốn đọc body bằng message converter."
+      code: parameters

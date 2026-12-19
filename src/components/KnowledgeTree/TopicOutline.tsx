@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import type { TreeNode } from '../../content/tree'
 import { useTopicText } from '../../content'
 import { TopicIcon } from '../TopicIcon/TopicIcon'
+import { branchColor } from './layout'
 import './TopicOutline.css'
 
 interface Props {
@@ -64,7 +65,7 @@ export function TopicOutline({ root, expanded, onToggle, onSelect, currentId }: 
               exit={{ height: 0, opacity: 0 }}
               transition={reveal}
             >
-              {node.children!.map((child, i) => row(child, node === root ? i : branch))}
+              {node.children!.map((child, i) => row(child, node === root ? branchColor(i) : branch))}
             </motion.ul>
           )}
         </AnimatePresence>

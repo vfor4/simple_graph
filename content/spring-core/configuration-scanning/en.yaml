@@ -1,0 +1,115 @@
+# English text. Format: content/schema/lesson.schema.json
+title: Configuration and Component Scanning
+description: How Spring finds your beans, names them and decides when to create them.
+reminder: "Beans come from two places: component scanning registers classes annotated with `@Component` or a stereotype (`@Service`, `@Repository`, `@Controller`) found under the scanned packages, and `@Configuration` classes declare beans in `@Bean` methods. In Spring Boot, `@SpringBootApplication` scans the main class's package and every package below it. A bean's default name is its class name with a lower-case first letter."
+explanation:
+  intro: "Before the container can wire anything, it needs bean definitions: which classes to create, under which names and with which settings. Annotations replace the XML files that used to list every bean."
+  details:
+    - "`@ComponentScan` (or `<context:component-scan>` in XML) searches the given base packages for classes annotated with `@Component`, including annotations that carry `@Component` as a meta-annotation: `@Service`, `@Repository`, `@Controller`, `@Configuration`, and your own. Filters (`includeFilters`, `excludeFilters`; types annotation, assignable, aspectj, regex, custom) refine the result, and `useDefaultFilters = false` turns off the stereotype detection."
+    - "The stereotypes are all `@Component` for the container, but they document the layer and some add behavior: `@Repository` makes exceptions from the persistence layer eligible for translation into Spring's `DataAccessException` hierarchy, and `@Controller` is picked up by Spring MVC. `@RestController` is a composed annotation: `@Controller` plus `@ResponseBody`."
+    - "`@SpringBootApplication` combines `@SpringBootConfiguration`, `@EnableAutoConfiguration` and `@ComponentScan` without packages, which means the package of the annotated class and everything below it. A class in a sibling or parent package is not found."
+    - "Bean names: a scanned class gets its simple name with the first letter lower-cased (`OrderService` becomes `orderService`), following `java.beans.Introspector.decapitalize`, so a name that starts with two capitals such as `URLShortener` keeps its casing. A `@Bean` method's name is the method name. Names can be set explicitly: `@Service(\"orders\")`, `@Bean(\"name\")`, or several names (aliases) as an array."
+    - "Singletons are created eagerly when the context starts, so configuration errors appear immediately. `@Lazy` on a `@Bean` method or component delays creation until first use, `@Lazy` on a `@Configuration` class applies to all its beans, and `@Lazy` on an injection point injects a proxy that resolves the bean on first call. `@DependsOn` forces other beans to be initialized first (and, for singletons, destroyed later) when there is no direct dependency to express that."
+    - "`@Import` pulls other `@Configuration` classes, or plain component classes, into a configuration without scanning their packages. `@ImportResource` loads XML bean definitions into a Java configuration."
+  rules:
+    - "Put the main application class in a root package above all your code, such as `com.company.app`."
+    - "Use the stereotype that matches the layer; use plain `@Component` when none fits."
+    - "Give a bean an explicit name only when it must be referred to by name, for example with `@Qualifier`."
+    - "Keep beans eager by default; use `@Lazy` for rarely used, expensive beans, not to hide startup errors."
+    - "Declare the most specific return type on `@Bean` methods, so the container knows the bean's type before creating it."
+  takeaways:
+    - "Scanning is for your own classes; `@Bean` methods are for library classes and creation that needs code."
+    - "A missing bean after a package move usually means the class left the scanned packages."
+    - "Two classes with the same simple name in different packages clash on the default bean name."
+  note: "Beans created from `@Bean` methods get an inferred destroy method: a public `close()` or `shutdown()` method is called when the context closes. Set `@Bean(destroyMethod = \"\")` for an object whose lifecycle is owned elsewhere."
+examples:
+  - title: What gets scanned
+    description: "`@SpringBootApplication` scans its own package and below; plain `@ComponentScan` takes packages and filters."
+    code: scanning
+  - title: Bean names
+    description: Default names, the two-capitals rule, explicit names and aliases, and a name clash.
+    code: beanNames
+  - title: "@Import, @Lazy, @DependsOn and destroy methods"
+    description: Composing configuration and controlling when beans are created and destroyed.
+    code: importLazy
+  - title: Lazy injection points
+    description: "`@Lazy` on a constructor parameter injects a proxy; a non-lazy consumer still forces creation."
+    code: lazyInjection
+pitfalls:
+  - title: Class outside the scanned packages
+    why: "The main class was placed in a sub-package, or a module uses a different root package, so `@SpringBootApplication` never sees some components and startup fails with `NoSuchBeanDefinitionException`."
+    fix: "Move the main class to the root package, or list the extra packages with `@ComponentScan(basePackages = ...)` or `@Import` the classes."
+    code: scanning
+  - title: Two classes with the same simple name
+    why: "`com.shop.order.Validator` and `com.shop.user.Validator` both get the default name `validator`, and scanning fails with `ConflictingBeanDefinitionException`."
+    fix: "Give at least one an explicit name, such as `@Service(\"orderValidator\")`, or rename the class."
+    code: beanNames
+  - title: "@Lazy that is not lazy"
+    why: "A lazy bean is still created at startup when a non-lazy singleton injects it directly, so the expected startup time saving never happens."
+    fix: "Also mark the injection point `@Lazy`, or inject `ObjectProvider<T>` and call `getObject()` when needed."
+    code: lazyInjection
+  - title: Scanning too much
+    why: "A base package such as `com` or a shared library's package picks up test configurations, stubs or another module's beans, which leads to duplicate or unexpected beans."
+    fix: "Scan only your application's root package and bring library beans in with `@Import` or auto-configuration."
+useCases:
+  - title: Layered application
+    scenario: "A service with controllers, services and repositories in `com.shop.*` packages."
+    why: "Stereotype annotations plus default scanning register everything with no configuration, and `@Repository` adds exception translation."
+    code: scanning
+  - title: Third-party clients
+    scenario: "The application needs a configured `RestClient`, `ObjectMapper` or connection pool."
+    why: "You cannot annotate library classes, so a `@Bean` method creates and configures them, and their `close()` method is called on shutdown."
+    code: importLazy
+  - title: Expensive, rarely used beans
+    scenario: "A PDF or report engine that takes seconds to initialize but is used by one admin endpoint."
+    why: "`@Lazy` on the bean and on its injection point moves the cost from startup to the first request that needs it."
+    code: lazyInjection
+questions:
+  common:
+    - question: "What is the difference between @Component, @Service, @Repository and @Controller?"
+      answer:
+        - "All of them register the class as a bean through component scanning: `@Service`, `@Repository` and `@Controller` are meta-annotated with `@Component`."
+        - "They name the layer the class belongs to, which helps readers and lets tools or aspects target a layer."
+        - "Some add behavior: `@Repository` enables translation of persistence exceptions into `DataAccessException`, and `@Controller` classes are detected by Spring MVC as request handlers."
+    - question: How does component scanning work in Spring Boot?
+      answer:
+        - "`@SpringBootApplication` includes `@ComponentScan` with no packages, so it scans the package of the main class and all sub-packages."
+        - "Every class there annotated with `@Component` or a stereotype becomes a bean definition; `@Configuration` classes are found the same way and their `@Bean` methods are processed."
+        - "Classes outside that package tree are not found unless you add packages to `@ComponentScan` or `@Import` them."
+      code: scanning
+    - question: How are bean names generated by default?
+      answer:
+        - "For a scanned class: the simple class name with the first letter lower-cased, so `OrderService` becomes `orderService`."
+        - "If the first two letters are upper case, the name keeps its casing: `URLShortener` stays `URLShortener` (the `Introspector.decapitalize` rule)."
+        - "For a `@Bean` method: the method name. An explicit value in the annotation overrides both."
+      code: beanNames
+    - question: When are singleton beans created, and what does @Lazy change?
+      answer:
+        - "By default an `ApplicationContext` creates all singletons at startup, so a broken configuration fails immediately."
+        - "`@Lazy` on the bean delays creation until it is first requested; on a `@Configuration` class it applies to all its `@Bean` methods."
+        - "If a non-lazy bean depends on a lazy one, the lazy one is created at startup anyway, unless the injection point is also `@Lazy`, which injects a proxy."
+      code: lazyInjection
+  deep:
+    - question: "What happens when two beans are registered with the same name?"
+      answer:
+        - "Two scanned classes with the same name fail with `ConflictingBeanDefinitionException`."
+        - "Otherwise this is bean definition overriding: plain Spring Framework lets the later definition replace the earlier one (logged at INFO), and the reference docs say overriding will be deprecated in a future release."
+        - "Spring Boot disables overriding by default and fails with `BeanDefinitionOverrideException`; `spring.main.allow-bean-definition-overriding=true` turns it back on, which usually hides a mistake."
+      code: beanNames
+    - question: "What is the difference between @Import and @ComponentScan?"
+      answer:
+        - "`@ComponentScan` searches packages and registers every matching class it finds."
+        - "`@Import` names specific classes: other `@Configuration` classes or plain components, with no package search."
+        - "`@Import` is explicit and does not depend on package layout, which suits modules and libraries; it is also the basis of `@Enable...` annotations, which import their configuration."
+      code: importLazy
+    - question: "Why should a @Bean method declare the most specific return type?"
+      answer:
+        - "Before creating a bean, the container only knows the declared return type of its factory method."
+        - "Type checks made before creation see only that type: bean conditions such as `@ConditionalOnMissingBean`, and the detection of `BeanPostProcessor` beans. A broad type such as `Object` or a general interface can make them miss the bean."
+        - "Returning `HikariDataSource` instead of `DataSource` keeps both types visible."
+    - question: "What does @DependsOn do, and when do you need it?"
+      answer:
+        - "It makes the container initialize the named beans before this one, even though this bean does not inject them."
+        - "For singletons it also reverses the order on shutdown: the dependent bean is destroyed first."
+        - "Typical case: a bean that relies on a side effect of another, such as a database migration (`flyway`) that must run before a cache is warmed from the database."
+      code: importLazy

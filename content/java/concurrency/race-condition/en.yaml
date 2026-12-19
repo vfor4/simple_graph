@@ -1,0 +1,124 @@
+# English text. Format: content/schema/lesson.schema.json
+title: Race Condition
+description: When the result depends on how threads happen to interleave.
+reminder: "A race condition is a bug where the outcome depends on the timing of threads. It happens when several threads use shared state and a multi-step operation (read-modify-write, or check-then-act) can be interrupted halfway. The fix is to make the whole operation atomic: one lock around it, or one atomic method that does all of it."
+explanation:
+  intro: "The scheduler can pause a thread between any two steps and run another thread on the same data. Most of the time the steps happen to run in a good order, so the code looks correct in testing. Under load, or on another machine, a bad interleaving happens and the result is wrong, often without any exception."
+  details:
+    - "Read-modify-write: `count++` is a read, an add and a write. If two threads both read 5 before either writes, both write 6 and one update is lost."
+    - "Check-then-act: `if (balance >= amount) balance -= amount;` decides based on a value that can change before the action runs. Two threads both pass the check and both act, so the account goes negative. Lazy initialization (`if (x == null) x = new X()`) is the same pattern."
+    - "Compound actions on thread-safe objects: every method of `ConcurrentHashMap` or `Collections.synchronizedList` is safe on its own, but `get` followed by `put`, or `contains` followed by `add`, is two calls with a gap between them."
+    - "Race condition vs data race: a data race is a memory-model term, two unsynchronized accesses to the same variable with at least one write (see Java Memory Model). A race condition is a logic bug about the order of operations. Removing every data race (for example with atomics) does not remove race conditions if an invariant spans several variables or several calls."
+    - "The window can be tiny, a few nanoseconds, so the bug may show up once in a million runs. Adding a `println` or a debugger often changes the timing and hides it."
+  rules:
+    - "Find the shared mutable state first. State that is not shared (local variables, thread confinement) or not mutable (immutable objects) cannot race."
+    - "Every check-then-act and read-modify-write on shared state must be atomic as a whole, not step by step."
+    - "Guard all variables that take part in one invariant with the same lock, and hold it for every read and write of them."
+    - "Prefer an atomic method that already does the whole operation: `incrementAndGet`, `compareAndSet`, `merge`, `computeIfAbsent`, `putIfAbsent`."
+  takeaways:
+    - "Ways to avoid races, simplest first: do not share, share only immutable data, use a thread-safe class with an atomic method for the whole operation, use a lock."
+    - "Thread-safe building blocks do not make the code that combines them thread-safe."
+    - "A passing test does not prove there is no race. Stress tests that start many threads at the same moment find some races; code review of shared state finds more."
+  note: "Ask one question about every piece of shared state: can another thread change it between the moment I read it and the moment I use what I read? If yes, the read and the use need to be one atomic step."
+examples:
+  - title: Lost update with count++
+    description: Two increments can produce one, and the fix with an atomic counter.
+    code: lostUpdate
+  - title: Check-then-act on a bank account
+    description: Both threads pass the balance check. One lock must cover the check and the update.
+    code: checkThenAct
+  - title: A race condition without a data race
+    description: Each field is atomic, yet the invariant between them still breaks.
+    code: raceWithoutDataRace
+pitfalls:
+  - title: Combining calls on a thread-safe map
+    why: "`get` then `put` on a `ConcurrentHashMap` is two atomic calls, not one. Two threads can read the same old value and one update is lost."
+    fix: "Use the map's atomic compound methods: `merge`, `compute`, `computeIfAbsent`, `putIfAbsent`, `replace(key, old, new)`."
+    code: getThenPut
+  - title: Thinking volatile fixes it
+    why: "`volatile` makes each read and write visible, but `count++` and check-then-act are still several steps that other threads can interleave with."
+    fix: Use an atomic class for a single variable, or `synchronized` / a `Lock` for a sequence of steps.
+  - title: Locking only the write
+    why: "If `withdraw` locks but the balance check before it does not, or two methods use different locks, the check-then-act is still split."
+    fix: Use one lock for the whole operation and for every access to the state it protects.
+    code: checkThenAct
+  - title: Trusting a green test run
+    why: "The bad interleaving may need precise timing that a laptop with few cores rarely produces. The test passes and production fails."
+    fix: Start all threads together with a latch, run many iterations, and reason about the code rather than relying on the test alone.
+    code: reproduce
+useCases:
+  - title: Selling the last ticket
+    scenario: "Two users click Buy on the last seat at the same moment. Both requests check that the seat is free, and both book it."
+    why: "A classic check-then-act. Make the check and the booking one step: a lock in a single JVM, or a conditional update such as `UPDATE seat SET owner = ? WHERE id = ? AND owner IS NULL` in the database."
+    code: checkThenAct
+  - title: Counting page views
+    scenario: A web service counts requests per page in memory, from hundreds of request threads.
+    why: "With `count++` or `get` then `put`, counts come out too low under load. `ConcurrentHashMap.merge` or a `LongAdder` per page counts every request."
+    code: getThenPut
+  - title: Loading a cache entry once
+    scenario: Many threads ask for the same report at once, and building it is expensive.
+    why: "With `if (!cache.containsKey(id)) cache.put(id, load(id))` every thread may build it. `computeIfAbsent` runs the loader at most once per key."
+    code: getThenPut
+questions:
+  common:
+    - question: What is a race condition?
+      answer:
+        - "A bug where the correctness of the result depends on the relative timing or interleaving of threads."
+        - "It needs shared mutable state and an operation of several steps that is not atomic, so another thread can run between the steps."
+        - "The two classic shapes are read-modify-write (`count++`) and check-then-act (`if (x == null) x = ...`)."
+      code: lostUpdate
+    - question: Why is `count++` not thread-safe?
+      answer:
+        - "It compiles to a read of `count`, an add, and a write back. A thread can be paused between them."
+        - "Two threads can both read 5 and both write 6, so one increment is lost."
+        - "Fix with `AtomicInteger.incrementAndGet()`, `LongAdder`, or `synchronized` around the increment and every read."
+      code: lostUpdate
+    - question: What is check-then-act, and how do you fix it?
+      answer:
+        - "Code that checks a condition and then acts on it, such as `if (balance >= amount) balance -= amount;` or lazy initialization."
+        - "The condition can stop being true between the check and the act, because another thread acts in the gap."
+        - "Fix by making both one atomic step: hold one lock across the check and the act, or use an atomic method such as `compareAndSet`, `putIfAbsent` or `computeIfAbsent`."
+      code: checkThenAct
+    - question: How do you prevent race conditions in Java?
+      answer:
+        - "Avoid shared mutable state: keep data local to a thread, or make it immutable."
+        - "Use thread-safe classes and their atomic compound methods (`AtomicInteger`, `ConcurrentHashMap.merge`, `BlockingQueue`)."
+        - "Use `synchronized` or a `Lock` for operations that span several steps or several variables, with the same lock for every access."
+        - "Use higher-level tools that hand work between threads instead of sharing it, such as executors and `CompletableFuture`."
+    - question: "If I use a `ConcurrentHashMap`, is my code free of race conditions?"
+      answer:
+        - "No. Each method is atomic, but a sequence of calls is not."
+        - "`if (!map.containsKey(k)) map.put(k, v)` or `map.put(k, map.get(k) + 1)` still race."
+        - "Use `putIfAbsent`, `computeIfAbsent`, `compute` or `merge` so the whole operation is one call."
+      code: getThenPut
+  deep:
+    - question: What is the difference between a race condition and a data race?
+      answer:
+        - "A data race is defined by the Java Memory Model: two accesses to the same variable from different threads, at least one a write, not ordered by happens-before. Its symptom is stale or surprising values."
+        - "A race condition is a higher-level bug: the result depends on timing. It is about the order of operations, not about memory visibility."
+        - "You can have a race condition without a data race: every access is atomic or synchronized, but an invariant across two variables or two calls still breaks."
+        - "You can have a data race without a race condition, for example a benign cache of an idempotent value such as `String.hashCode`, where any interleaving gives a correct result."
+      code: raceWithoutDataRace
+    - question: "Two fields are each `AtomicInteger`. Can the class still have a race condition?"
+      answer:
+        - "Yes, if an invariant connects them, such as `lower <= upper`. Each setter checks one field and writes the other, and two setters can interleave and both pass their checks."
+        - "Atomic variables make single-variable operations atomic, not operations across variables."
+        - "Fix with one lock guarding both fields, or by putting both values in one immutable object and replacing it with `AtomicReference.compareAndSet`."
+      code: raceWithoutDataRace
+    - question: How would you reproduce a race condition in a test?
+      answer:
+        - "Run many threads that hit the shared code many times, and assert an invariant at the end (for example the final count)."
+        - "Use a `CountDownLatch` or `CyclicBarrier` so all threads start at the same moment, which makes overlap more likely."
+        - "Run on a machine with several cores, and repeat the test. Tools such as jcstress explore interleavings more systematically."
+        - "A pass is not proof. The race may need timing that the test machine rarely produces."
+      code: reproduce
+    - question: Can race conditions happen across processes or services, not only threads?
+      answer:
+        - "Yes. Two instances of a service, or two requests handled by different JVMs, can both read a database row and both write it. A Java lock does not help across JVMs."
+        - "Fixes move the atomicity to the shared resource: a conditional `UPDATE ... WHERE` that checks the old state, optimistic locking with a version column, `SELECT ... FOR UPDATE`, unique constraints, or a distributed lock."
+        - "Time-of-check to time-of-use (TOCTOU) on files is the same pattern: checking that a file exists and then opening it."
+    - question: Why is lazy initialization with `if (instance == null)` a race, and what are the fixes?
+      answer:
+        - "It is check-then-act: two threads can both see null and both create an instance, so a singleton is built twice and callers may hold different objects."
+        - "Fixes: an eager `static final` field, the holder class idiom (the JVM initializes a class once, under a lock), a `synchronized` getter, or double-checked locking with a `volatile` field."
+        - "For keyed lazy values, `ConcurrentHashMap.computeIfAbsent`."

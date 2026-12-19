@@ -1,0 +1,135 @@
+# English text. Format: content/schema/lesson.schema.json
+title: Pattern Matching
+description: Test the shape of a value and extract its parts in one step.
+reminder: "A pattern tests a value and, if it matches, binds parts of it to new variables. `obj instanceof String s` replaces test-then-cast (Java 16), and `switch` can match on types, records and guards (Java 21). With sealed types the compiler checks that every case is handled."
+explanation:
+  intro: "Before Java 16, handling a value of several possible types meant an `instanceof` test, a cast and then reading fields, repeated in long if-else chains. Pattern matching merges these steps: the pattern says what shape you expect, and the variables it declares are already typed and filled in. It is the third part of Java's data-oriented toolkit, next to records and sealed classes."
+  details:
+    - "Type patterns in `instanceof` (Java 16, JEP 394): `if (obj instanceof String s)` declares `s` of type `String`. The variable is in scope only where the test is known to be true: inside the `if`, on the right of `&&`, and after `if (!(obj instanceof String s)) return;`. This is called flow scoping."
+    - "Switch expressions (Java 14, JEP 361): `switch` can return a value, `case X ->` arms never fall through, several labels can share an arm (`case A, B ->`), and a block arm returns its value with `yield`. A switch expression must be exhaustive."
+    - "Pattern matching for `switch` (Java 21, JEP 441): case labels can be type patterns (`case String s`), so you can switch on any reference type. Cases are tried top to bottom. A guard adds a condition: `case Integer i when i > 0`. `case null` handles null; without it, the switch throws `NullPointerException` on null, as switches always did."
+    - "Record patterns (Java 21, JEP 440): `case Point(int x, int y)` matches a `Point` and binds its components. They nest (`case Line(Point(var x1, var y1), Point p2)`), and `var` infers component types. Since Java 22 (JEP 456), `_` ignores a component you do not need. See the Records topic for more."
+    - "Exhaustiveness: a switch expression, and any switch statement that uses patterns or `case null`, must cover every possible value. For a sealed type, covering each permitted subtype is enough, with no `default`. If the subtype list grows and a class was not recompiled, the JVM throws `MatchException` at runtime."
+    - "Dominance: a case that can never be reached is a compile error. `case CharSequence cs` before `case String s`, or `case Integer i` before `case Integer i when i > 0`, are rejected. Order cases from most specific to least specific, and put `default` last."
+  rules:
+    - "Use `instanceof` with a pattern instead of a test followed by a cast."
+    - "Prefer arrow (`->`) cases; they do not fall through."
+    - "Order cases from most specific to least specific; guarded cases before the unguarded case of the same type."
+    - "Add `case null` when null is a possible input, or reject null before the switch."
+    - "Over a sealed type, list every subtype and leave out `default`, so the compiler tells you when a new subtype appears."
+  takeaways:
+    - "Great for closed sets of alternatives modeled as a sealed interface plus records: results, events, commands, messages, syntax trees."
+    - "Use polymorphism (a method on each subtype) when the behavior belongs to the types and new types are added often; use a pattern switch when the operations live outside the types and new operations are added often."
+    - "Primitive type patterns (`case int i`, `instanceof byte b`) are still a preview feature. [verify: preview status of primitive patterns in the latest JDK]"
+  note: "Records give the data, sealed types close the set of alternatives, and pattern matching takes the data apart with the compiler checking that nothing was missed. Together they are Java's form of algebraic data types."
+examples:
+  - title: instanceof with a type pattern
+    description: Test and cast in one step, including a one-line equals.
+    code: instanceofPattern
+  - title: Switch expressions
+    description: The old statement next to the expression form with arrows and yield.
+    code: switchExpression
+  - title: Type patterns and guards in switch
+    description: Switch on an Object with types, conditions and null.
+    code: typeSwitch
+  - title: Record patterns over a sealed hierarchy
+    description: Nested deconstruction, unnamed components and an exhaustive switch.
+    code: recordDeconstruct
+pitfalls:
+  - title: Forgetting null
+    why: "A pattern switch with only `default` still throws `NullPointerException` on null. `default` does not match null."
+    fix: "Add `case null ->` (or `case null, default ->`), or validate the input before the switch."
+    code: nullSwitch
+  - title: Ordering cases from general to specific
+    why: "A general case placed first matches everything the specific case would, so the specific case is unreachable and the code does not compile."
+    fix: Put subtypes before supertypes and guarded cases before the unguarded case of the same type.
+    code: dominance
+  - title: Expecting pattern variables after || or in the wrong branch
+    why: "A pattern variable exists only where the match is certain. On the right of `||`, or in the `else` of a positive test, the match may have failed, so the variable is not in scope."
+    fix: "Use `&&`, or negate the test and return early so the variable is in scope for the rest of the method."
+    code: flowScoping
+  - title: Adding default to a switch over a sealed type
+    why: "The switch is already exhaustive. `default` turns off the check, so a new subtype silently goes to `default` instead of failing to compile."
+    fix: List every permitted subtype and leave out `default`.
+    code: recordDeconstruct
+useCases:
+  - title: Writing equals()
+    scenario: Every value class needs an `equals` that checks the type and compares fields.
+    why: "`return o instanceof Point p && x == p.x && y == p.y;` does the type check, cast and comparison in one readable line."
+    code: instanceofPattern
+  - title: Turning a service result into a response
+    scenario: "A payment call can be approved, declined (retryable or not) or need 3-D Secure verification, and each needs a different HTTP response."
+    why: "A sealed result type with one record per outcome, handled by a pattern switch with guards, forces the controller to handle every outcome and gives each one its own fields."
+    code: resultHandling
+  - title: Handling loosely typed data
+    scenario: "Values parsed from JSON or a config file arrive as `Object`: a number, a string, a list or null."
+    why: "A type switch with `case null` and guards replaces a chain of `instanceof` checks and casts, and the compiler rejects unreachable cases."
+    code: typeSwitch
+questions:
+  common:
+    - question: What is pattern matching for `instanceof`?
+      answer:
+        - "Since Java 16, `obj instanceof String s` tests the type and, if it matches, declares `s` already cast to `String`."
+        - "It removes the separate cast, so you cannot cast to the wrong type by mistake, and the code is shorter."
+        - "The variable is only in scope where the match is certain, such as inside the `if` or on the right of `&&`."
+      code: instanceofPattern
+    - question: What is the difference between a switch statement and a switch expression?
+      answer:
+        - "A switch expression produces a value: `int n = switch (x) { ... };`. It was standardized in Java 14."
+        - "Arrow cases (`case A ->`) do not fall through, so no `break` is needed; several labels can share one arm."
+        - "A block arm returns its value with `yield`."
+        - "A switch expression must be exhaustive: every possible input must be handled, by its cases or a `default`."
+      code: switchExpression
+    - question: What is pattern matching for `switch` in Java 21?
+      answer:
+        - "Case labels can be patterns, such as `case String s` or `case Point(int x, int y)`, so you can switch on any type, not only ints, strings and enums."
+        - "Guards add conditions: `case Integer i when i > 0`."
+        - "`case null` lets the switch handle null instead of throwing `NullPointerException`."
+        - "The compiler checks exhaustiveness and dominance, so missing and unreachable cases are compile errors."
+      code: typeSwitch
+    - question: How does a pattern switch handle null?
+      answer:
+        - "By default it throws `NullPointerException`, like every switch before Java 21. `default` does not match null."
+        - "Add `case null ->` to handle it, or combine it as `case null, default ->`."
+      code: nullSwitch
+    - question: Why do you not need `default` when switching over a sealed type?
+      answer:
+        - "The compiler knows every permitted subtype, so a switch that has a case for each one is already exhaustive."
+        - "Leaving out `default` keeps the check: adding a subtype makes such switches fail to compile until they handle it."
+        - "If a class compiled against the old hierarchy meets a new subtype at runtime, the switch throws `MatchException`."
+      code: recordDeconstruct
+  deep:
+    - question: What is dominance in a pattern switch?
+      answer:
+        - "A case label dominates a later one if every value matching the later one also matches the earlier one. The later case can never run, so it is a compile error."
+        - "Examples: `case CharSequence cs` dominates `case String s`; an unguarded `case Integer i` dominates `case Integer i when i > 0`."
+        - "The compiler does not reason about guards (except a constant `true`), so a guarded case does not dominate later cases. Order from most specific to least specific."
+      code: dominance
+    - question: What is flow scoping of pattern variables?
+      answer:
+        - "A pattern variable is in scope wherever the compiler can prove the pattern matched, not in a fixed block."
+        - "So it works on the right of `&&`, in the `then` branch, and after `if (!(x instanceof T t)) return;` for the rest of the method."
+        - "It is not in scope on the right of `||` or in the `else` of a positive test, because the match may have failed there."
+      code: flowScoping
+    - question: When would you choose a pattern switch over polymorphism (virtual methods or a visitor)?
+      answer:
+        - "Polymorphism makes it easy to add new types: each type implements the method. Adding a new operation means touching every type."
+        - "A pattern switch makes it easy to add new operations: write a new switch. Adding a type means updating every switch, and with sealed types the compiler lists them for you."
+        - "Pattern switches fit data-oriented code where the operations do not belong in the data classes (formatting, serialization, mapping to responses), and replace the visitor pattern with much less code."
+    - question: "Why can't you write `obj instanceof List<String> list`?"
+      answer:
+        - "Generic type arguments are erased at runtime, so the JVM can only check that `obj` is a `List`, not that its elements are strings."
+        - "The compiler rejects a pattern it cannot check safely. Use `List<?>` and check elements yourself, or design types so that the generic type is known statically."
+        - "It is allowed when the static type already guarantees it, for example `Collection<String> c` tested with `instanceof List<String> l`."
+      code: flowScoping
+    - question: How is a pattern switch compiled?
+      answer:
+        - "`javac` compiles a type switch to an `invokedynamic` call to `java.lang.runtime.SwitchBootstraps.typeSwitch`, which returns the index of the first matching case label."
+        - "The generated code then switches on that index, checks guards and, if a guard fails, calls again starting from the next label."
+        - "This lets the JVM choose and optimize the matching strategy instead of fixing a chain of `instanceof` checks in bytecode. [verify: current bootstrap method names and strategy in the latest JDK]"
+    - question: Do nested record patterns match null components?
+      answer:
+        - "A type pattern at the top level of a case does not match null; only `case null` does."
+        - "Inside a record pattern, a nested record or type pattern that is not total also does not match null, so `case Rect(Point(var x1, var y1), Point p2)` does not match a `Rect` whose first point is null."
+        - "The switch can still be considered exhaustive; such leftover values make it throw `MatchException` at runtime. `var` and `_` patterns, and a type pattern that covers the component's type, do match null."
+      code: recordDeconstruct

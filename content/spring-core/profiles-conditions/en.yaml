@@ -1,0 +1,116 @@
+# English text. Format: content/schema/lesson.schema.json
+title: Profiles and Conditional Beans
+description: Registering different beans per environment with @Profile, and on any rule with @Conditional.
+reminder: "`@Profile(\"prod\")` registers a bean or a whole `@Configuration` class only when that profile is active; profiles are activated with `spring.profiles.active`. `@Profile` is a special case of `@Conditional`, which registers a bean only when a `Condition` matches. Spring Boot adds ready-made conditions such as `@ConditionalOnProperty`, `@ConditionalOnClass` and `@ConditionalOnMissingBean`."
+explanation:
+  intro: "The same artifact usually runs in several environments: on a laptop, in tests and in production. Profiles and conditions let one codebase register different beans in each, decided while the bean definitions are read, so beans that do not apply never exist."
+  details:
+    - "A profile is a named group of bean definitions. `@Profile` on a `@Component` or `@Bean` method registers that bean only if one of the listed profiles is active; on a `@Configuration` class it skips all its `@Bean` methods and `@Import`s otherwise. A list means OR, and profile expressions support `!`, `&` and `|`, such as `prod & (eu | us)`."
+    - "Profiles are activated by the `spring.profiles.active` property (comma-separated), which can come from a JVM system property, an environment variable (`SPRING_PROFILES_ACTIVE`), the command line or a properties file, or in code with `setActiveProfiles()`, and in tests with `@ActiveProfiles`. Several profiles can be active together."
+    - "If no profile is active, the `default` profile is: beans marked `@Profile(\"default\")` are registered. As soon as any profile is active, the default profile no longer applies. Its name can be changed with `spring.profiles.default`."
+    - "`@Conditional` takes one or more `Condition` classes, and the bean is registered only if all of them match. `Condition.matches()` receives a `ConditionContext` (environment, bean factory, class loader, resource loader) and the annotation metadata. Conditions run while definitions are registered, so they must not create or use bean instances. `@Profile` is implemented as a condition."
+    - "Spring Boot ships conditions for common decisions: `@ConditionalOnClass` / `@ConditionalOnMissingClass` (classpath), `@ConditionalOnBean` / `@ConditionalOnMissingBean` (other bean definitions), `@ConditionalOnProperty` (a property value), `@ConditionalOnWebApplication`, `@ConditionalOnResource` and `@ConditionalOnExpression`. Auto-configuration is built on them."
+    - "Spring Boot also loads profile-specific property files: `application-prod.properties` is added on top of `application.properties` when `prod` is active. Profile groups (`spring.profiles.group.production=proddb,prodmq`) activate several profiles with one name."
+  rules:
+    - "Use profiles for environments (dev, test, prod), not for business features or customers; use properties with `@ConditionalOnProperty` for feature switches."
+    - "Prefer negation (`@Profile(\"!prod\")`) or a default bean over listing every non-production profile."
+    - "Keep `@ConditionalOnBean` and `@ConditionalOnMissingBean` in auto-configuration classes, where all user bean definitions are already known."
+    - "Never read bean instances inside a `Condition`; use the environment, the class loader and bean definitions."
+  takeaways:
+    - "Profiles and conditions decide which bean definitions exist, before any bean is created."
+    - "Setting any profile switches off the `default` profile."
+    - "`env.getActiveProfiles()`, or the Spring Boot startup log line, tells you which profiles are really active."
+  note: "`@ConditionalOnBean` and `@ConditionalOnMissingBean` are evaluated against the bean definitions processed so far, so their result depends on order. The Spring Boot docs recommend using them only in auto-configuration classes, which are guaranteed to load after user-defined bean definitions."
+examples:
+  - title: Profile-specific beans
+    description: "`@Profile` on `@Bean` methods and classes, negation, expressions and the `default` profile."
+    code: profiles
+  - title: Activating profiles
+    description: Properties, command line, environment variables, tests, profile files and groups.
+    code: activation
+  - title: A custom condition
+    description: "A `Condition` implementation used with `@Conditional`."
+    code: customCondition
+  - title: Spring Boot conditions
+    description: "`@ConditionalOnClass`, `@ConditionalOnMissingBean` and `@ConditionalOnProperty` with `havingValue` and `matchIfMissing`."
+    code: bootConditions
+pitfalls:
+  - title: The default profile disappears
+    why: "A bean marked `@Profile(\"default\")` is no longer registered once any profile is active, for example after someone adds `spring.profiles.active=metrics`, and startup fails with a missing bean."
+    fix: "Use `@Profile(\"!prod\")` style negation, or a bean without a profile plus `@ConditionalOnMissingBean` in auto-configuration, instead of relying on `default`."
+    code: profiles
+  - title: "@ConditionalOnMissingBean in your own configuration"
+    why: "It only sees definitions registered so far; whether another configuration class was processed earlier depends on scanning order, so the bean may or may not be created."
+    fix: "Use it in auto-configuration classes, or decide explicitly with a property or `@Primary`."
+    code: bootConditions
+  - title: Profiles as feature flags
+    why: "Profiles like `newCheckout` or `customerA` multiply combinations of environments, and enabling a feature requires a profile change and restart in every environment."
+    fix: "Use a property and `@ConditionalOnProperty` (or a runtime flag) for features; keep profiles for environments."
+    code: bootConditions
+  - title: Activating profiles from a profile-specific file
+    why: "`spring.profiles.active` or `spring.profiles.include` inside `application-dev.properties` is not allowed: Spring Boot only accepts them in documents that are not profile-specific."
+    fix: "Set them in `application.properties`, on the command line or as an environment variable, or use profile groups."
+    code: activation
+useCases:
+  - title: Infrastructure per environment
+    scenario: "Files go to S3 in production and to a local folder on developer machines."
+    why: "Two `@Bean` methods with `@Profile(\"prod\")` and `@Profile(\"!prod\")` give the right `FileStorage`, and services that inject it do not change."
+    code: profiles
+  - title: Gradual feature rollout
+    scenario: "A new checkout flow must be enabled per environment without a new build."
+    why: "`@ConditionalOnProperty` registers the new or the old implementation based on a property that operations can set."
+    code: bootConditions
+  - title: Library defaults that users can replace
+    scenario: "A shared library provides a default `ObjectMapper` or cache manager, but services may define their own."
+    why: "An auto-configuration with `@ConditionalOnClass` and `@ConditionalOnMissingBean` backs off as soon as the application defines its own bean."
+    code: bootConditions
+questions:
+  common:
+    - question: What are Spring profiles and how do you activate them?
+      answer:
+        - "A profile is a named set of bean definitions, registered only when the profile is active: `@Profile` on a component, `@Bean` method or `@Configuration` class."
+        - "Activate them with `spring.profiles.active` from properties, the command line, a JVM property or the `SPRING_PROFILES_ACTIVE` environment variable, programmatically with `setActiveProfiles()`, or with `@ActiveProfiles` in tests."
+        - "Several profiles can be active at once; in Spring Boot each also loads its `application-{profile}` properties file."
+      code: activation
+    - question: What is the default profile?
+      answer:
+        - "When no profile is active, the profile named `default` is active, so beans marked `@Profile(\"default\")` are registered."
+        - "As soon as any profile is activated, the default profile no longer applies."
+        - "The name of the default profile can be changed with `spring.profiles.default`."
+      code: profiles
+    - question: "What is @Conditional, and how does it relate to @Profile?"
+      answer:
+        - "`@Conditional` registers a component or `@Bean` only if all the given `Condition` classes return `true` from `matches(ConditionContext, AnnotatedTypeMetadata)`."
+        - "Conditions are checked just before the bean definition is registered and can look at the environment, the classpath and existing definitions."
+        - "`@Profile` is itself a condition (`ProfileCondition`), and Spring Boot's `@ConditionalOn...` annotations are built on `@Conditional`."
+      code: customCondition
+    - question: Which conditional annotations does Spring Boot provide?
+      answer:
+        - "Classpath: `@ConditionalOnClass` / `@ConditionalOnMissingClass`. Beans: `@ConditionalOnBean` / `@ConditionalOnMissingBean`."
+        - "Properties: `@ConditionalOnProperty`, with `havingValue` and `matchIfMissing` (false by default). Without `havingValue`, any value except `false` matches."
+        - "Others: `@ConditionalOnWebApplication`, `@ConditionalOnResource`, `@ConditionalOnExpression`, `@ConditionalOnWarDeployment`."
+      code: bootConditions
+  deep:
+    - question: "Why is @ConditionalOnMissingBean recommended only in auto-configuration?"
+      answer:
+        - "It is evaluated against the bean definitions registered so far, not the final set."
+        - "In user configuration, whether a competing bean was already registered depends on the order in which configuration classes are processed, so the result can change between environments."
+        - "Auto-configurations are guaranteed to be processed after all user-defined bean definitions, so there the answer is reliable."
+      code: bootConditions
+    - question: When are conditions evaluated, and what may a Condition do?
+      answer:
+        - "During configuration parsing and bean definition registration, before beans are created."
+        - "A `Condition` may read the `Environment`, the class loader, resources and the registered bean definitions. The Javadoc says it must follow the same restrictions as a `BeanFactoryPostProcessor` and never interact with bean instances."
+        - "`ConfigurationCondition` can choose the phase: `PARSE_CONFIGURATION` (skip a whole `@Configuration` class) or `REGISTER_BEAN` (decide per bean, after all configuration classes are parsed)."
+      code: customCondition
+    - question: Should profiles be used for feature flags?
+      answer:
+        - "Profiles are meant for environments. Using them for features multiplies combinations (`prod,newCheckout,customerA`) and mixes deployment with behavior."
+        - "A property with `@ConditionalOnProperty` is clearer for a startup-time switch, and a feature flag library for switches that change at runtime."
+        - "Keep profile names few and stable, such as `dev`, `test` and `prod`, possibly with groups."
+      code: bootConditions
+    - question: "What happens with @Profile on overloaded @Bean methods?"
+      answer:
+        - "Overloaded `@Bean` methods define one bean, and Spring picks the overload at creation time like a constructor."
+        - "The reference docs say the `@Profile` condition must be the same on all overloads; if it differs, only the condition on the first declaration counts."
+        - "To have one bean name with different profiles, use methods with different Java names and the same `@Bean(\"name\")`."

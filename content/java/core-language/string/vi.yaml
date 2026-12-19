@@ -1,7 +1,7 @@
 # Vietnamese text. Format: content/schema/lesson.schema.json
 title: String
 description: Chuỗi bất biến, string pool và cách nối chuỗi hiệu quả.
-reminder: "`String` là bất biến: mọi phương thức trông như thay đổi chuỗi đều trả về một `String` mới. Literal được dùng chung qua string pool, nên luôn so sánh nội dung bằng `equals`, không bao giờ dùng `==`. Hãy dựng chuỗi trong vòng lặp bằng `StringBuilder`."
+reminder: "`String` là kiểu dữ liệu bất biến (immutable): mọi phương thức tưởng như thay đổi chuỗi thực chất đều trả về một đối tượng String mới. Các chuỗi khai báo bằng literal được dùng chung thông qua `String` Pool, vì vậy hãy luôn so sánh nội dung bằng equals, không bao giờ dùng ==. Khi cần xây dựng chuỗi trong vòng lặp, hãy sử dụng `StringBuilder`"
 explanation:
   intro: "`String` là một dãy bất biến các đơn vị mã UTF-16. Lớp này là `final`, và nội dung không thể thay đổi sau khi tạo; chính điều đó cho phép dùng pool, cache hash và chia sẻ an toàn giữa các thread."
   details:

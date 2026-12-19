@@ -1,0 +1,98 @@
+# English text. Format: content/schema/lesson.schema.json
+title: Global Exception Handling
+description: "Turning exceptions into consistent HTTP error responses with @ExceptionHandler, @ControllerAdvice and ProblemDetail."
+reminder: "`@ExceptionHandler` methods map exceptions to responses; in a controller they apply to that controller, in a `@ControllerAdvice` to all of them. Extend `ResponseEntityExceptionHandler` to also cover Spring MVC's own exceptions, and return `ProblemDetail` (RFC 9457) for a standard error body. Exceptions thrown in filters never reach these handlers."
+explanation:
+  intro: "Without a strategy, every controller catches exceptions in its own way and clients get a mix of formats and status codes. Spring MVC lets services throw meaningful exceptions and maps them to HTTP responses in one place, after the handler method has failed."
+  details:
+    - "When a handler throws, `DispatcherServlet` asks its `HandlerExceptionResolver`s. The first is `ExceptionHandlerExceptionResolver`: it looks for an `@ExceptionHandler` in the controller's own class, then in the `@ControllerAdvice` beans in `@Order`. Within one class, the handler for the closest exception type wins."
+    - "`@RestControllerAdvice` is `@ControllerAdvice` plus `@ResponseBody`. It can be limited with `basePackages`, `assignableTypes` or `annotations`. An `@ExceptionHandler` method can take the exception, the request and `Locale`, and return a DTO, `ResponseEntity` or `ProblemDetail`."
+    - "`ProblemDetail` is Spring's model of RFC 9457 (which replaced RFC 7807): `type`, `title`, `status`, `detail`, `instance`, plus custom properties, sent as `application/problem+json`. `ErrorResponse` exceptions (such as `ResponseStatusException` and `ErrorResponseException`) carry one."
+    - "`ResponseEntityExceptionHandler` is a base class with handlers for all Spring MVC exceptions (missing parameter, unreadable body, method not allowed, validation, ...). Extending it keeps their correct 4xx codes while you override the ones you want to change. Spring Boot can also enable it globally with `spring.mvc.problemdetails.enabled=true`."
+    - "Anything not handled reaches the servlet container; Spring Boot then forwards to `/error`, where `BasicErrorController` writes its default JSON. Exceptions from filters, including Spring Security's, end up there too."
+  rules:
+    - "Map exceptions to HTTP in one advice; services throw domain exceptions and know nothing about status codes."
+    - "Keep a catch-all `Exception` handler, but give it the lowest priority and log the stack trace there."
+    - "Never send stack traces or internal messages to clients."
+    - "Use one error format, preferably `ProblemDetail`, for every error, including validation and 404s."
+  takeaways:
+    - "Extend `ResponseEntityExceptionHandler` so a catch-all does not turn 400s and 405s into 500s."
+    - "Return field errors for validation failures as a property of the problem."
+    - "Log 5xx at error level and 4xx at a lower level; 4xx are client mistakes, not incidents."
+  note: "`@ResponseStatus` on an exception class and `ResponseStatusException` are fine for small apps. In larger ones, plain domain exceptions mapped in an advice keep the domain layer independent of the web layer."
+examples:
+  - title: A global handler with ProblemDetail
+    description: "Domain exceptions mapped to 404 and 409, plus a catch-all that logs and hides details."
+    code: globalHandler
+  - title: The ProblemDetail format
+    description: "The RFC 9457 fields, enabling it in Spring Boot, and adding field errors."
+    code: problemDetail
+  - title: Four ways to set an error status
+    description: "`@ResponseStatus`, `ResponseStatusException`, `ErrorResponseException` and an advice."
+    code: statusOptions
+pitfalls:
+  - title: A catch-all in a higher-priority advice
+    why: "Spring picks the first advice (by `@Order`) that has any matching handler, then the closest type inside it. A generic `Exception` handler in an earlier advice hides every specific handler in later ones."
+    fix: "Put the catch-all in the advice with the lowest priority, or keep generic and specific handlers in the same class."
+    code: handlerOrder
+  - title: Turning client errors into 500
+    why: "An `@ExceptionHandler(Exception.class)` that always returns 500 also catches `HttpRequestMethodNotSupportedException`, `HttpMessageNotReadableException` and other 4xx exceptions, because the advice runs before Spring's default resolver."
+    fix: "Extend `ResponseEntityExceptionHandler`, or handle `ErrorResponse` exceptions by using their own status."
+    code: globalHandler
+  - title: Expecting the advice to handle filter errors
+    why: "Filters, including Spring Security, run before the `DispatcherServlet`, so their exceptions go to `/error` and use Spring Boot's format, not yours."
+    fix: "Write the error response in the filter (or Security's `AuthenticationEntryPoint` and `AccessDeniedHandler`), or delegate to a `HandlerExceptionResolver` bean."
+    code: statusOptions
+useCases:
+  - title: One error format for a mobile client
+    scenario: "The mobile app shows a message for every failed request and needs one predictable shape."
+    why: "A single advice returning `ProblemDetail` gives every error the same fields, including validation errors."
+    code: problemDetail
+  - title: Domain errors with extra data
+    scenario: "When an item is out of stock, the client needs the SKU and remaining quantity to update the cart."
+    why: "Custom properties on `ProblemDetail` carry structured data next to the standard fields."
+    code: globalHandler
+questions:
+  common:
+    - question: How do you handle exceptions globally in Spring MVC?
+      answer:
+        - "Create a `@RestControllerAdvice` class with `@ExceptionHandler` methods, each mapping exception types to a response."
+        - "It applies to all controllers; a handler inside a controller applies only there and is tried first."
+        - "Extend `ResponseEntityExceptionHandler` to keep correct responses for Spring MVC's own exceptions."
+      code: globalHandler
+    - question: What is ProblemDetail?
+      answer:
+        - "Spring's representation of RFC 9457 Problem Details: `type`, `title`, `status`, `detail`, `instance` and custom properties."
+        - "It is sent as `application/problem+json` and can be returned directly from handlers or carried by `ErrorResponse` exceptions."
+        - "`spring.mvc.problemdetails.enabled=true` makes Spring Boot use it for Spring MVC's exceptions."
+      code: problemDetail
+    - question: What is the difference between @ResponseStatus, ResponseStatusException and @ExceptionHandler?
+      answer:
+        - "`@ResponseStatus` on an exception class fixes its status; simple, but the domain class now knows about HTTP."
+        - "`ResponseStatusException` is thrown with a status and reason at the call site; quick, but spreads HTTP codes through the code."
+        - "`@ExceptionHandler` in an advice maps exceptions centrally and can build any response."
+      code: statusOptions
+    - question: Which handler is used when several match an exception?
+      answer:
+        - "A handler in the throwing controller first; then the advices in `@Order` order."
+        - "The first advice that has a matching handler wins, and inside it the handler for the closest superclass of the exception."
+      code: handlerOrder
+  deep:
+    - question: Why doesn't @ControllerAdvice catch exceptions from a filter or Spring Security?
+      answer:
+        - "Advice handlers are called by `ExceptionHandlerExceptionResolver` inside `DispatcherServlet`, and filters run before it."
+        - "Their exceptions go to the container, which forwards to `/error`."
+        - "Handle them in the filter, in Security's `AuthenticationEntryPoint` and `AccessDeniedHandler`, or by calling a `HandlerExceptionResolver` from the filter."
+      code: statusOptions
+    - question: How should validation errors be returned?
+      answer:
+        - "As a 400 with one entry per field: the field name, the message and optionally the rejected value."
+        - "Override `handleMethodArgumentNotValid` (and `handleHandlerMethodValidationException` for parameters) and add the list as a property of the `ProblemDetail`."
+        - "Keep messages user-facing and translatable; never include internal class names."
+      code: problemDetail
+    - question: How do you keep error handling from leaking information?
+      answer:
+        - "Return a generic message for 5xx and log the details with a correlation id that is also sent to the client."
+        - "Keep Spring Boot's defaults `server.error.include-stacktrace=never` and `include-message` off in production."
+        - "Use the same response for \"not found\" and \"not allowed\" where revealing existence is a risk."
+      code: globalHandler

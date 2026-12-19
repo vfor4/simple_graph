@@ -1,0 +1,106 @@
+# English text. Format: content/schema/lesson.schema.json
+title: Servlet Threading Model and Virtual Threads
+description: "How Spring MVC uses threads per request, why controllers must be stateless, and what virtual threads change."
+reminder: "Spring MVC on Tomcat serves each request on one worker thread from a pool (200 by default) and that thread is blocked while it waits for the database or other services. Controllers and services are singletons shared by all those threads, so they must not hold per-request state in fields. Virtual threads (Java 21, `spring.threads.virtual.enabled=true`) make blocking cheap, but the limits behind it, such as the database pool, stay the same."
+explanation:
+  intro: "The servlet model is thread-per-request: the container takes a thread from its pool, runs the filters, the `DispatcherServlet` and your code on it, writes the response, and returns the thread to the pool. This makes code simple and sequential, but the number of threads limits how many requests can be in progress at once."
+  details:
+    - "Spring beans are singletons by default, so one controller instance serves all requests at the same time on different threads. Local variables and parameters are per thread (on the stack); instance fields are shared. A field written during a request is a race condition."
+    - "When a downstream service or query slows down, each request holds its thread longer. With 200 threads and 10-second calls, 20 requests per second are enough to use every thread; new requests then wait in Tomcat's queues, and every endpoint becomes slow, including health checks."
+    - "Pooled threads are reused, so a `ThreadLocal` (MDC, `SecurityContextHolder`, `RequestContextHolder`, your own tenant context) that is not cleared carries data into the next request on that thread. Work moved to other threads (`@Async`, `CompletableFuture`) does not see the caller's `ThreadLocal`s."
+    - "Virtual threads (Java 21) are cheap threads managed by the JVM. When one blocks on I/O, it is unmounted from its carrier thread, so thousands can wait at once. With `spring.threads.virtual.enabled=true` (Spring Boot 3.2+), Tomcat runs each request on a new virtual thread, and you keep writing ordinary blocking code."
+    - "Async request processing (returning `Callable`, `DeferredResult` or `CompletableFuture`) frees the servlet thread while the result is produced elsewhere, which is useful for long polling and slow calls on platform threads."
+  rules:
+    - "Controllers and services must be stateless: no per-request data in fields."
+    - "Shared mutable state needs thread-safe types (`ConcurrentHashMap`, `LongAdder`) or must move to the database or a cache."
+    - "Clear every `ThreadLocal` you set, in `finally` or `afterCompletion`."
+    - "Size the thread pool, the connection pool and outgoing timeouts together."
+  takeaways:
+    - "Most \"random wrong data\" bugs under load come from a field in a singleton bean or a leaked `ThreadLocal`."
+    - "With virtual threads, the bottleneck moves from threads to resources: database connections, downstream limits, memory."
+    - "Use a `@RequestScope` bean only when per-request state really needs to be a bean; usually a parameter is clearer."
+  note: "On Java 21 to 23, a virtual thread that blocks inside a `synchronized` block pins its carrier thread, which can starve the scheduler. Java 24 (JEP 491) removed most of this pinning; on older versions, prefer `ReentrantLock` around blocking calls."
+examples:
+  - title: State in a singleton controller
+    description: "Fields shared by all request threads, and the stateless version."
+    code: statefulController
+  - title: The Tomcat thread pool
+    description: "Default limits and how a slow dependency exhausts the pool."
+    code: threadPool
+  - title: Virtual threads
+    description: "Turning them on, what becomes cheaper, and what still limits throughput."
+    code: virtualThreads
+  - title: Async request processing
+    description: "`CompletableFuture` and `DeferredResult` release the servlet thread."
+    code: asyncRequest
+pitfalls:
+  - title: Per-request data in fields
+    why: "The controller is one instance used by many threads at once; a field set by one request is read by another, so users see each other's data, and counters lose updates."
+    fix: "Use local variables and parameters; use thread-safe types for genuinely shared state."
+    code: statefulController
+  - title: ThreadLocal leaking between requests
+    why: "The thread is returned to the pool with the value still set, and the next request on it, perhaps from another tenant or user, sees it."
+    fix: "Set the value in a filter and remove it in `finally`; copy it explicitly (for example with a `TaskDecorator`) when work moves to another thread."
+    code: threadLocalLeak
+  - title: Expecting virtual threads to remove every limit
+    why: "Thousands of concurrent requests now reach the database pool (10 connections by default) or a fragile downstream service at once, and queue or overload them there."
+    fix: "Keep timeouts, size the connection pools deliberately, and limit concurrency per dependency with a semaphore or bulkhead."
+    code: virtualThreads
+useCases:
+  - title: Diagnosing a slow-everything incident
+    scenario: "All endpoints suddenly take seconds, although only one of them calls the slow partner API."
+    why: "A thread dump shows the 200 Tomcat threads all waiting in the same client call: the pool is exhausted, so timeouts and a bulkhead are the fix."
+    code: threadPool
+  - title: Many slow I/O calls
+    scenario: "A gateway service mostly waits on other HTTP services and the database."
+    why: "Virtual threads let it handle many more concurrent requests with simple blocking code, without moving to WebFlux."
+    code: virtualThreads
+  - title: Long polling
+    scenario: "A client waits up to 30 seconds for a job to finish."
+    why: "`DeferredResult` holds the connection without holding a servlet thread."
+    code: asyncRequest
+questions:
+  common:
+    - question: Is a Spring controller thread-safe?
+      answer:
+        - "It is a singleton used by all request threads at the same time, so it is thread-safe only if it has no mutable state."
+        - "Injected dependencies in `final` fields are fine; per-request data in fields is a race condition."
+        - "Keep request data in parameters and local variables."
+      code: statefulController
+    - question: How does Tomcat handle concurrent requests in Spring MVC?
+      answer:
+        - "Each request runs on a worker thread from a pool, 200 by default (`server.tomcat.threads.max`)."
+        - "The thread is busy for the whole request, including time spent waiting for I/O."
+        - "Extra connections wait in Tomcat's queues (`max-connections`, `accept-count`) until a thread is free."
+      code: threadPool
+    - question: What happens when all Tomcat threads are busy?
+      answer:
+        - "New requests wait in the queue, so latency rises for every endpoint, not just the slow one."
+        - "When the queues are full, clients get connection timeouts or refusals."
+        - "Usually caused by a slow dependency without timeouts; fix with timeouts, circuit breakers and bulkheads, not just more threads."
+      code: threadPool
+    - question: What do virtual threads change for Spring MVC?
+      answer:
+        - "With `spring.threads.virtual.enabled=true` (Boot 3.2+, Java 21+), each request runs on a virtual thread, so blocking I/O no longer occupies a scarce platform thread."
+        - "Throughput for I/O-bound apps rises without changing code or going reactive."
+        - "Database pools, downstream limits and CPU are unchanged and become the new bottlenecks."
+      code: virtualThreads
+  deep:
+    - question: Why can a user see another user's data under load?
+      answer:
+        - "Typical cause: a field in a singleton bean written during a request, read by another thread before the first one finishes."
+        - "Second cause: a `ThreadLocal` (tenant, user, MDC) set and not cleared, read by the next request on the same pooled thread."
+        - "It never shows in single-user tests; load tests and code review for fields in beans catch it."
+      code: threadLocalLeak
+    - question: What is pinning, and when does it matter?
+      answer:
+        - "A pinned virtual thread cannot unmount from its carrier thread while blocked, so it blocks the carrier too."
+        - "On Java 21 to 23, blocking inside `synchronized` (and native frames) pins; with few carriers (one per core) this can stall the application."
+        - "Java 24 fixed it for `synchronized` (JEP 491); on older versions, use `ReentrantLock` around blocking calls and check with `-Djdk.tracePinnedThreads`."
+      code: virtualThreads
+    - question: What does returning a DeferredResult or CompletableFuture do?
+      answer:
+        - "Spring MVC starts servlet async processing: the worker thread returns to the pool and the connection stays open."
+        - "When the result is set, the request is dispatched again on a container thread to write the response."
+        - "It helps long polling and slow calls on platform threads; with virtual threads, plain blocking code is usually simpler."
+      code: asyncRequest

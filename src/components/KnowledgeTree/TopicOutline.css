@@ -12,6 +12,7 @@
 .outline-item.branch-1 { --branch: var(--green); --branch-soft: var(--green-soft); }
 .outline-item.branch-2 { --branch: var(--accent-mid); --branch-soft: var(--accent-soft); }
 .outline-item.branch-3 { --branch: var(--amber); --branch-soft: var(--amber-soft); }
+.outline-item.branch-4 { --branch: var(--red); --branch-soft: var(--red-soft); }
 .outline-item[class*='branch-'] > .outline-children { border-left-color: color-mix(in srgb, var(--branch) 45%, transparent); }
 
 .outline-row {

@@ -1,0 +1,116 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: Profile và bean có điều kiện
+description: Đăng ký bean khác nhau theo môi trường với @Profile, và theo bất kỳ quy tắc nào với @Conditional.
+reminder: "`@Profile(\"prod\")` chỉ đăng ký một bean hoặc cả lớp `@Configuration` khi profile đó đang bật; profile được bật bằng `spring.profiles.active`. `@Profile` là trường hợp đặc biệt của `@Conditional`, thứ chỉ đăng ký bean khi một `Condition` khớp. Spring Boot thêm các điều kiện có sẵn như `@ConditionalOnProperty`, `@ConditionalOnClass` và `@ConditionalOnMissingBean`."
+explanation:
+  intro: "Cùng một artifact thường chạy ở nhiều môi trường: trên máy cá nhân, trong test và trên production. Profile và điều kiện cho phép một codebase đăng ký bean khác nhau ở mỗi nơi, được quyết định trong lúc đọc định nghĩa bean, nên bean không áp dụng sẽ không bao giờ tồn tại."
+  details:
+    - "Profile là một nhóm định nghĩa bean có tên. `@Profile` trên `@Component` hoặc phương thức `@Bean` chỉ đăng ký bean đó nếu một trong các profile được liệt kê đang bật; trên lớp `@Configuration`, nếu không khớp, nó bỏ qua mọi phương thức `@Bean` và `@Import` của lớp. Danh sách nghĩa là HOẶC, và biểu thức profile hỗ trợ `!`, `&` và `|`, như `prod & (eu | us)`."
+    - "Profile được bật bằng thuộc tính `spring.profiles.active` (phân cách bằng dấu phẩy), có thể đến từ thuộc tính hệ thống JVM, biến môi trường (`SPRING_PROFILES_ACTIVE`), dòng lệnh hoặc file properties, hoặc bằng code với `setActiveProfiles()`, và trong test với `@ActiveProfiles`. Nhiều profile có thể bật cùng lúc."
+    - "Nếu không có profile nào bật, profile `default` được bật: bean gắn `@Profile(\"default\")` được đăng ký. Ngay khi có bất kỳ profile nào bật, profile mặc định không còn áp dụng. Tên của nó có thể đổi bằng `spring.profiles.default`."
+    - "`@Conditional` nhận một hoặc nhiều lớp `Condition`, và bean chỉ được đăng ký nếu tất cả đều khớp. `Condition.matches()` nhận `ConditionContext` (environment, bean factory, class loader, resource loader) và siêu dữ liệu annotation. Điều kiện chạy trong lúc đăng ký định nghĩa, nên không được tạo hay dùng instance bean. `@Profile` được cài đặt như một điều kiện."
+    - "Spring Boot có sẵn điều kiện cho các quyết định thường gặp: `@ConditionalOnClass` / `@ConditionalOnMissingClass` (classpath), `@ConditionalOnBean` / `@ConditionalOnMissingBean` (định nghĩa bean khác), `@ConditionalOnProperty` (giá trị thuộc tính), `@ConditionalOnWebApplication`, `@ConditionalOnResource` và `@ConditionalOnExpression`. Auto-configuration được xây trên chúng."
+    - "Spring Boot còn nạp file thuộc tính theo profile: `application-prod.properties` được thêm lên trên `application.properties` khi `prod` bật. Nhóm profile (`spring.profiles.group.production=proddb,prodmq`) bật nhiều profile bằng một tên."
+  rules:
+    - "Dùng profile cho môi trường (dev, test, prod), không cho tính năng nghiệp vụ hay khách hàng; dùng thuộc tính với `@ConditionalOnProperty` để bật tắt tính năng."
+    - "Ưu tiên phủ định (`@Profile(\"!prod\")`) hoặc một bean mặc định thay vì liệt kê mọi profile không phải production."
+    - "Giữ `@ConditionalOnBean` và `@ConditionalOnMissingBean` trong lớp auto-configuration, nơi mọi định nghĩa bean của người dùng đã được biết."
+    - "Không bao giờ đọc instance bean trong `Condition`; hãy dùng environment, class loader và định nghĩa bean."
+  takeaways:
+    - "Profile và điều kiện quyết định định nghĩa bean nào tồn tại, trước khi bất kỳ bean nào được tạo."
+    - "Bật bất kỳ profile nào cũng tắt profile `default`."
+    - "`env.getActiveProfiles()`, hoặc dòng log khởi động của Spring Boot, cho biết profile nào thực sự đang bật."
+  note: "`@ConditionalOnBean` và `@ConditionalOnMissingBean` được đánh giá dựa trên các định nghĩa bean đã xử lý tới thời điểm đó, nên kết quả phụ thuộc thứ tự. Tài liệu Spring Boot khuyên chỉ dùng chúng trong lớp auto-configuration, vốn được đảm bảo nạp sau các định nghĩa bean của người dùng."
+examples:
+  - title: Bean theo profile
+    description: "`@Profile` trên phương thức `@Bean` và lớp, phủ định, biểu thức và profile `default`."
+    code: profiles
+  - title: Bật profile
+    description: Thuộc tính, dòng lệnh, biến môi trường, test, file theo profile và nhóm profile.
+    code: activation
+  - title: Điều kiện tự viết
+    description: "Một cài đặt `Condition` dùng với `@Conditional`."
+    code: customCondition
+  - title: Điều kiện của Spring Boot
+    description: "`@ConditionalOnClass`, `@ConditionalOnMissingBean` và `@ConditionalOnProperty` với `havingValue` và `matchIfMissing`."
+    code: bootConditions
+pitfalls:
+  - title: Profile mặc định biến mất
+    why: "Bean gắn `@Profile(\"default\")` không còn được đăng ký khi có bất kỳ profile nào bật, ví dụ sau khi ai đó thêm `spring.profiles.active=metrics`, và khởi động lỗi vì thiếu bean."
+    fix: "Dùng phủ định kiểu `@Profile(\"!prod\")`, hoặc một bean không có profile cộng `@ConditionalOnMissingBean` trong auto-configuration, thay vì dựa vào `default`."
+    code: profiles
+  - title: "@ConditionalOnMissingBean trong cấu hình của bạn"
+    why: "Nó chỉ thấy các định nghĩa đã đăng ký tới lúc đó; việc một lớp cấu hình khác đã được xử lý trước hay chưa phụ thuộc thứ tự quét, nên bean có thể được tạo hoặc không."
+    fix: "Dùng nó trong lớp auto-configuration, hoặc quyết định rõ ràng bằng thuộc tính hay `@Primary`."
+    code: bootConditions
+  - title: Dùng profile làm cờ tính năng
+    why: "Profile như `newCheckout` hay `customerA` nhân số tổ hợp môi trường lên, và bật một tính năng đòi hỏi đổi profile và khởi động lại ở mọi môi trường."
+    fix: "Dùng thuộc tính và `@ConditionalOnProperty` (hoặc cờ lúc chạy) cho tính năng; giữ profile cho môi trường."
+    code: bootConditions
+  - title: Bật profile từ file theo profile
+    why: "`spring.profiles.active` hay `spring.profiles.include` trong `application-dev.properties` không được phép: Spring Boot chỉ chấp nhận chúng trong tài liệu không theo profile."
+    fix: "Đặt chúng trong `application.properties`, trên dòng lệnh hoặc dưới dạng biến môi trường, hoặc dùng nhóm profile."
+    code: activation
+useCases:
+  - title: Hạ tầng theo môi trường
+    scenario: "File được lưu lên S3 trên production và vào thư mục cục bộ trên máy lập trình viên."
+    why: "Hai phương thức `@Bean` với `@Profile(\"prod\")` và `@Profile(\"!prod\")` cho ra đúng `FileStorage`, và các service inject nó không thay đổi."
+    code: profiles
+  - title: Triển khai tính năng dần dần
+    scenario: "Luồng thanh toán mới phải được bật theo từng môi trường mà không cần build mới."
+    why: "`@ConditionalOnProperty` đăng ký cài đặt mới hoặc cũ dựa trên một thuộc tính mà bộ phận vận hành có thể đặt."
+    code: bootConditions
+  - title: Mặc định của thư viện mà người dùng có thể thay
+    scenario: "Một thư viện dùng chung cung cấp `ObjectMapper` hoặc cache manager mặc định, nhưng service có thể định nghĩa cái của riêng mình."
+    why: "Auto-configuration với `@ConditionalOnClass` và `@ConditionalOnMissingBean` nhường chỗ ngay khi ứng dụng định nghĩa bean riêng."
+    code: bootConditions
+questions:
+  common:
+    - question: Spring profile là gì và bật chúng thế nào?
+      answer:
+        - "Profile là một tập định nghĩa bean có tên, chỉ được đăng ký khi profile bật: `@Profile` trên component, phương thức `@Bean` hoặc lớp `@Configuration`."
+        - "Bật bằng `spring.profiles.active` từ file thuộc tính, dòng lệnh, thuộc tính JVM hoặc biến môi trường `SPRING_PROFILES_ACTIVE`, bằng code với `setActiveProfiles()`, hoặc với `@ActiveProfiles` trong test."
+        - "Nhiều profile có thể bật cùng lúc; trong Spring Boot mỗi profile còn nạp file thuộc tính `application-{profile}` của nó."
+      code: activation
+    - question: Profile mặc định là gì?
+      answer:
+        - "Khi không có profile nào bật, profile tên `default` được bật, nên bean gắn `@Profile(\"default\")` được đăng ký."
+        - "Ngay khi bất kỳ profile nào được bật, profile mặc định không còn áp dụng."
+        - "Tên của profile mặc định có thể đổi bằng `spring.profiles.default`."
+      code: profiles
+    - question: "@Conditional là gì, và nó liên quan gì tới @Profile?"
+      answer:
+        - "`@Conditional` chỉ đăng ký component hoặc `@Bean` nếu mọi lớp `Condition` được cho đều trả về `true` từ `matches(ConditionContext, AnnotatedTypeMetadata)`."
+        - "Điều kiện được kiểm tra ngay trước khi định nghĩa bean được đăng ký và có thể xem environment, classpath và các định nghĩa đã có."
+        - "Bản thân `@Profile` là một điều kiện (`ProfileCondition`), và các annotation `@ConditionalOn...` của Spring Boot được xây trên `@Conditional`."
+      code: customCondition
+    - question: Spring Boot cung cấp những annotation điều kiện nào?
+      answer:
+        - "Classpath: `@ConditionalOnClass` / `@ConditionalOnMissingClass`. Bean: `@ConditionalOnBean` / `@ConditionalOnMissingBean`."
+        - "Thuộc tính: `@ConditionalOnProperty`, với `havingValue` và `matchIfMissing` (mặc định false). Không có `havingValue` thì mọi giá trị trừ `false` đều khớp."
+        - "Khác: `@ConditionalOnWebApplication`, `@ConditionalOnResource`, `@ConditionalOnExpression`, `@ConditionalOnWarDeployment`."
+      code: bootConditions
+  deep:
+    - question: Vì sao @ConditionalOnMissingBean chỉ được khuyên dùng trong auto-configuration?
+      answer:
+        - "Nó được đánh giá dựa trên các định nghĩa bean đã đăng ký tới lúc đó, không phải tập cuối cùng."
+        - "Trong cấu hình của người dùng, việc bean cạnh tranh đã được đăng ký hay chưa phụ thuộc thứ tự xử lý các lớp cấu hình, nên kết quả có thể khác nhau giữa các môi trường."
+        - "Auto-configuration được đảm bảo xử lý sau mọi định nghĩa bean của người dùng, nên ở đó câu trả lời đáng tin cậy."
+      code: bootConditions
+    - question: Điều kiện được đánh giá khi nào, và một Condition được làm gì?
+      answer:
+        - "Trong lúc phân tích cấu hình và đăng ký định nghĩa bean, trước khi bean được tạo."
+        - "`Condition` có thể đọc `Environment`, class loader, tài nguyên và các định nghĩa bean đã đăng ký. Javadoc nói nó phải tuân theo cùng giới hạn như `BeanFactoryPostProcessor` và không bao giờ tương tác với instance bean."
+        - "`ConfigurationCondition` có thể chọn giai đoạn: `PARSE_CONFIGURATION` (bỏ qua cả lớp `@Configuration`) hoặc `REGISTER_BEAN` (quyết định cho từng bean, sau khi mọi lớp cấu hình đã được phân tích)."
+      code: customCondition
+    - question: Có nên dùng profile làm cờ tính năng không?
+      answer:
+        - "Profile dành cho môi trường. Dùng chúng cho tính năng làm nhân số tổ hợp (`prod,newCheckout,customerA`) và trộn việc triển khai với hành vi."
+        - "Thuộc tính với `@ConditionalOnProperty` rõ ràng hơn cho công tắc lúc khởi động, và thư viện feature flag cho công tắc thay đổi lúc chạy."
+        - "Giữ tên profile ít và ổn định, như `dev`, `test` và `prod`, có thể kèm nhóm profile."
+      code: bootConditions
+    - question: "Điều gì xảy ra với @Profile trên các phương thức @Bean overload?"
+      answer:
+        - "Các phương thức `@Bean` overload định nghĩa một bean, và Spring chọn overload lúc tạo giống như chọn constructor."
+        - "Tài liệu tham khảo nói điều kiện `@Profile` phải giống nhau trên mọi overload; nếu khác nhau, chỉ điều kiện trên khai báo đầu tiên được tính."
+        - "Để có một tên bean với các profile khác nhau, dùng các phương thức có tên Java khác nhau và cùng `@Bean(\"name\")`."

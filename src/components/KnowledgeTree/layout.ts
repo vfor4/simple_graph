@@ -56,6 +56,10 @@ export const compactTreeWidth = (leaf: boolean) => canvasWidth(COMPACT, leaf) + 
 /** Width of the tree column in list view while a lesson is open (the list becomes a sidebar). */
 export const OUTLINE_SIDEBAR_WIDTH = 360
 
+/** Number of `.branch-<n>` color classes in NodeCard.css / TopicOutline.css; top-level topics cycle through them. */
+const BRANCH_COLORS = 5
+export const branchColor = (index: number) => index % BRANCH_COLORS
+
 const LABEL_SPACE = 34
 const MIN_HEIGHT = 430
 
@@ -91,7 +95,7 @@ export function layoutFocus(root: TreeNode, focusId: string, compact = false) {
   const pathTop = focusY - pathBlock
   const childTop = centerY - stackHeight('child', children.length) / 2
 
-  const branch = trail[1] ? (root.children ?? []).indexOf(trail[1]) : -1
+  const branch = trail[1] ? branchColor((root.children ?? []).indexOf(trail[1])) : -1
   const place = (node: TreeNode, role: Role, y: number, parentId?: string, nodeBranch = branch): PlacedNode => ({
     node, role, parentId, x: columnX[role], y, ...m.size[role], branch: node === root ? -1 : nodeBranch, hidden: 0,
   })
@@ -99,7 +103,7 @@ export function layoutFocus(root: TreeNode, focusId: string, compact = false) {
   const nodes = [
     ...ancestors.map((node, i) => place(node, 'path', pathTop + i * (m.size.path.height + m.gap.path), ancestors[i - 1]?.id)),
     place(focus, 'focus', focusY, ancestors[ancestors.length - 1]?.id),
-    ...children.map((node, i) => place(node, 'child', childTop + i * (m.size.child.height + m.gap.child), focus.id, focus === root ? i : branch)),
+    ...children.map((node, i) => place(node, 'child', childTop + i * (m.size.child.height + m.gap.child), focus.id, focus === root ? branchColor(i) : branch)),
   ]
   return { nodes, focus, width, height, labelY: m.pad / 2, columnX }
 }
@@ -128,7 +132,7 @@ export function layoutMap(root: TreeNode, expanded: ReadonlySet<string>) {
     }
     nodes.push(placed)
     if (shown.length) {
-      const centers = shown.map((child, i) => visit(child, depth + 1, depth === 0 ? i : branch, node.id))
+      const centers = shown.map((child, i) => visit(child, depth + 1, depth === 0 ? branchColor(i) : branch, node.id))
       placed.y = (centers[0] + centers[centers.length - 1]) / 2 - MAP.height / 2
     } else {
       placed.y = cursor

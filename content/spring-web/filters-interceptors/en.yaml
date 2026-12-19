@@ -1,0 +1,102 @@
+# English text. Format: content/schema/lesson.schema.json
+title: Filters and Interceptors
+description: "Running code around every request: servlet filters, Spring MVC interceptors, and how to choose between them."
+reminder: "A servlet `Filter` wraps the whole request, before and after the `DispatcherServlet`, and sees everything, including security, static files and errors. A `HandlerInterceptor` runs inside Spring MVC with `preHandle`, `postHandle` and `afterCompletion`, and knows which handler method runs. Extend `OncePerRequestFilter`, set order explicitly, and clean up thread-local state in `finally`."
+explanation:
+  intro: "Cross-cutting HTTP concerns, such as correlation ids, authentication, request logging, tenant resolution and timing, should not be repeated in every controller. Spring gives you two hooks on the request path; the difference is where they sit."
+  details:
+    - "Filters belong to the Servlet API. Each one calls `chain.doFilter(request, response)` to continue, so code before the call runs on the way in and code after it on the way out. A filter can stop the request, replace the request or response with a wrapper, and it runs for every dispatch type it is registered for."
+    - "In Spring Boot, every `Filter` bean is registered automatically for all URLs. Use `@Order` or a `FilterRegistrationBean` (URL patterns, order, enabled) to control it. Spring Security is itself one filter (`DelegatingFilterProxy` → `FilterChainProxy`) at order -100, so your filter's order decides whether it runs before or after authentication."
+    - "`OncePerRequestFilter` guarantees one execution per request, even when the request is forwarded or re-dispatched, for example to `/error` or for async processing. Most custom filters should extend it."
+    - "Interceptors belong to Spring MVC and run only for requests mapped to a handler. `preHandle` runs before the handler and can return `false` to stop; `postHandle` runs after a successful handler call; `afterCompletion` always runs at the end, with the exception if there was one. They receive the `HandlerMethod`, so they can read annotations on the controller method."
+    - "The request body is an input stream that can be read only once. To log it, wrap the request in `ContentCachingRequestWrapper`, which keeps a copy as the controller reads it; the copy is available after `chain.doFilter` returns."
+  rules:
+    - "Filter for anything that must cover every request or must run before security; interceptor for anything that needs the handler method."
+    - "Always clean up `ThreadLocal` and MDC values in `finally`: container threads are reused."
+    - "Set the order of every filter explicitly; relative to Spring Security's -100 if it matters."
+    - "Never read the raw input stream in a filter; use a caching wrapper and read after the chain."
+  takeaways:
+    - "Use `afterCompletion`, not `postHandle`, for timing and cleanup, because `postHandle` is skipped on exceptions."
+    - "Use AOP for concerns at the service level; filters and interceptors are for HTTP concerns."
+    - "Exceptions in filters bypass `@ControllerAdvice`; write the error response in the filter."
+  note: "A filter declared as a `@Bean` and also added to Spring Security with `addFilterBefore` runs twice: once in the servlet chain and once in the security chain. Disable the servlet registration with `FilterRegistrationBean.setEnabled(false)`."
+examples:
+  - title: A correlation id filter
+    description: "Read or create an id, put it in the MDC and the response, and always clean up."
+    code: correlationIdFilter
+  - title: A timing interceptor
+    description: "The three callbacks, reading an annotation on the handler, and registering for a path."
+    code: timingInterceptor
+  - title: Logging request and response bodies
+    description: "Why reading the stream breaks the controller, and the caching wrappers that fix it."
+    code: cachingBody
+pitfalls:
+  - title: Reading the body in a filter
+    why: "The input stream can be read only once. A filter that reads it leaves nothing for `@RequestBody`, and the controller fails with \"Required request body is missing\"."
+    fix: "Wrap the request in `ContentCachingRequestWrapper` and read the cached bytes after `chain.doFilter`; with the response wrapper, call `copyBodyToResponse()`."
+    code: cachingBody
+  - title: A filter that runs twice
+    why: "Boot registers every `Filter` bean in the servlet chain; adding the same bean to Spring Security runs it again. Filters not based on `OncePerRequestFilter` also run again on error and async dispatches."
+    fix: "Disable the servlet registration for filters that belong to Security, and extend `OncePerRequestFilter`."
+    code: registration
+  - title: Leaking MDC or ThreadLocal values
+    why: "Container threads serve many requests. A value set and not removed appears in the logs or security context of the next request on that thread."
+    fix: "Set it in a filter and remove it in `finally`."
+    code: correlationIdFilter
+useCases:
+  - title: Correlation ids for distributed logs
+    scenario: "A request crosses several services, and support needs every log line that belongs to it."
+    why: "A filter at the highest priority sets the id before anything logs, and forwards it in the response and outgoing calls."
+    code: correlationIdFilter
+  - title: Per-endpoint rules from annotations
+    scenario: "Some endpoints are marked `@AdminOnly` or `@RateLimited`."
+    why: "An interceptor receives the `HandlerMethod` and can read the annotation; a filter does not know which method will run."
+    code: timingInterceptor
+  - title: Auditing request bodies
+    scenario: "Payment requests must be stored for audit."
+    why: "A filter with caching wrappers sees the exact bytes received and sent, without changing controllers."
+    code: cachingBody
+questions:
+  common:
+    - question: What is the difference between a filter and an interceptor?
+      answer:
+        - "A filter is part of the Servlet API, wraps the whole request outside Spring MVC, and runs for everything, including static resources and security."
+        - "An interceptor is part of Spring MVC, runs only for mapped handlers, and receives the handler, so it can use the method's annotations."
+        - "A filter can replace the request and response objects; an interceptor cannot."
+      code: timingInterceptor
+    - question: Where would you implement a correlation id, authentication and request timing?
+      answer:
+        - "Correlation id: a filter with the highest priority, so every later log line has it."
+        - "Authentication: Spring Security, which is a filter chain."
+        - "Timing per endpoint: an interceptor's `preHandle` and `afterCompletion`, or Micrometer's built-in HTTP metrics."
+      code: correlationIdFilter
+    - question: How do you control the order of filters?
+      answer:
+        - "`@Order` or `Ordered` on the filter bean, or `FilterRegistrationBean.setOrder`; a lower value runs first."
+        - "Spring Security's filter chain is registered at -100, so choose a value relative to it."
+        - "Interceptors run in the order they are added in `addInterceptors`."
+      code: registration
+    - question: What is OncePerRequestFilter for?
+      answer:
+        - "A request can pass the filter chain several times: forwards, error dispatches to `/error`, async dispatches."
+        - "`OncePerRequestFilter` marks the request with an attribute and skips itself on later dispatches, so its logic runs once."
+      code: correlationIdFilter
+  deep:
+    - question: Why does reading the request body in a filter break the controller?
+      answer:
+        - "The servlet input stream is consumed as it is read and cannot be rewound."
+        - "Afterwards, the message converter finds an empty stream, and `@RequestBody` fails with 400."
+        - "`ContentCachingRequestWrapper` copies bytes as the controller reads them; read the copy after `chain.doFilter`."
+      code: cachingBody
+    - question: When is postHandle not called, and what should you use instead?
+      answer:
+        - "It is not called when the handler throws an exception or when `preHandle` returns `false`."
+        - "`afterCompletion` runs whenever `preHandle` returned `true`, with the exception as a parameter, so use it for cleanup and timing."
+        - "For `@ResponseBody` methods, `postHandle` is also too late to change the response."
+      code: timingInterceptor
+    - question: Why might a custom JWT filter run twice per request?
+      answer:
+        - "Declared as a bean, it is registered by Spring Boot in the servlet filter chain for all URLs."
+        - "Added to the `SecurityFilterChain` with `addFilterBefore`, it runs again inside Spring Security's chain."
+        - "Fix it with a `FilterRegistrationBean` that has `setEnabled(false)`, or by not making it a bean."
+      code: registration

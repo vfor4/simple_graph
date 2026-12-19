@@ -1,0 +1,98 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: Xử lý exception toàn cục
+description: "Biến exception thành HTTP response lỗi thống nhất với @ExceptionHandler, @ControllerAdvice và ProblemDetail."
+reminder: "Phương thức `@ExceptionHandler` ánh xạ exception sang response; đặt trong controller thì áp dụng cho controller đó, đặt trong `@ControllerAdvice` thì cho mọi controller. Kế thừa `ResponseEntityExceptionHandler` để xử lý cả các exception của chính Spring MVC, và trả về `ProblemDetail` (RFC 9457) làm body lỗi chuẩn. Exception ném trong filter không bao giờ tới các handler này."
+explanation:
+  intro: "Không có chiến lược, mỗi controller bắt exception theo cách riêng và client nhận đủ loại định dạng và status code. Spring MVC cho phép service ném exception có ý nghĩa và ánh xạ chúng sang HTTP response ở một chỗ, sau khi phương thức handler thất bại."
+  details:
+    - "Khi handler ném exception, `DispatcherServlet` hỏi các `HandlerExceptionResolver`. Cái đầu tiên là `ExceptionHandlerExceptionResolver`: nó tìm `@ExceptionHandler` trong chính lớp controller, rồi trong các bean `@ControllerAdvice` theo `@Order`. Trong một lớp, handler cho kiểu exception gần nhất sẽ thắng."
+    - "`@RestControllerAdvice` là `@ControllerAdvice` cộng `@ResponseBody`. Có thể giới hạn nó bằng `basePackages`, `assignableTypes` hoặc `annotations`. Phương thức `@ExceptionHandler` có thể nhận exception, request và `Locale`, và trả về DTO, `ResponseEntity` hoặc `ProblemDetail`."
+    - "`ProblemDetail` là mô hình của Spring cho RFC 9457 (thay thế RFC 7807): `type`, `title`, `status`, `detail`, `instance`, cộng các thuộc tính tùy chỉnh, gửi dạng `application/problem+json`. Các exception `ErrorResponse` (như `ResponseStatusException` và `ErrorResponseException`) mang sẵn một `ProblemDetail`."
+    - "`ResponseEntityExceptionHandler` là lớp cơ sở có handler cho mọi exception của Spring MVC (thiếu tham số, body không đọc được, method không được phép, validation, ...). Kế thừa nó giữ đúng mã 4xx của chúng trong khi bạn override những cái muốn thay đổi. Spring Boot cũng có thể bật nó toàn cục với `spring.mvc.problemdetails.enabled=true`."
+    - "Mọi thứ không được xử lý đi tới servlet container; Spring Boot khi đó forward sang `/error`, nơi `BasicErrorController` ghi JSON mặc định. Exception từ filter, kể cả của Spring Security, cũng kết thúc ở đó."
+  rules:
+    - "Ánh xạ exception sang HTTP trong một advice; service ném exception nghiệp vụ và không biết gì về status code."
+    - "Giữ một handler bắt tất cả cho `Exception`, nhưng cho nó độ ưu tiên thấp nhất và ghi stack trace ở đó."
+    - "Không bao giờ gửi stack trace hay thông báo nội bộ cho client."
+    - "Dùng một định dạng lỗi, tốt nhất là `ProblemDetail`, cho mọi lỗi, kể cả validation và 404."
+  takeaways:
+    - "Kế thừa `ResponseEntityExceptionHandler` để handler bắt tất cả không biến 400 và 405 thành 500."
+    - "Trả về lỗi theo trường của validation dưới dạng một thuộc tính của problem."
+    - "Ghi log 5xx ở mức error và 4xx ở mức thấp hơn; 4xx là lỗi của client, không phải sự cố."
+  note: "`@ResponseStatus` trên lớp exception và `ResponseStatusException` ổn cho ứng dụng nhỏ. Trong ứng dụng lớn, exception nghiệp vụ thuần được ánh xạ trong một advice giúp tầng nghiệp vụ độc lập với tầng web."
+examples:
+  - title: Handler toàn cục với ProblemDetail
+    description: "Exception nghiệp vụ ánh xạ sang 404 và 409, cộng một handler bắt tất cả ghi log và ẩn chi tiết."
+    code: globalHandler
+  - title: Định dạng ProblemDetail
+    description: "Các trường của RFC 9457, bật nó trong Spring Boot, và thêm lỗi theo trường."
+    code: problemDetail
+  - title: Bốn cách đặt status lỗi
+    description: "`@ResponseStatus`, `ResponseStatusException`, `ErrorResponseException` và một advice."
+    code: statusOptions
+pitfalls:
+  - title: Handler bắt tất cả trong advice có độ ưu tiên cao hơn
+    why: "Spring chọn advice đầu tiên (theo `@Order`) có bất kỳ handler nào khớp, rồi mới chọn kiểu gần nhất bên trong. Một handler `Exception` chung trong advice đứng trước che mọi handler cụ thể trong các advice sau."
+    fix: "Đặt handler bắt tất cả vào advice có độ ưu tiên thấp nhất, hoặc giữ handler chung và cụ thể trong cùng một lớp."
+    code: handlerOrder
+  - title: Biến lỗi của client thành 500
+    why: "Một `@ExceptionHandler(Exception.class)` luôn trả về 500 cũng bắt `HttpRequestMethodNotSupportedException`, `HttpMessageNotReadableException` và các exception 4xx khác, vì advice chạy trước resolver mặc định của Spring."
+    fix: "Kế thừa `ResponseEntityExceptionHandler`, hoặc xử lý exception `ErrorResponse` bằng chính status của chúng."
+    code: globalHandler
+  - title: Mong advice xử lý lỗi của filter
+    why: "Filter, kể cả Spring Security, chạy trước `DispatcherServlet`, nên exception của chúng đi tới `/error` và dùng định dạng của Spring Boot, không phải của bạn."
+    fix: "Ghi response lỗi ngay trong filter (hoặc `AuthenticationEntryPoint` và `AccessDeniedHandler` của Security), hoặc ủy quyền cho một bean `HandlerExceptionResolver`."
+    code: statusOptions
+useCases:
+  - title: Một định dạng lỗi cho ứng dụng di động
+    scenario: "Ứng dụng di động hiển thị thông báo cho mọi request thất bại và cần một cấu trúc dễ đoán."
+    why: "Một advice duy nhất trả về `ProblemDetail` cho mọi lỗi cùng các trường, kể cả lỗi validation."
+    code: problemDetail
+  - title: Lỗi nghiệp vụ kèm dữ liệu
+    scenario: "Khi hết hàng, client cần SKU và số lượng còn lại để cập nhật giỏ."
+    why: "Thuộc tính tùy chỉnh trên `ProblemDetail` mang dữ liệu có cấu trúc bên cạnh các trường chuẩn."
+    code: globalHandler
+questions:
+  common:
+    - question: Làm sao xử lý exception toàn cục trong Spring MVC?
+      answer:
+        - "Tạo lớp `@RestControllerAdvice` với các phương thức `@ExceptionHandler`, mỗi cái ánh xạ kiểu exception sang một response."
+        - "Nó áp dụng cho mọi controller; handler bên trong controller chỉ áp dụng ở đó và được thử trước."
+        - "Kế thừa `ResponseEntityExceptionHandler` để giữ response đúng cho các exception của chính Spring MVC."
+      code: globalHandler
+    - question: ProblemDetail là gì?
+      answer:
+        - "Cách Spring biểu diễn Problem Details theo RFC 9457: `type`, `title`, `status`, `detail`, `instance` và thuộc tính tùy chỉnh."
+        - "Nó được gửi dạng `application/problem+json` và có thể trả về trực tiếp từ handler hoặc đi kèm exception `ErrorResponse`."
+        - "`spring.mvc.problemdetails.enabled=true` khiến Spring Boot dùng nó cho các exception của Spring MVC."
+      code: problemDetail
+    - question: "@ResponseStatus, ResponseStatusException và @ExceptionHandler khác nhau thế nào?"
+      answer:
+        - "`@ResponseStatus` trên lớp exception cố định status của nó; đơn giản, nhưng lớp nghiệp vụ giờ biết về HTTP."
+        - "`ResponseStatusException` được ném kèm status và lý do ngay tại chỗ gọi; nhanh, nhưng rải mã HTTP khắp code."
+        - "`@ExceptionHandler` trong advice ánh xạ exception tập trung và có thể tạo bất kỳ response nào."
+      code: statusOptions
+    - question: Handler nào được dùng khi nhiều handler cùng khớp một exception?
+      answer:
+        - "Handler trong controller ném exception được thử trước; sau đó các advice theo thứ tự `@Order`."
+        - "Advice đầu tiên có handler khớp sẽ thắng, và bên trong nó là handler cho lớp cha gần nhất của exception."
+      code: handlerOrder
+  deep:
+    - question: Vì sao @ControllerAdvice không bắt exception từ filter hay Spring Security?
+      answer:
+        - "Handler của advice được gọi bởi `ExceptionHandlerExceptionResolver` bên trong `DispatcherServlet`, còn filter chạy trước nó."
+        - "Exception của chúng đi tới container, nơi forward sang `/error`."
+        - "Xử lý chúng trong filter, trong `AuthenticationEntryPoint` và `AccessDeniedHandler` của Security, hoặc gọi một `HandlerExceptionResolver` từ filter."
+      code: statusOptions
+    - question: Nên trả về lỗi validation thế nào?
+      answer:
+        - "Dạng 400 với một mục cho mỗi trường: tên trường, thông báo và tùy chọn giá trị bị từ chối."
+        - "Override `handleMethodArgumentNotValid` (và `handleHandlerMethodValidationException` cho tham số) rồi thêm danh sách làm thuộc tính của `ProblemDetail`."
+        - "Giữ thông báo hướng tới người dùng và dịch được; không bao giờ chứa tên lớp nội bộ."
+      code: problemDetail
+    - question: Làm sao để xử lý lỗi không làm lộ thông tin?
+      answer:
+        - "Trả về thông báo chung cho 5xx và ghi log chi tiết kèm correlation id, cũng gửi id đó cho client."
+        - "Giữ mặc định của Spring Boot `server.error.include-stacktrace=never` và tắt `include-message` trên production."
+        - "Dùng cùng một response cho \"không tìm thấy\" và \"không được phép\" khi việc lộ sự tồn tại là rủi ro."
+      code: globalHandler

@@ -1,0 +1,111 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: ApplicationContext và quá trình khởi động container
+description: Container làm gì từ lúc khởi động tới lúc phục vụ, và cách móc vào lúc khởi động và tắt.
+reminder: "`ApplicationContext` là container: nó đọc định nghĩa bean, chạy các `BeanFactoryPostProcessor` trên chúng, đăng ký các `BeanPostProcessor`, tạo mọi singleton không lazy, khởi động các bean `SmartLifecycle` và phát `ContextRefreshedEvent`. Khi đóng, nó phát `ContextClosedEvent`, dừng các bean lifecycle và hủy singleton. Code cần cả ứng dụng nên chạy sau khi refresh, không phải trong constructor hay `@PostConstruct`."
+explanation:
+  intro: "`ApplicationContext` mở rộng `BeanFactory` với mọi thứ ứng dụng cần: tự động đăng ký post-processor, sự kiện, đa ngôn ngữ và nạp tài nguyên. Phương thức `refresh()` của nó biến cấu hình thành các đối tượng đang chạy theo một thứ tự cố định, và hiểu thứ tự đó giải thích phần lớn những bất ngờ khi khởi động."
+  details:
+    - "Định nghĩa đi trước. Các `BeanFactoryPostProcessor` chạy trước khi có bất kỳ bean thông thường nào; quan trọng nhất là `ConfigurationClassPostProcessor`, xử lý lớp `@Configuration`, `@ComponentScan`, `@Import`, phương thức `@Bean` và các điều kiện. Sau đó các `BeanPostProcessor` được tạo, để chúng xử lý được mọi bean tạo sau chúng."
+    - "Tiếp theo, bộ phát sự kiện (multicaster) và listener được thiết lập, `onRefresh()` cho lớp con làm phần việc của mình (Spring Boot tạo web server nhúng ở đây), và mọi singleton không lazy được khởi tạo: constructor, inject, `@PostConstruct` và tạo proxy, từng bean một. Khi tất cả đã tồn tại, `SmartInitializingSingleton.afterSingletonsInstantiated()` được gọi."
+    - "Cuối cùng, `finishRefresh()` khởi động các bean `Lifecycle` tự khởi động (`SmartLifecycle` với `isAutoStartup()`), theo thứ tự phase, thấp nhất trước, và phát `ContextRefreshedEvent`. Trong Spring Boot, web server bắt đầu nhận request ở bước này, rồi các bean `ApplicationRunner` và `CommandLineRunner` chạy và `ApplicationReadyEvent` được phát."
+    - "`@PostConstruct` và các init method khác chạy bên trong khóa tạo singleton của container. Tài liệu tham khảo cảnh báo rằng đụng tới bean khác hoặc làm việc lâu ở đó có nguy cơ deadlock khi khởi tạo; việc cần bean khác nên đặt trong `SmartInitializingSingleton`, một listener của `ContextRefreshedEvent`, hoặc một `ApplicationRunner`."
+    - "Tắt là quá trình ngược lại: `close()` phát `ContextClosedEvent`, dừng các bean lifecycle với phase cao nhất trước (mỗi phase có timeout, mặc định 30 giây), rồi hủy singleton, bean phụ thuộc trước. Trong chương trình Java thuần, hãy gọi `registerShutdownHook()` để việc này xảy ra khi JVM thoát; Spring Boot tự đăng ký hook."
+    - "Context có thể tạo thành cây phân cấp: context con thấy bean của context cha, nhưng không có chiều ngược lại. Spring MVC kiểu cũ dùng một root context cho service và một context con cho mỗi `DispatcherServlet` chứa bean web. Post-processor chỉ áp dụng trong context của chính nó."
+  rules:
+    - "Giữ constructor và `@PostConstruct` ngắn gọn: chỉ kiểm tra và chuẩn bị chính bean này."
+    - "Chạy việc khởi động cần bean khác sau khi refresh: `ApplicationRunner`, `ApplicationReadyEvent` hoặc `SmartInitializingSingleton`."
+    - "Dùng `SmartLifecycle` cho thành phần cần được khởi động và dừng, như consumer tin nhắn hoặc scheduler, và chọn phase sao cho chúng khởi động sau những gì chúng dùng."
+    - "Đảm bảo context được đóng khi thoát, nếu không destroy callback và việc dừng nhẹ nhàng sẽ không bao giờ chạy."
+  takeaways:
+    - "Thứ tự khởi động: định nghĩa, bean post-processor, singleton, khởi động lifecycle, sự kiện refreshed."
+    - "Exception ở bất kỳ đâu trong `refresh()` sẽ hủy các bean đã tạo và làm khởi động thất bại, nên cấu hình sai lộ ra ngay."
+    - "`ContextRefreshedEvent` có thể được phát nhiều lần nếu context hỗ trợ refresh lại; `ApplicationReadyEvent` là tín hiệu một lần mỗi lần chạy của Spring Boot."
+  note: "Trong Spring Boot, `SpringApplication.run()` tạo context, chuẩn bị `Environment` từ thuộc tính và profile, gọi `refresh()`, rồi gọi các runner. Các sự kiện `ApplicationStartedEvent` (sau refresh) và `ApplicationReadyEvent` (sau các runner) là phần bổ sung của Boot; Spring thuần chỉ có các sự kiện của context."
+examples:
+  - title: refresh() làm gì
+    description: Các bước của `AbstractApplicationContext.refresh()`, đã được đơn giản hóa.
+    code: refreshSteps
+  - title: Thứ tự các hook khởi động
+    description: "`@PostConstruct`, `SmartInitializingSingleton`, `ContextRefreshedEvent`, `ApplicationRunner` và `ApplicationReadyEvent`."
+    code: startupHooks
+  - title: Thành phần có khởi động và dừng
+    description: "`SmartLifecycle` khởi động một consumer hàng đợi sau khi mọi bean đã tồn tại và dừng nó trước khi chúng bị hủy."
+    code: smartLifecycle
+  - title: Tắt ứng dụng
+    description: "`registerShutdownHook()` và `close()` làm gì, từng bước."
+    code: shutdown
+pitfalls:
+  - title: Việc nặng trong @PostConstruct
+    why: "Nó chạy trong lúc tạo bean, bên trong khóa tạo singleton và trước khi có proxy: gọi bean khác có thể kích hoạt việc tạo chúng, `@Transactional` và `@Async` không có tác dụng, và việc chậm chặn quá trình khởi động của mọi thứ khác."
+    fix: "Chuyển nó sang `SmartInitializingSingleton`, một `ApplicationRunner` hoặc một listener của `ApplicationReadyEvent`, và gọi bean có proxy từ đó."
+    code: startupHooks
+  - title: Khởi động luồng quá sớm
+    why: "Consumer bắt đầu poll trong constructor hoặc `@PostConstruct` có thể nhận tin nhắn trước khi các bean nó dùng sẵn sàng, và không được dừng theo thứ tự khi tắt."
+    fix: "Cài đặt `SmartLifecycle`: `start()` chạy sau khi mọi singleton tồn tại, và `stop()` chạy trước khi bất kỳ bean nào bị hủy."
+    code: smartLifecycle
+  - title: Context không bao giờ được đóng
+    why: "Chương trình độc lập tạo context rồi thoát không bao giờ gọi `close()`, nên `@PreDestroy`, việc đóng connection pool và `stop()` của lifecycle không bao giờ chạy."
+    fix: "Gọi `registerShutdownHook()` hoặc dùng try-with-resources trên context; Spring Boot làm việc này cho bạn. Nhớ rằng `kill -9` bỏ qua mọi hook."
+    code: shutdown
+useCases:
+  - title: Nạp dữ liệu tham chiếu lúc khởi động
+    scenario: "Mã quốc gia và thuế suất phải được nạp từ cơ sở dữ liệu trước khi service nhận traffic."
+    why: "`ApplicationRunner` chạy sau khi mọi bean, kể cả proxy transaction, đã sẵn sàng, nên có thể gọi service `@Transactional` bình thường."
+    code: startupHooks
+  - title: Consumer tin nhắn
+    scenario: "Một poller Kafka hoặc SQS chỉ được khởi động khi ứng dụng sẵn sàng và phải dừng trước khi pool cơ sở dữ liệu đóng."
+    why: "Các phase của `SmartLifecycle` cho thứ tự khởi động và dừng xác định so với phần còn lại của context."
+    code: smartLifecycle
+  - title: Tắt nhẹ nhàng trong container
+    scenario: "Kubernetes gửi SIGTERM trước khi dừng một pod."
+    why: "Shutdown hook đóng context: bean lifecycle dừng, việc đang làm có thể hoàn tất, và pool được đóng bởi destroy method của chúng."
+    code: shutdown
+questions:
+  common:
+    - question: Điều gì xảy ra khi ApplicationContext khởi động?
+      answer:
+        - "Nó nạp định nghĩa bean, rồi chạy các `BeanFactoryPostProcessor` trên chúng; `ConfigurationClassPostProcessor` xử lý `@Configuration`, scanning, `@Import` và `@Bean` ở đây."
+        - "Nó đăng ký các `BeanPostProcessor`, thiết lập sự kiện và message, và tạo mọi singleton không lazy cùng phụ thuộc, init callback và proxy của chúng."
+        - "Cuối cùng nó khởi động các bean `Lifecycle` tự khởi động theo phase và phát `ContextRefreshedEvent`."
+      code: refreshSteps
+    - question: Làm sao chạy code khi ứng dụng đã khởi động xong?
+      answer:
+        - "Trong Spring Boot: một bean `ApplicationRunner` hoặc `CommandLineRunner`, hoặc một listener của `ApplicationReadyEvent`. Cả hai chạy sau khi context đã refresh xong."
+        - "Trong Spring thuần: một listener của `ContextRefreshedEvent`, hoặc `SmartInitializingSingleton.afterSingletonsInstantiated()`."
+        - "`@PostConstruct` chạy sớm hơn, trong lúc chính bean đó đang được tạo, nên phù hợp để kiểm tra bean này, không phải cho việc dùng bean khác hay proxy."
+      code: startupHooks
+    - question: BeanFactory và ApplicationContext khác nhau thế nào?
+      answer:
+        - "`BeanFactory` tạo và nối bean khi được yêu cầu; post-processor phải được đăng ký thủ công."
+        - "`ApplicationContext` mở rộng nó, thêm việc tự nhận diện bean `BeanPostProcessor` và `BeanFactoryPostProcessor`, quản lý lifecycle, sự kiện, `MessageSource` và nạp tài nguyên."
+        - "Nó còn tạo singleton ngay lúc khởi động. Tài liệu tham khảo khuyên dùng `ApplicationContext` trừ khi có lý do chính đáng."
+    - question: Điều gì xảy ra khi context bị đóng?
+      answer:
+        - "`ContextClosedEvent` được phát, rồi các bean `Lifecycle` bị dừng, phase cao nhất trước."
+        - "Singleton bị hủy, bean phụ thuộc trước phụ thuộc của nó: `@PreDestroy`, `DisposableBean.destroy()`, rồi destroy method."
+        - "Bean prototype không bị container hủy. Context đã đóng không thể refresh lại."
+      code: shutdown
+  deep:
+    - question: Vì sao việc nặng trong @PostConstruct có thể gây vấn đề?
+      answer:
+        - "Init method chạy trong khóa tạo singleton của container; tài liệu tham khảo cảnh báo truy cập bean khác ở đó có nguy cơ deadlock khi khởi tạo, nhất là khi có nhiều luồng."
+        - "Bean chưa được bọc trong proxy, nên `@Transactional`, `@Async` hay `@Cacheable` trên phương thức của chính nó không có tác dụng."
+        - "Nó còn làm chậm việc tạo mọi bean sau nó; tài liệu gợi ý dùng `SmartInitializingSingleton` hoặc listener của `ContextRefreshedEvent` cho việc như vậy."
+      code: startupHooks
+    - question: Lifecycle và SmartLifecycle dùng để làm gì?
+      answer:
+        - "Chúng mô hình hóa thành phần có trạng thái chạy: `start()`, `stop()` và `isRunning()`."
+        - "`SmartLifecycle` thêm `isAutoStartup()` (khởi động trong lúc refresh), `getPhase()` (phase thấp nhất khởi động trước và dừng sau cùng) và `stop(Runnable)` để dừng bất đồng bộ."
+        - "Spring dùng nó cho những thứ như web server nhúng và message listener container, để chúng khởi động sau khi mọi bean tồn tại và dừng trước khi bean bị hủy."
+      code: smartLifecycle
+    - question: Cây phân cấp context cha-con hoạt động thế nào?
+      answer:
+        - "Context con có thể inject bean từ context cha; context cha không thấy bean của con."
+        - "Spring MVC kiểu cũ có root context cho service và repository, và một context con cho mỗi `DispatcherServlet` chứa controller."
+        - "Post-processor, kể cả cái tạo proxy AOP, chỉ xử lý bean trong context của chính nó, đó là lý do aspect khai báo ở một context không áp dụng cho bean của context khác."
+    - question: Các callback khởi động của ứng dụng Spring Boot chạy theo thứ tự nào?
+      answer:
+        - "Trong lúc refresh: `@PostConstruct` của từng bean khi nó được tạo, rồi `SmartInitializingSingleton` khi mọi singleton đã tồn tại."
+        - "Cuối refresh: `SmartLifecycle.start()` (web server khởi động ở đây) và `ContextRefreshedEvent`."
+        - "Sau refresh: `ApplicationStartedEvent`, rồi `ApplicationRunner` và `CommandLineRunner`, rồi `ApplicationReadyEvent`."
+      code: startupHooks

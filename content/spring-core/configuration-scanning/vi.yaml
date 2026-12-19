@@ -1,0 +1,115 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: Cấu hình và component scanning
+description: Cách Spring tìm bean của bạn, đặt tên cho chúng và quyết định khi nào tạo chúng.
+reminder: "Bean đến từ hai nguồn: component scanning đăng ký các lớp gắn `@Component` hoặc một stereotype (`@Service`, `@Repository`, `@Controller`) nằm trong các package được quét, và lớp `@Configuration` khai báo bean trong phương thức `@Bean`. Trong Spring Boot, `@SpringBootApplication` quét package của lớp main và mọi package bên dưới. Tên mặc định của bean là tên lớp với chữ cái đầu viết thường."
+explanation:
+  intro: "Trước khi container nối được gì, nó cần các định nghĩa bean (bean definition): tạo những lớp nào, với tên nào và thiết lập ra sao. Annotation thay thế các file XML từng phải liệt kê từng bean."
+  details:
+    - "`@ComponentScan` (hoặc `<context:component-scan>` trong XML) tìm trong các base package những lớp gắn `@Component`, kể cả các annotation mang `@Component` làm meta-annotation: `@Service`, `@Repository`, `@Controller`, `@Configuration` và annotation của riêng bạn. Bộ lọc (`includeFilters`, `excludeFilters`; kiểu annotation, assignable, aspectj, regex, custom) tinh chỉnh kết quả, và `useDefaultFilters = false` tắt việc nhận diện stereotype."
+    - "Với container, các stereotype đều là `@Component`, nhưng chúng ghi rõ tầng của lớp và một số thêm hành vi: `@Repository` cho phép exception từ tầng persistence được dịch sang hệ thống `DataAccessException` của Spring, và `@Controller` được Spring MVC nhận diện. `@RestController` là annotation ghép: `@Controller` cộng `@ResponseBody`."
+    - "`@SpringBootApplication` gộp `@SpringBootConfiguration`, `@EnableAutoConfiguration` và `@ComponentScan` không chỉ định package, nghĩa là package của lớp được gắn annotation và mọi thứ bên dưới. Lớp nằm ở package anh em hoặc package cha sẽ không được tìm thấy."
+    - "Tên bean: lớp được quét lấy tên đơn giản với chữ cái đầu viết thường (`OrderService` thành `orderService`), theo `java.beans.Introspector.decapitalize`, nên tên bắt đầu bằng hai chữ hoa như `URLShortener` giữ nguyên. Tên của phương thức `@Bean` là tên phương thức. Có thể đặt tên rõ ràng: `@Service(\"orders\")`, `@Bean(\"name\")`, hoặc nhiều tên (alias) dưới dạng mảng."
+    - "Singleton được tạo ngay khi context khởi động, nên lỗi cấu hình lộ ra lập tức. `@Lazy` trên phương thức `@Bean` hoặc component hoãn việc tạo tới lần dùng đầu tiên, `@Lazy` trên lớp `@Configuration` áp dụng cho mọi bean của nó, và `@Lazy` tại điểm inject sẽ inject một proxy, proxy này lấy bean ở lần gọi đầu. `@DependsOn` buộc các bean khác được khởi tạo trước (và, với singleton, bị hủy sau) khi không có phụ thuộc trực tiếp nào thể hiện điều đó."
+    - "`@Import` kéo các lớp `@Configuration` khác, hoặc lớp component thông thường, vào một cấu hình mà không quét package của chúng. `@ImportResource` nạp định nghĩa bean từ XML vào cấu hình Java."
+  rules:
+    - "Đặt lớp main ở package gốc, phía trên toàn bộ code, ví dụ `com.company.app`."
+    - "Dùng stereotype khớp với tầng; dùng `@Component` thường khi không có cái nào phù hợp."
+    - "Chỉ đặt tên rõ ràng cho bean khi cần tham chiếu theo tên, ví dụ với `@Qualifier`."
+    - "Mặc định giữ bean được tạo sớm; dùng `@Lazy` cho bean tốn kém và ít dùng, không phải để giấu lỗi khởi động."
+    - "Khai báo kiểu trả về cụ thể nhất cho phương thức `@Bean`, để container biết kiểu của bean trước khi tạo nó."
+  takeaways:
+    - "Scanning dành cho lớp của chính bạn; phương thức `@Bean` dành cho lớp thư viện và việc tạo đối tượng cần code."
+    - "Thiếu bean sau khi chuyển package thường do lớp đã ra khỏi vùng được quét."
+    - "Hai lớp cùng tên đơn giản ở hai package khác nhau sẽ đụng nhau ở tên bean mặc định."
+  note: "Bean tạo từ phương thức `@Bean` có destroy method được suy luận: phương thức public `close()` hoặc `shutdown()` được gọi khi context đóng. Đặt `@Bean(destroyMethod = \"\")` cho đối tượng có vòng đời do nơi khác quản lý."
+examples:
+  - title: Những gì được quét
+    description: "`@SpringBootApplication` quét package của chính nó trở xuống; `@ComponentScan` thường nhận package và bộ lọc."
+    code: scanning
+  - title: Tên bean
+    description: Tên mặc định, quy tắc hai chữ hoa, tên rõ ràng và alias, và một trường hợp trùng tên.
+    code: beanNames
+  - title: "@Import, @Lazy, @DependsOn và destroy method"
+    description: Ghép cấu hình và kiểm soát khi nào bean được tạo và hủy.
+    code: importLazy
+  - title: Điểm inject lazy
+    description: "`@Lazy` trên tham số constructor inject một proxy; bean dùng nó mà không lazy vẫn buộc bean được tạo."
+    code: lazyInjection
+pitfalls:
+  - title: Lớp nằm ngoài các package được quét
+    why: "Lớp main bị đặt trong package con, hoặc một module dùng package gốc khác, nên `@SpringBootApplication` không bao giờ thấy một số component và khởi động thất bại với `NoSuchBeanDefinitionException`."
+    fix: "Chuyển lớp main lên package gốc, hoặc liệt kê thêm package bằng `@ComponentScan(basePackages = ...)` hay `@Import` các lớp đó."
+    code: scanning
+  - title: Hai lớp cùng tên đơn giản
+    why: "`com.shop.order.Validator` và `com.shop.user.Validator` đều có tên mặc định `validator`, và việc quét thất bại với `ConflictingBeanDefinitionException`."
+    fix: "Đặt tên rõ ràng cho ít nhất một lớp, như `@Service(\"orderValidator\")`, hoặc đổi tên lớp."
+    code: beanNames
+  - title: "@Lazy mà không lazy"
+    why: "Bean lazy vẫn được tạo lúc khởi động khi một singleton không lazy inject trực tiếp nó, nên thời gian khởi động không giảm như mong đợi."
+    fix: "Đánh dấu cả điểm inject bằng `@Lazy`, hoặc inject `ObjectProvider<T>` và gọi `getObject()` khi cần."
+    code: lazyInjection
+  - title: Quét quá rộng
+    why: "Base package như `com` hay package của một thư viện dùng chung kéo theo cấu hình test, stub hoặc bean của module khác, dẫn tới bean bị trùng hoặc bean không mong muốn."
+    fix: "Chỉ quét package gốc của ứng dụng, và đưa bean của thư viện vào bằng `@Import` hoặc auto-configuration."
+useCases:
+  - title: Ứng dụng phân tầng
+    scenario: "Một service với controller, service và repository trong các package `com.shop.*`."
+    why: "Annotation stereotype cộng với việc quét mặc định đăng ký mọi thứ mà không cần cấu hình, và `@Repository` thêm việc dịch exception."
+    code: scanning
+  - title: Client của bên thứ ba
+    scenario: "Ứng dụng cần một `RestClient`, `ObjectMapper` hoặc connection pool đã cấu hình."
+    why: "Bạn không thể gắn annotation lên lớp thư viện, nên phương thức `@Bean` tạo và cấu hình chúng, và phương thức `close()` của chúng được gọi khi tắt."
+    code: importLazy
+  - title: Bean tốn kém, ít dùng
+    scenario: "Một engine PDF hoặc báo cáo mất vài giây để khởi tạo nhưng chỉ một endpoint admin dùng."
+    why: "`@Lazy` trên bean và trên điểm inject chuyển chi phí từ lúc khởi động sang request đầu tiên cần nó."
+    code: lazyInjection
+questions:
+  common:
+    - question: "@Component, @Service, @Repository và @Controller khác nhau thế nào?"
+      answer:
+        - "Tất cả đều đăng ký lớp làm bean qua component scanning: `@Service`, `@Repository` và `@Controller` được meta-annotation bằng `@Component`."
+        - "Chúng cho biết lớp thuộc tầng nào, giúp người đọc và cho phép công cụ hoặc aspect nhắm vào một tầng."
+        - "Một số thêm hành vi: `@Repository` bật việc dịch exception persistence sang `DataAccessException`, và lớp `@Controller` được Spring MVC nhận diện là bộ xử lý request."
+    - question: Component scanning hoạt động thế nào trong Spring Boot?
+      answer:
+        - "`@SpringBootApplication` bao gồm `@ComponentScan` không chỉ định package, nên nó quét package của lớp main và mọi package con."
+        - "Mọi lớp trong đó gắn `@Component` hoặc một stereotype trở thành định nghĩa bean; lớp `@Configuration` được tìm thấy theo cùng cách và phương thức `@Bean` của chúng được xử lý."
+        - "Lớp ngoài cây package đó không được tìm thấy, trừ khi bạn thêm package vào `@ComponentScan` hoặc `@Import` chúng."
+      code: scanning
+    - question: Tên bean mặc định được tạo thế nào?
+      answer:
+        - "Với lớp được quét: tên đơn giản của lớp với chữ cái đầu viết thường, nên `OrderService` thành `orderService`."
+        - "Nếu hai chữ cái đầu đều viết hoa, tên giữ nguyên: `URLShortener` vẫn là `URLShortener` (quy tắc của `Introspector.decapitalize`)."
+        - "Với phương thức `@Bean`: tên phương thức. Giá trị rõ ràng trong annotation ghi đè cả hai."
+      code: beanNames
+    - question: Bean singleton được tạo khi nào, và @Lazy thay đổi điều gì?
+      answer:
+        - "Mặc định `ApplicationContext` tạo mọi singleton lúc khởi động, nên cấu hình hỏng sẽ lỗi ngay."
+        - "`@Lazy` trên bean hoãn việc tạo tới lần đầu được yêu cầu; trên lớp `@Configuration` nó áp dụng cho mọi phương thức `@Bean` của lớp."
+        - "Nếu một bean không lazy phụ thuộc vào bean lazy, bean lazy vẫn được tạo lúc khởi động, trừ khi điểm inject cũng có `@Lazy`, khi đó một proxy được inject."
+      code: lazyInjection
+  deep:
+    - question: Điều gì xảy ra khi hai bean được đăng ký cùng tên?
+      answer:
+        - "Hai lớp được quét có cùng tên sẽ lỗi `ConflictingBeanDefinitionException`."
+        - "Các trường hợp khác là bean definition overriding: Spring Framework thuần để định nghĩa sau thay thế định nghĩa trước (ghi log ở mức INFO), và tài liệu tham khảo nói overriding sẽ bị deprecate trong một bản phát hành sau."
+        - "Spring Boot tắt overriding mặc định và lỗi `BeanDefinitionOverrideException`; `spring.main.allow-bean-definition-overriding=true` bật lại, nhưng thường chỉ che giấu một sai sót."
+      code: beanNames
+    - question: "@Import và @ComponentScan khác nhau thế nào?"
+      answer:
+        - "`@ComponentScan` tìm trong các package và đăng ký mọi lớp khớp mà nó thấy."
+        - "`@Import` chỉ định các lớp cụ thể: lớp `@Configuration` khác hoặc component thường, không tìm theo package."
+        - "`@Import` rõ ràng và không phụ thuộc cách bố trí package, phù hợp với module và thư viện; nó cũng là nền tảng của các annotation `@Enable...`, vốn import cấu hình của chúng."
+      code: importLazy
+    - question: Vì sao phương thức @Bean nên khai báo kiểu trả về cụ thể nhất?
+      answer:
+        - "Trước khi tạo bean, container chỉ biết kiểu trả về được khai báo của phương thức factory."
+        - "Các kiểm tra kiểu trước khi tạo chỉ thấy kiểu đó: điều kiện bean như `@ConditionalOnMissingBean`, và việc nhận diện bean `BeanPostProcessor`. Kiểu quá rộng như `Object` hay một interface chung có thể khiến chúng bỏ sót bean."
+        - "Trả về `HikariDataSource` thay vì `DataSource` giữ cả hai kiểu đều nhìn thấy được."
+    - question: "@DependsOn làm gì, và khi nào bạn cần nó?"
+      answer:
+        - "Nó khiến container khởi tạo các bean được nêu tên trước bean này, dù bean này không inject chúng."
+        - "Với singleton, nó cũng đảo thứ tự khi tắt: bean phụ thuộc bị hủy trước."
+        - "Trường hợp điển hình: một bean dựa vào tác dụng phụ của bean khác, như migration cơ sở dữ liệu (`flyway`) phải chạy trước khi cache được nạp sẵn từ cơ sở dữ liệu."
+      code: importLazy

@@ -1,0 +1,102 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: Filter và Interceptor
+description: "Chạy code quanh mọi request: servlet filter, interceptor của Spring MVC, và cách chọn giữa chúng."
+reminder: "Servlet `Filter` bao toàn bộ request, trước và sau `DispatcherServlet`, và thấy mọi thứ, kể cả bảo mật, file tĩnh và lỗi. `HandlerInterceptor` chạy bên trong Spring MVC với `preHandle`, `postHandle` và `afterCompletion`, và biết phương thức handler nào chạy. Hãy kế thừa `OncePerRequestFilter`, đặt thứ tự rõ ràng, và dọn trạng thái thread-local trong `finally`."
+explanation:
+  intro: "Các mối quan tâm HTTP cắt ngang, như correlation id, xác thực, ghi log request, xác định tenant và đo thời gian, không nên lặp lại trong mọi controller. Spring cho bạn hai điểm móc trên đường đi của request; khác nhau ở chỗ chúng nằm ở đâu."
+  details:
+    - "Filter thuộc Servlet API. Mỗi filter gọi `chain.doFilter(request, response)` để đi tiếp, nên code trước lời gọi chạy khi đi vào và code sau nó chạy khi đi ra. Filter có thể dừng request, thay request hoặc response bằng wrapper, và chạy cho mọi kiểu dispatch mà nó được đăng ký."
+    - "Trong Spring Boot, mọi bean `Filter` được tự động đăng ký cho mọi URL. Dùng `@Order` hoặc `FilterRegistrationBean` (mẫu URL, thứ tự, bật/tắt) để kiểm soát. Bản thân Spring Security là một filter (`DelegatingFilterProxy` → `FilterChainProxy`) ở thứ tự -100, nên thứ tự filter của bạn quyết định nó chạy trước hay sau xác thực."
+    - "`OncePerRequestFilter` đảm bảo chạy một lần cho mỗi request, kể cả khi request được forward hoặc dispatch lại, ví dụ tới `/error` hoặc khi xử lý async. Hầu hết filter tùy chỉnh nên kế thừa nó."
+    - "Interceptor thuộc Spring MVC và chỉ chạy cho request được ánh xạ tới handler. `preHandle` chạy trước handler và có thể trả về `false` để dừng; `postHandle` chạy sau khi gọi handler thành công; `afterCompletion` luôn chạy ở cuối, kèm exception nếu có. Chúng nhận `HandlerMethod`, nên đọc được annotation trên phương thức controller."
+    - "Body của request là một input stream chỉ đọc được một lần. Để ghi log nó, bọc request trong `ContentCachingRequestWrapper`, vốn giữ một bản sao khi controller đọc; bản sao có sẵn sau khi `chain.doFilter` trả về."
+  rules:
+    - "Filter cho mọi thứ phải bao mọi request hoặc phải chạy trước bảo mật; interceptor cho mọi thứ cần phương thức handler."
+    - "Luôn dọn giá trị `ThreadLocal` và MDC trong `finally`: thread của container được dùng lại."
+    - "Đặt thứ tự rõ ràng cho mọi filter; so với -100 của Spring Security nếu điều đó quan trọng."
+    - "Không bao giờ đọc input stream thô trong filter; dùng wrapper có cache và đọc sau chain."
+  takeaways:
+    - "Dùng `afterCompletion`, không phải `postHandle`, để đo thời gian và dọn dẹp, vì `postHandle` bị bỏ qua khi có exception."
+    - "Dùng AOP cho mối quan tâm ở tầng service; filter và interceptor dành cho mối quan tâm HTTP."
+    - "Exception trong filter bỏ qua `@ControllerAdvice`; hãy ghi response lỗi ngay trong filter."
+  note: "Filter khai báo bằng `@Bean` và đồng thời được thêm vào Spring Security bằng `addFilterBefore` sẽ chạy hai lần: một lần trong servlet chain và một lần trong security chain. Hãy tắt đăng ký servlet bằng `FilterRegistrationBean.setEnabled(false)`."
+examples:
+  - title: Filter correlation id
+    description: "Đọc hoặc tạo id, đặt vào MDC và response, và luôn dọn dẹp."
+    code: correlationIdFilter
+  - title: Interceptor đo thời gian
+    description: "Ba callback, đọc annotation trên handler, và đăng ký cho một đường dẫn."
+    code: timingInterceptor
+  - title: Ghi log body của request và response
+    description: "Vì sao đọc stream làm hỏng controller, và các wrapper có cache để khắc phục."
+    code: cachingBody
+pitfalls:
+  - title: Đọc body trong filter
+    why: "Input stream chỉ đọc được một lần. Filter đọc nó sẽ không để lại gì cho `@RequestBody`, và controller lỗi với \"Required request body is missing\"."
+    fix: "Bọc request trong `ContentCachingRequestWrapper` và đọc byte đã cache sau `chain.doFilter`; với wrapper của response, gọi `copyBodyToResponse()`."
+    code: cachingBody
+  - title: Filter chạy hai lần
+    why: "Boot đăng ký mọi bean `Filter` vào servlet chain; thêm cùng bean đó vào Spring Security làm nó chạy lần nữa. Filter không dựa trên `OncePerRequestFilter` cũng chạy lại ở error dispatch và async dispatch."
+    fix: "Tắt đăng ký servlet cho filter thuộc về Security, và kế thừa `OncePerRequestFilter`."
+    code: registration
+  - title: Rò rỉ giá trị MDC hoặc ThreadLocal
+    why: "Thread của container phục vụ nhiều request. Giá trị được đặt mà không xóa sẽ xuất hiện trong log hoặc security context của request tiếp theo trên thread đó."
+    fix: "Đặt nó trong filter và xóa nó trong `finally`."
+    code: correlationIdFilter
+useCases:
+  - title: Correlation id cho log phân tán
+    scenario: "Một request đi qua nhiều service, và đội hỗ trợ cần mọi dòng log thuộc về nó."
+    why: "Filter có độ ưu tiên cao nhất đặt id trước khi bất cứ thứ gì ghi log, và chuyển tiếp nó trong response và các lời gọi ra ngoài."
+    code: correlationIdFilter
+  - title: Quy tắc theo endpoint từ annotation
+    scenario: "Một số endpoint được đánh dấu `@AdminOnly` hoặc `@RateLimited`."
+    why: "Interceptor nhận `HandlerMethod` và đọc được annotation; filter không biết phương thức nào sẽ chạy."
+    code: timingInterceptor
+  - title: Lưu body request để kiểm toán
+    scenario: "Request thanh toán phải được lưu lại để kiểm toán."
+    why: "Filter với wrapper có cache thấy chính xác các byte nhận và gửi, mà không cần sửa controller."
+    code: cachingBody
+questions:
+  common:
+    - question: Filter và interceptor khác nhau thế nào?
+      answer:
+        - "Filter là một phần của Servlet API, bao toàn bộ request bên ngoài Spring MVC, và chạy cho mọi thứ, kể cả tài nguyên tĩnh và bảo mật."
+        - "Interceptor là một phần của Spring MVC, chỉ chạy cho handler được ánh xạ, và nhận handler, nên dùng được annotation của phương thức."
+        - "Filter có thể thay đối tượng request và response; interceptor thì không."
+      code: timingInterceptor
+    - question: Bạn sẽ cài đặt correlation id, xác thực và đo thời gian request ở đâu?
+      answer:
+        - "Correlation id: một filter có độ ưu tiên cao nhất, để mọi dòng log sau đó đều có nó."
+        - "Xác thực: Spring Security, vốn là một chuỗi filter."
+        - "Đo thời gian theo endpoint: `preHandle` và `afterCompletion` của interceptor, hoặc metric HTTP có sẵn của Micrometer."
+      code: correlationIdFilter
+    - question: Làm sao kiểm soát thứ tự của filter?
+      answer:
+        - "`@Order` hoặc `Ordered` trên bean filter, hoặc `FilterRegistrationBean.setOrder`; giá trị thấp hơn chạy trước."
+        - "Chuỗi filter của Spring Security được đăng ký ở -100, nên hãy chọn giá trị so với nó."
+        - "Interceptor chạy theo thứ tự được thêm trong `addInterceptors`."
+      code: registration
+    - question: OncePerRequestFilter dùng để làm gì?
+      answer:
+        - "Một request có thể đi qua chuỗi filter nhiều lần: forward, error dispatch tới `/error`, async dispatch."
+        - "`OncePerRequestFilter` đánh dấu request bằng một attribute và bỏ qua chính nó ở các lần dispatch sau, nên logic của nó chạy một lần."
+      code: correlationIdFilter
+  deep:
+    - question: Vì sao đọc body của request trong filter làm hỏng controller?
+      answer:
+        - "Servlet input stream bị tiêu thụ khi đọc và không thể quay lại."
+        - "Sau đó, message converter thấy stream rỗng, và `@RequestBody` lỗi 400."
+        - "`ContentCachingRequestWrapper` sao chép byte khi controller đọc chúng; hãy đọc bản sao sau `chain.doFilter`."
+      code: cachingBody
+    - question: Khi nào postHandle không được gọi, và nên dùng gì thay thế?
+      answer:
+        - "Nó không được gọi khi handler ném exception hoặc khi `preHandle` trả về `false`."
+        - "`afterCompletion` chạy mỗi khi `preHandle` đã trả về `true`, với exception làm tham số, nên hãy dùng nó để dọn dẹp và đo thời gian."
+        - "Với phương thức `@ResponseBody`, `postHandle` cũng đã quá muộn để sửa response."
+      code: timingInterceptor
+    - question: Vì sao một JWT filter tùy chỉnh có thể chạy hai lần mỗi request?
+      answer:
+        - "Khi được khai báo là bean, nó được Spring Boot đăng ký vào servlet filter chain cho mọi URL."
+        - "Khi được thêm vào `SecurityFilterChain` bằng `addFilterBefore`, nó chạy lại bên trong chuỗi của Spring Security."
+        - "Sửa bằng một `FilterRegistrationBean` có `setEnabled(false)`, hoặc không biến nó thành bean."
+      code: registration

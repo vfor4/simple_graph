@@ -1,0 +1,124 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: Race Condition
+description: Khi kết quả phụ thuộc vào cách các thread tình cờ xen kẽ nhau.
+reminder: "Race condition là lỗi mà kết quả phụ thuộc vào thời điểm chạy của các thread. Nó xảy ra khi nhiều thread dùng chung trạng thái và một thao tác nhiều bước (đọc-sửa-ghi, hoặc check-then-act) có thể bị ngắt giữa chừng. Cách sửa là làm cả thao tác thành nguyên tử: một lock bao quanh nó, hoặc một phương thức atomic làm toàn bộ."
+explanation:
+  intro: "Bộ lập lịch có thể dừng một thread giữa hai bước bất kỳ và cho thread khác chạy trên cùng dữ liệu. Phần lớn thời gian các bước tình cờ chạy theo thứ tự tốt, nên code trông đúng khi test. Khi tải cao, hoặc trên máy khác, một cách xen kẽ xấu xảy ra và kết quả sai, thường không có exception nào."
+  details:
+    - "Đọc-sửa-ghi: `count++` gồm đọc, cộng và ghi. Nếu hai thread cùng đọc 5 trước khi ai ghi, cả hai ghi 6 và một lần cập nhật bị mất."
+    - "Check-then-act: `if (balance >= amount) balance -= amount;` quyết định dựa trên một giá trị có thể thay đổi trước khi hành động chạy. Hai thread cùng qua bước kiểm tra và cùng hành động, nên tài khoản bị âm. Khởi tạo lười (`if (x == null) x = new X()`) cũng là mẫu này."
+    - "Thao tác phức hợp trên đối tượng an toàn luồng: từng phương thức của `ConcurrentHashMap` hay `Collections.synchronizedList` an toàn riêng lẻ, nhưng `get` rồi `put`, hoặc `contains` rồi `add`, là hai lời gọi với một khoảng hở ở giữa."
+    - "Race condition khác data race: data race là thuật ngữ của memory model, hai truy cập không đồng bộ vào cùng một biến với ít nhất một lần ghi (xem Java Memory Model). Race condition là lỗi logic về thứ tự thao tác. Loại bỏ mọi data race (ví dụ bằng atomic) không loại bỏ race condition nếu một bất biến trải trên nhiều biến hoặc nhiều lời gọi."
+    - "Khoảng hở có thể rất nhỏ, vài nano giây, nên lỗi có thể chỉ xuất hiện một lần trong một triệu lần chạy. Thêm `println` hay dùng debugger thường thay đổi thời điểm chạy và che mất lỗi."
+  rules:
+    - "Trước tiên hãy tìm trạng thái có thể thay đổi được dùng chung. Trạng thái không dùng chung (biến cục bộ, giam trong một thread) hoặc không thay đổi (đối tượng bất biến) thì không thể race."
+    - "Mọi check-then-act và đọc-sửa-ghi trên trạng thái dùng chung phải nguyên tử trọn vẹn, không phải từng bước."
+    - "Bảo vệ mọi biến tham gia cùng một bất biến bằng cùng một lock, và giữ lock đó cho mọi lần đọc và ghi chúng."
+    - "Ưu tiên phương thức atomic đã làm sẵn toàn bộ thao tác: `incrementAndGet`, `compareAndSet`, `merge`, `computeIfAbsent`, `putIfAbsent`."
+  takeaways:
+    - "Các cách tránh race, từ đơn giản nhất: không dùng chung, chỉ dùng chung dữ liệu bất biến, dùng lớp an toàn luồng với phương thức atomic cho cả thao tác, dùng lock."
+    - "Các khối an toàn luồng không làm cho code kết hợp chúng trở nên an toàn luồng."
+    - "Test qua không chứng minh là không có race. Stress test khởi động nhiều thread cùng lúc tìm được một số race; review code về trạng thái dùng chung tìm được nhiều hơn."
+  note: "Hãy hỏi một câu cho mỗi trạng thái dùng chung: thread khác có thể thay đổi nó giữa lúc tôi đọc và lúc tôi dùng giá trị đã đọc không? Nếu có, việc đọc và việc dùng phải là một bước nguyên tử."
+examples:
+  - title: Mất cập nhật với count++
+    description: Hai lần tăng có thể chỉ thành một, và cách sửa bằng bộ đếm atomic.
+    code: lostUpdate
+  - title: Check-then-act trên tài khoản ngân hàng
+    description: Cả hai thread đều qua bước kiểm tra số dư. Một lock phải bao cả bước kiểm tra và bước cập nhật.
+    code: checkThenAct
+  - title: Race condition không có data race
+    description: Mỗi trường đều atomic, nhưng bất biến giữa chúng vẫn bị phá vỡ.
+    code: raceWithoutDataRace
+pitfalls:
+  - title: Kết hợp các lời gọi trên map an toàn luồng
+    why: "`get` rồi `put` trên `ConcurrentHashMap` là hai lời gọi atomic, không phải một. Hai thread có thể đọc cùng giá trị cũ và một lần cập nhật bị mất."
+    fix: "Dùng các phương thức phức hợp atomic của map: `merge`, `compute`, `computeIfAbsent`, `putIfAbsent`, `replace(key, old, new)`."
+    code: getThenPut
+  - title: Nghĩ rằng volatile sửa được
+    why: "`volatile` làm mỗi lần đọc và ghi hiển thị, nhưng `count++` và check-then-act vẫn là nhiều bước mà thread khác có thể xen vào."
+    fix: Dùng lớp atomic cho một biến, hoặc `synchronized` / `Lock` cho một chuỗi bước.
+  - title: Chỉ lock phần ghi
+    why: "Nếu `withdraw` có lock nhưng bước kiểm tra số dư trước đó thì không, hoặc hai phương thức dùng hai lock khác nhau, check-then-act vẫn bị tách ra."
+    fix: Dùng một lock cho cả thao tác và cho mọi truy cập vào trạng thái mà nó bảo vệ.
+    code: checkThenAct
+  - title: Tin vào một lần test xanh
+    why: "Cách xen kẽ xấu có thể cần thời điểm chính xác mà laptop ít nhân hiếm khi tạo ra. Test qua còn production thì lỗi."
+    fix: Khởi động mọi thread cùng lúc bằng latch, chạy nhiều vòng lặp, và lập luận về code thay vì chỉ dựa vào test.
+    code: reproduce
+useCases:
+  - title: Bán chiếc vé cuối cùng
+    scenario: "Hai người dùng bấm Mua chỗ ngồi cuối cùng cùng một lúc. Cả hai request đều kiểm tra thấy chỗ còn trống, và cả hai đều đặt được."
+    why: "Check-then-act kinh điển. Hãy làm việc kiểm tra và việc đặt chỗ thành một bước: một lock trong một JVM, hoặc một cập nhật có điều kiện như `UPDATE seat SET owner = ? WHERE id = ? AND owner IS NULL` trong cơ sở dữ liệu."
+    code: checkThenAct
+  - title: Đếm lượt xem trang
+    scenario: Một web service đếm request theo từng trang trong bộ nhớ, từ hàng trăm thread xử lý request.
+    why: "Với `count++` hoặc `get` rồi `put`, số đếm bị thấp hơn thực tế khi tải cao. `ConcurrentHashMap.merge` hoặc một `LongAdder` cho mỗi trang đếm đủ mọi request."
+    code: getThenPut
+  - title: Nạp một mục cache đúng một lần
+    scenario: Nhiều thread cùng lúc yêu cầu một báo cáo, và việc tạo báo cáo rất tốn kém.
+    why: "Với `if (!cache.containsKey(id)) cache.put(id, load(id))` mọi thread đều có thể tạo nó. `computeIfAbsent` chạy hàm nạp nhiều nhất một lần cho mỗi key."
+    code: getThenPut
+questions:
+  common:
+    - question: Race condition là gì?
+      answer:
+        - "Lỗi mà tính đúng của kết quả phụ thuộc vào thời điểm hoặc cách xen kẽ tương đối của các thread."
+        - "Nó cần trạng thái có thể thay đổi được dùng chung và một thao tác nhiều bước không nguyên tử, để thread khác có thể chạy giữa các bước."
+        - "Hai dạng kinh điển là đọc-sửa-ghi (`count++`) và check-then-act (`if (x == null) x = ...`)."
+      code: lostUpdate
+    - question: Vì sao `count++` không an toàn luồng?
+      answer:
+        - "Nó được biên dịch thành đọc `count`, cộng, rồi ghi lại. Thread có thể bị dừng giữa các bước đó."
+        - "Hai thread có thể cùng đọc 5 và cùng ghi 6, nên một lần tăng bị mất."
+        - "Sửa bằng `AtomicInteger.incrementAndGet()`, `LongAdder`, hoặc `synchronized` bao quanh lần tăng và mọi lần đọc."
+      code: lostUpdate
+    - question: Check-then-act là gì, và sửa thế nào?
+      answer:
+        - "Code kiểm tra một điều kiện rồi hành động dựa trên nó, như `if (balance >= amount) balance -= amount;` hoặc khởi tạo lười."
+        - "Điều kiện có thể không còn đúng giữa lúc kiểm tra và lúc hành động, vì thread khác hành động trong khoảng hở đó."
+        - "Sửa bằng cách gộp cả hai thành một bước nguyên tử: giữ một lock qua cả kiểm tra và hành động, hoặc dùng phương thức atomic như `compareAndSet`, `putIfAbsent` hay `computeIfAbsent`."
+      code: checkThenAct
+    - question: Làm thế nào để ngăn race condition trong Java?
+      answer:
+        - "Tránh trạng thái có thể thay đổi được dùng chung: giữ dữ liệu cục bộ trong một thread, hoặc làm nó bất biến."
+        - "Dùng các lớp an toàn luồng và phương thức phức hợp atomic của chúng (`AtomicInteger`, `ConcurrentHashMap.merge`, `BlockingQueue`)."
+        - "Dùng `synchronized` hoặc `Lock` cho thao tác trải trên nhiều bước hoặc nhiều biến, với cùng một lock cho mọi truy cập."
+        - "Dùng công cụ cấp cao chuyển giao công việc giữa các thread thay vì dùng chung, như executor và `CompletableFuture`."
+    - question: "Nếu dùng `ConcurrentHashMap`, code của tôi có hết race condition không?"
+      answer:
+        - "Không. Từng phương thức là atomic, nhưng một chuỗi lời gọi thì không."
+        - "`if (!map.containsKey(k)) map.put(k, v)` hay `map.put(k, map.get(k) + 1)` vẫn bị race."
+        - "Dùng `putIfAbsent`, `computeIfAbsent`, `compute` hoặc `merge` để cả thao tác là một lời gọi."
+      code: getThenPut
+  deep:
+    - question: Race condition và data race khác nhau thế nào?
+      answer:
+        - "Data race được định nghĩa bởi Java Memory Model: hai truy cập vào cùng một biến từ các thread khác nhau, ít nhất một là ghi, không được sắp thứ tự bởi happens-before. Triệu chứng là giá trị cũ hoặc bất ngờ."
+        - "Race condition là lỗi ở mức cao hơn: kết quả phụ thuộc vào thời điểm chạy. Nó liên quan đến thứ tự thao tác, không phải tính hiển thị của bộ nhớ."
+        - "Có thể có race condition mà không có data race: mọi truy cập đều atomic hoặc được đồng bộ, nhưng một bất biến giữa hai biến hoặc hai lời gọi vẫn bị phá vỡ."
+        - "Có thể có data race mà không có race condition, ví dụ cache vô hại của một giá trị tính lại được như `String.hashCode`, nơi mọi cách xen kẽ đều cho kết quả đúng."
+      code: raceWithoutDataRace
+    - question: "Hai trường đều là `AtomicInteger`. Lớp đó có thể vẫn có race condition không?"
+      answer:
+        - "Có, nếu có bất biến nối chúng lại, như `lower <= upper`. Mỗi setter kiểm tra một trường và ghi trường kia, và hai setter có thể xen kẽ rồi cùng qua bước kiểm tra."
+        - "Biến atomic làm thao tác trên một biến thành nguyên tử, không phải thao tác trên nhiều biến."
+        - "Sửa bằng một lock bảo vệ cả hai trường, hoặc đặt cả hai giá trị vào một đối tượng bất biến và thay nó bằng `AtomicReference.compareAndSet`."
+      code: raceWithoutDataRace
+    - question: Làm sao tái hiện race condition trong test?
+      answer:
+        - "Chạy nhiều thread gọi code dùng chung nhiều lần, và kiểm tra một bất biến ở cuối (ví dụ số đếm cuối cùng)."
+        - "Dùng `CountDownLatch` hoặc `CyclicBarrier` để mọi thread bắt đầu cùng lúc, giúp việc chồng lấn dễ xảy ra hơn."
+        - "Chạy trên máy nhiều nhân và lặp lại test. Công cụ như jcstress khám phá các cách xen kẽ một cách có hệ thống hơn."
+        - "Test qua không phải là bằng chứng. Race có thể cần thời điểm mà máy test hiếm khi tạo ra."
+      code: reproduce
+    - question: Race condition có thể xảy ra giữa các process hay service, không chỉ giữa các thread không?
+      answer:
+        - "Có. Hai instance của một service, hoặc hai request được xử lý bởi các JVM khác nhau, có thể cùng đọc một dòng trong cơ sở dữ liệu và cùng ghi nó. Lock của Java không giúp được giữa các JVM."
+        - "Cách sửa là chuyển tính nguyên tử về tài nguyên dùng chung: `UPDATE ... WHERE` có điều kiện kiểm tra trạng thái cũ, optimistic locking với cột version, `SELECT ... FOR UPDATE`, ràng buộc unique, hoặc distributed lock."
+        - "Time-of-check to time-of-use (TOCTOU) trên file cũng là mẫu này: kiểm tra file có tồn tại rồi mới mở nó."
+    - question: Vì sao khởi tạo lười với `if (instance == null)` là race, và cách sửa là gì?
+      answer:
+        - "Đó là check-then-act: hai thread có thể cùng thấy null và cùng tạo instance, nên singleton bị tạo hai lần và bên gọi có thể giữ hai đối tượng khác nhau."
+        - "Cách sửa: trường `static final` khởi tạo sớm, idiom lớp holder (JVM khởi tạo một lớp đúng một lần, dưới lock), getter `synchronized`, hoặc double-checked locking với trường `volatile`."
+        - "Với giá trị lười theo key, dùng `ConcurrentHashMap.computeIfAbsent`."

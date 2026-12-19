@@ -1,0 +1,97 @@
+# English text. Format: content/schema/lesson.schema.json
+title: JSON and HttpMessageConverters
+description: "How Spring MVC turns request bodies into objects and return values into JSON, and how to control it."
+reminder: "An `HttpMessageConverter` reads `@RequestBody` and writes `@ResponseBody` values. The request `Content-Type` selects the reader (none matches → 415); the `Accept` header, `produces` and the return type select the writer (none matches → 406). For JSON, Spring Boot configures Jackson's `ObjectMapper`: customize it with `spring.jackson.*` or a customizer, don't replace it."
+explanation:
+  intro: "HTTP carries bytes; controllers work with objects. Spring MVC sits between them with a list of `HttpMessageConverter`s, each able to read or write some Java types in some media types: `String` as `text/plain`, `byte[]`, `Resource`, and objects as JSON through Jackson (XML too, if `jackson-dataformat-xml` is on the classpath)."
+  details:
+    - "Reading: for a `@RequestBody` parameter, Spring takes the request's `Content-Type` and asks each converter whether it can read the parameter type from that media type. If none can, or the type is not in `consumes`, the result is 415 Unsupported Media Type. If the JSON is malformed or a value has the wrong type, Jackson throws and the client gets a 400 (`HttpMessageNotReadableException`)."
+    - "Writing (content negotiation): Spring takes the acceptable types from the `Accept` header, intersects them with `produces` and with what the converters can write for the return type, and uses the best match. If the intersection is empty, the result is 406 Not Acceptable."
+    - "Spring Boot builds one `ObjectMapper` from `spring.jackson.*` properties and customizer beans. Its defaults differ from a plain `new ObjectMapper()`: unknown properties are ignored, Java time types are supported, and dates are written as ISO-8601 strings, not numbers."
+    - "Jackson annotations shape the JSON: `@JsonProperty` (rename, read-only or write-only), `@JsonIgnore`, `@JsonInclude(NON_NULL)`, `@JsonFormat` for dates, `@JsonCreator` for constructors. Records are supported directly."
+  rules:
+    - "Never declare a `@Bean ObjectMapper` with `new ObjectMapper()` unless you mean to drop Boot's settings; customize instead."
+    - "Inject the shared `ObjectMapper`; don't create private instances that serialize differently."
+    - "Return DTOs, not JPA entities, from controllers."
+    - "A controller method returning `String` writes `text/plain` through the `String` converter, not a JSON string."
+  takeaways:
+    - "415 means \"I cannot read what you sent\" (check `Content-Type`); 406 means \"I cannot write what you accept\" (check `Accept` and `produces`)."
+    - "Use `WRITE_ONLY` for secrets such as passwords, so they are accepted but never echoed back."
+    - "Decide on purpose whether unknown fields are errors: ignoring them makes clients compatible with older servers, failing catches typos."
+  note: "Spring Boot 3 uses Jackson 2 (`com.fasterxml.jackson`, customized with `Jackson2ObjectMapperBuilderCustomizer`). Spring Boot 4 moves to Jackson 3 (`tools.jackson`, `JsonMapper`) with renamed customizer types. [verify: exact Boot 4 customizer and converter class names] The concepts in this lesson are the same in both."
+examples:
+  - title: Content negotiation, 415 and 406
+    description: "Which converter reads the request, which writes the response, and what fails when none fits."
+    code: contentNegotiation
+  - title: Shaping JSON with annotations
+    description: "Renaming, hiding, omitting nulls, formatting dates and write-only fields."
+    code: jacksonAnnotations
+  - title: Configuring the ObjectMapper
+    description: "Customize Spring Boot's mapper instead of replacing it."
+    code: objectMapperConfig
+pitfalls:
+  - title: Replacing Spring Boot's ObjectMapper
+    why: "A `@Bean` returning `new ObjectMapper()` replaces the auto-configured one: `spring.jackson.*` stops working, Java time types fail, unknown fields start failing and dates may become numbers."
+    fix: "Use `spring.jackson.*` properties or a `Jackson2ObjectMapperBuilderCustomizer`, and inject the shared mapper."
+    code: objectMapperConfig
+  - title: Serializing JPA entities
+    why: "Bidirectional relations recurse forever, lazy proxies fail outside the session, and the API exposes the database model, including fields you never meant to publish."
+    fix: "Map entities to DTOs or records in the service or controller."
+    code: entityRecursion
+  - title: Leaking sensitive fields
+    why: "Every getter is serialized by default, so adding `passwordHash` or an internal flag to a class returned by the API publishes it."
+    fix: "Use dedicated response DTOs; for request-only fields, use `@JsonProperty(access = WRITE_ONLY)`."
+    code: jacksonAnnotations
+useCases:
+  - title: CSV and JSON from the same endpoint
+    scenario: "Reports are exported as CSV for spreadsheets and as JSON for the UI."
+    why: "Register a CSV converter (or use two methods with different `produces`) and let the `Accept` header choose."
+    code: contentNegotiation
+  - title: Company-wide JSON conventions
+    scenario: "All services must omit nulls and write dates as ISO strings."
+    why: "Set it once with `spring.jackson.*` or a customizer in a shared starter; every controller and injected mapper follows it."
+    code: objectMapperConfig
+questions:
+  common:
+    - question: How does Spring convert a Java object to JSON?
+      answer:
+        - "The return value of a `@ResponseBody` method goes to the list of `HttpMessageConverter`s."
+        - "The Jackson converter is chosen when the negotiated media type is JSON; it uses the `ObjectMapper` configured by Spring Boot to write the object."
+        - "On the way in, the same converter reads `@RequestBody` JSON into an object."
+      code: contentNegotiation
+    - question: What do 415 and 406 mean, and how do you fix them?
+      answer:
+        - "415 Unsupported Media Type: no converter can read the request's `Content-Type`, or it is not in `consumes`; usually the client forgot `Content-Type: application/json`."
+        - "406 Not Acceptable: nothing can produce a type the client accepts, considering `Accept`, `produces` and the return type."
+      code: contentNegotiation
+    - question: How do you hide a field or rename it in the JSON?
+      answer:
+        - "`@JsonIgnore` hides it in both directions; `@JsonProperty(access = WRITE_ONLY)` accepts it but never writes it."
+        - "`@JsonProperty(\"full_name\")` renames it; `@JsonInclude(NON_NULL)` drops null values."
+        - "Better still, have a separate response DTO that has only the public fields."
+      code: jacksonAnnotations
+    - question: What happens if the JSON contains a field the class does not have?
+      answer:
+        - "With Spring Boot's mapper, nothing: `FAIL_ON_UNKNOWN_PROPERTIES` is disabled, so the field is ignored."
+        - "A plain `new ObjectMapper()` fails with `UnrecognizedPropertyException`."
+        - "Make it strict with `spring.jackson.deserialization.fail-on-unknown-properties=true` or `@JsonIgnoreProperties(ignoreUnknown = false)`."
+      code: jacksonAnnotations
+  deep:
+    - question: Why should you not return JPA entities from a controller?
+      answer:
+        - "Bidirectional associations cause infinite recursion; lazy associations fail or trigger extra queries while serializing (with Open Session in View)."
+        - "The API becomes coupled to the database schema, and every new column is exposed automatically."
+        - "DTOs give a stable contract and let you choose exactly what to fetch."
+      code: entityRecursion
+    - question: You defined an ObjectMapper bean and now LocalDate fields fail. Why?
+      answer:
+        - "Your bean replaced Spring Boot's auto-configured mapper, which registers the Java time module and sets defaults through `Jackson2ObjectMapperBuilder`."
+        - "A plain `new ObjectMapper()` in Jackson 2 does not support `java.time` types without the module."
+        - "Customize the builder instead, or build your bean from the injected `Jackson2ObjectMapperBuilder`."
+      code: objectMapperConfig
+    - question: Why does a @RestController method returning a String not return a JSON string?
+      answer:
+        - "Converters are tried in order, and `StringHttpMessageConverter` comes before Jackson and can write a `String` for any media type."
+        - "So the text is written as-is, as `text/plain` by default; even when the negotiated type is JSON, `hello` is sent without quotes, which is not valid JSON."
+        - "Return an object or a `Map` instead, or build the JSON body deliberately."
+      code: contentNegotiation

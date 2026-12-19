@@ -1,0 +1,104 @@
+# English text. Format: content/schema/lesson.schema.json
+title: Bean Validation
+description: "Checking request data with Jakarta Bean Validation annotations, and what Spring returns when it is invalid."
+reminder: "Put constraints (`@NotBlank`, `@Size`, `@Email`, `@Min`, ...) on DTO fields and `@Valid` on the `@RequestBody` parameter; an invalid body throws `MethodArgumentNotValidException`, a 400. `@Valid` also cascades into nested objects; without it they are not checked. `@Validated` is Spring's variant: it supports groups and, on a class, enables method validation through a proxy."
+explanation:
+  intro: "Jakarta Bean Validation (implemented by Hibernate Validator) describes rules as annotations on fields, parameters and types. Spring MVC runs it while binding request data, so a controller only receives input that passed. Add `spring-boot-starter-validation`; the web starter does not include it."
+  details:
+    - "Request bodies: `@Valid @RequestBody CreateUser body` validates the object after Jackson builds it. Violations throw `MethodArgumentNotValidException`, which Spring turns into a 400; its `BindingResult` holds one `FieldError` per violation with the field, the rejected value and the message."
+    - "Cascading: constraints on a nested object or on list elements are checked only if the field is marked `@Valid` (`@Valid Address address`, `List<@Valid Item> items`). Container element constraints such as `List<@NotBlank String>` are checked for each element."
+    - "Parameters: since Spring 6.1, constraints placed directly on controller parameters (`@RequestParam @Min(1) int size`) are validated by Spring MVC itself and raise `HandlerMethodValidationException` (400). If the controller class has `@Validated`, the older proxy-based method validation runs instead and throws `ConstraintViolationException`, which Spring MVC does not map, so you get a 500 unless you handle it."
+    - "Method validation outside the web layer: a bean annotated with `@Validated` gets a proxy that validates method parameters and return values on every call from outside, like any other Spring AOP advice."
+    - "Groups: `@Validated(OnCreate.class)` checks only constraints in that group, for example `id` must be null on create and present on update. Constraints without a group belong to `Default`, which is then not checked."
+  rules:
+    - "Add `spring-boot-starter-validation`, or every annotation is silently ignored."
+    - "Use wrapper types (`Integer`, `Boolean`) for required numbers and flags; a missing primitive becomes `0` or `false` and passes `@NotNull`."
+    - "Mark nested objects and list elements with `@Valid`."
+    - "Validate the shape of the input in DTOs; check business rules (unique email, enough stock) in the service."
+  takeaways:
+    - "Know the difference: `@NotNull` (not null), `@NotEmpty` (not null or empty), `@NotBlank` (has a non-space character)."
+    - "Return field errors in a consistent format from a `@ControllerAdvice`, so clients can show them next to the right input."
+    - "Prefer separate create and update DTOs to validation groups; they are easier to read."
+  note: "A custom `ConstraintValidator` is created by Spring, so it can use constructor injection, for example to check a value against a repository. Keep such checks cheap, because they run on every request."
+examples:
+  - title: Validating a request body
+    description: "Constraints on a record, cascading into a nested object and list elements, and the response."
+    code: requestBodyValidation
+  - title: Validating parameters and service methods
+    description: "Built-in method validation in Spring 6.1, and proxy-based validation with `@Validated`."
+    code: methodValidation
+  - title: A custom constraint
+    description: "An annotation with a validator that uses an injected bean, and a cross-field rule."
+    code: customConstraint
+  - title: Validation groups
+    description: "Different rules for create and update in one form class."
+    code: groups
+pitfalls:
+  - title: Primitives and missing @Valid
+    why: "A missing `int` field becomes `0`, so `@NotNull` never fails; a nested object without `@Valid` is never checked, so blank fields inside it pass."
+    fix: "Use wrapper types with the real rule (`@NotNull @Positive Integer`), and mark nested objects and list elements with `@Valid`."
+    code: primitiveTrap
+  - title: "@Validated on the controller class"
+    why: "It switches parameter validation to the proxy-based mechanism, which throws `ConstraintViolationException`. Spring MVC does not map that exception, so clients get a 500 instead of a 400."
+    fix: "In Spring 6.1+, remove `@Validated` from controllers and rely on built-in method validation, or add an `@ExceptionHandler` that maps `ConstraintViolationException` to 400."
+    code: methodValidation
+  - title: Forgetting the validation starter
+    why: "Without a Bean Validation provider on the classpath, `@Valid` has nothing to call; every request passes and no error is logged."
+    fix: "Add `spring-boot-starter-validation` and write one test that sends an invalid body and expects 400."
+useCases:
+  - title: Sign-up form
+    scenario: "A sign-up API needs a valid email, a name and an age of at least 18."
+    why: "Annotations on the DTO describe the rules next to the data, and the client gets every field error in one response."
+    code: requestBodyValidation
+  - title: Domain-specific values
+    scenario: "Only currencies the company supports may be used."
+    why: "A custom `@SupportedCurrency` constraint can be reused on every DTO that carries a currency."
+    code: customConstraint
+  - title: Protecting service methods
+    scenario: "A transfer service is called from controllers, scheduled jobs and message listeners."
+    why: "`@Validated` on the service validates its parameters for every caller, not only HTTP."
+    code: methodValidation
+questions:
+  common:
+    - question: How do you validate a request body in Spring?
+      answer:
+        - "Add `spring-boot-starter-validation`, put constraints on the DTO fields, and annotate the parameter with `@Valid @RequestBody`."
+        - "Invalid input throws `MethodArgumentNotValidException`, which Spring maps to 400."
+        - "Collect `getBindingResult().getFieldErrors()` in a `@ControllerAdvice` to return field-level messages."
+      code: requestBodyValidation
+    - question: What is the difference between @Valid and @Validated?
+      answer:
+        - "`@Valid` is the Jakarta standard: it triggers validation and cascades into nested objects, but has no groups."
+        - "`@Validated` is Spring's: it takes validation groups, and on a class it enables method-level validation through a proxy."
+        - "Use `@Valid` for nested fields (Spring's annotation cannot cascade); use either on parameters."
+      code: groups
+    - question: What is the difference between @NotNull, @NotEmpty and @NotBlank?
+      answer:
+        - "`@NotNull`: the value is not null; an empty string passes."
+        - "`@NotEmpty`: not null and size or length greater than zero; works on strings, collections, maps and arrays; `\"  \"` passes."
+        - "`@NotBlank`: not null and contains at least one non-whitespace character; strings only."
+      code: requestBodyValidation
+    - question: How do you write a custom validation annotation?
+      answer:
+        - "Declare an annotation with `@Constraint(validatedBy = ...)` and the required `message`, `groups` and `payload` attributes."
+        - "Implement `ConstraintValidator<A, T>.isValid`; return `true` for `null` and let `@NotNull` handle required values."
+        - "For rules across fields, put the annotation on the class and validate the whole object."
+      code: customConstraint
+  deep:
+    - question: What is the difference between MethodArgumentNotValidException, HandlerMethodValidationException and ConstraintViolationException?
+      answer:
+        - "`MethodArgumentNotValidException`: a `@Valid` `@RequestBody` or `@ModelAttribute` failed; field errors are in a `BindingResult`; mapped to 400."
+        - "`HandlerMethodValidationException` (Spring 6.1+): constraints directly on controller parameters failed with built-in method validation; mapped to 400."
+        - "`ConstraintViolationException`: thrown by proxy-based method validation (`@Validated` beans); Spring MVC does not map it, so handle it yourself."
+      code: methodValidation
+    - question: Why are the constraints of a nested object not checked?
+      answer:
+        - "Bean Validation only cascades into a property when it is marked `@Valid`; this avoids walking large object graphs by accident."
+        - "For collections, put `@Valid` on the element type: `List<@Valid Item>`."
+        - "Older Spring versions did not validate the elements of a top-level `@RequestBody List<Item>`; wrap the list in an object or rely on Spring 6.1+ method validation. [verify: exact Spring version and behavior for a top-level List body]"
+      code: primitiveTrap
+    - question: Should validation of business rules live in annotations?
+      answer:
+        - "Annotations are good for format and shape: required, length, range, pattern."
+        - "Rules that need state, such as unique email, stock available or allowed transitions, belong in the service, where they run inside the transaction and close to the data."
+        - "An annotation that queries the database can still race with concurrent requests, so a unique constraint in the database is still needed."

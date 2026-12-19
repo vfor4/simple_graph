@@ -1,0 +1,104 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: Bean Validation
+description: "Kiểm tra dữ liệu request bằng annotation của Jakarta Bean Validation, và Spring trả về gì khi dữ liệu không hợp lệ."
+reminder: "Đặt ràng buộc (`@NotBlank`, `@Size`, `@Email`, `@Min`, ...) trên trường của DTO và `@Valid` trên tham số `@RequestBody`; body không hợp lệ ném `MethodArgumentNotValidException`, tức lỗi 400. `@Valid` cũng lan vào đối tượng lồng nhau; thiếu nó thì chúng không được kiểm tra. `@Validated` là biến thể của Spring: hỗ trợ group và, khi đặt trên lớp, bật kiểm tra phương thức qua proxy."
+explanation:
+  intro: "Jakarta Bean Validation (cài đặt bởi Hibernate Validator) mô tả quy tắc bằng annotation trên trường, tham số và kiểu. Spring MVC chạy nó trong lúc gắn dữ liệu request, nên controller chỉ nhận input đã qua kiểm tra. Hãy thêm `spring-boot-starter-validation`; web starter không bao gồm nó."
+  details:
+    - "Body của request: `@Valid @RequestBody CreateUser body` kiểm tra đối tượng sau khi Jackson tạo ra nó. Vi phạm ném `MethodArgumentNotValidException`, được Spring biến thành 400; `BindingResult` của nó chứa một `FieldError` cho mỗi vi phạm, gồm trường, giá trị bị từ chối và thông báo."
+    - "Lan truyền: ràng buộc trên đối tượng lồng nhau hoặc phần tử danh sách chỉ được kiểm tra nếu trường được đánh dấu `@Valid` (`@Valid Address address`, `List<@Valid Item> items`). Ràng buộc trên phần tử container như `List<@NotBlank String>` được kiểm tra cho từng phần tử."
+    - "Tham số: từ Spring 6.1, ràng buộc đặt trực tiếp trên tham số controller (`@RequestParam @Min(1) int size`) được chính Spring MVC kiểm tra và ném `HandlerMethodValidationException` (400). Nếu lớp controller có `@Validated`, cơ chế kiểm tra phương thức cũ dựa trên proxy chạy thay vào đó và ném `ConstraintViolationException`, mà Spring MVC không ánh xạ, nên bạn nhận lỗi 500 trừ khi tự xử lý."
+    - "Kiểm tra phương thức ngoài tầng web: bean gắn `@Validated` có một proxy kiểm tra tham số và giá trị trả về ở mọi lời gọi từ bên ngoài, như mọi advice Spring AOP khác."
+    - "Group: `@Validated(OnCreate.class)` chỉ kiểm tra ràng buộc thuộc group đó, ví dụ `id` phải null khi tạo và phải có khi cập nhật. Ràng buộc không ghi group thuộc `Default`, khi đó không được kiểm tra."
+  rules:
+    - "Thêm `spring-boot-starter-validation`, nếu không mọi annotation bị bỏ qua mà không báo gì."
+    - "Dùng kiểu wrapper (`Integer`, `Boolean`) cho số và cờ bắt buộc; kiểu nguyên thủy bị thiếu thành `0` hoặc `false` và vẫn qua `@NotNull`."
+    - "Đánh dấu đối tượng lồng nhau và phần tử danh sách bằng `@Valid`."
+    - "Kiểm tra hình dạng input trong DTO; kiểm tra quy tắc nghiệp vụ (email duy nhất, đủ tồn kho) trong service."
+  takeaways:
+    - "Phân biệt: `@NotNull` (không null), `@NotEmpty` (không null hoặc rỗng), `@NotBlank` (có ký tự không phải khoảng trắng)."
+    - "Trả về lỗi theo trường với định dạng thống nhất từ một `@ControllerAdvice`, để client hiển thị cạnh đúng ô nhập."
+    - "Ưu tiên DTO riêng cho tạo và cập nhật thay vì validation group; chúng dễ đọc hơn."
+  note: "`ConstraintValidator` tùy chỉnh được Spring tạo, nên có thể dùng constructor injection, ví dụ để kiểm tra giá trị với repository. Hãy giữ các kiểm tra này nhẹ, vì chúng chạy ở mọi request."
+examples:
+  - title: Kiểm tra body của request
+    description: "Ràng buộc trên record, lan vào đối tượng lồng nhau và phần tử danh sách, và response trả về."
+    code: requestBodyValidation
+  - title: Kiểm tra tham số và phương thức service
+    description: "Kiểm tra phương thức có sẵn trong Spring 6.1, và kiểm tra dựa trên proxy với `@Validated`."
+    code: methodValidation
+  - title: Ràng buộc tùy chỉnh
+    description: "Một annotation với validator dùng bean được inject, và một quy tắc giữa nhiều trường."
+    code: customConstraint
+  - title: Validation group
+    description: "Quy tắc khác nhau cho tạo và cập nhật trong cùng một lớp form."
+    code: groups
+pitfalls:
+  - title: Kiểu nguyên thủy và thiếu @Valid
+    why: "Trường `int` bị thiếu thành `0`, nên `@NotNull` không bao giờ lỗi; đối tượng lồng nhau không có `@Valid` không bao giờ được kiểm tra, nên trường rỗng bên trong vẫn qua."
+    fix: "Dùng kiểu wrapper với quy tắc thật (`@NotNull @Positive Integer`), và đánh dấu đối tượng lồng nhau và phần tử danh sách bằng `@Valid`."
+    code: primitiveTrap
+  - title: "@Validated trên lớp controller"
+    why: "Nó chuyển việc kiểm tra tham số sang cơ chế dựa trên proxy, ném `ConstraintViolationException`. Spring MVC không ánh xạ exception này, nên client nhận 500 thay vì 400."
+    fix: "Với Spring 6.1+, bỏ `@Validated` khỏi controller và dùng kiểm tra phương thức có sẵn, hoặc thêm `@ExceptionHandler` ánh xạ `ConstraintViolationException` sang 400."
+    code: methodValidation
+  - title: Quên validation starter
+    why: "Không có Bean Validation provider trên classpath, `@Valid` không có gì để gọi; mọi request đều qua và không có lỗi nào được ghi log."
+    fix: "Thêm `spring-boot-starter-validation` và viết một test gửi body không hợp lệ và mong đợi 400."
+useCases:
+  - title: Form đăng ký
+    scenario: "API đăng ký cần email hợp lệ, tên và tuổi ít nhất 18."
+    why: "Annotation trên DTO mô tả quy tắc ngay cạnh dữ liệu, và client nhận mọi lỗi theo trường trong một response."
+    code: requestBodyValidation
+  - title: Giá trị riêng của nghiệp vụ
+    scenario: "Chỉ được dùng các loại tiền mà công ty hỗ trợ."
+    why: "Ràng buộc tùy chỉnh `@SupportedCurrency` có thể dùng lại trên mọi DTO có loại tiền."
+    code: customConstraint
+  - title: Bảo vệ phương thức service
+    scenario: "Service chuyển tiền được gọi từ controller, job định kỳ và message listener."
+    why: "`@Validated` trên service kiểm tra tham số cho mọi nơi gọi, không chỉ HTTP."
+    code: methodValidation
+questions:
+  common:
+    - question: Làm sao kiểm tra body của request trong Spring?
+      answer:
+        - "Thêm `spring-boot-starter-validation`, đặt ràng buộc trên trường của DTO, và gắn `@Valid @RequestBody` cho tham số."
+        - "Input không hợp lệ ném `MethodArgumentNotValidException`, được Spring ánh xạ sang 400."
+        - "Gom `getBindingResult().getFieldErrors()` trong một `@ControllerAdvice` để trả về thông báo theo từng trường."
+      code: requestBodyValidation
+    - question: "@Valid và @Validated khác nhau thế nào?"
+      answer:
+        - "`@Valid` là chuẩn Jakarta: kích hoạt kiểm tra và lan vào đối tượng lồng nhau, nhưng không có group."
+        - "`@Validated` là của Spring: nhận validation group, và khi đặt trên lớp thì bật kiểm tra mức phương thức qua proxy."
+        - "Dùng `@Valid` cho trường lồng nhau (annotation của Spring không lan được); trên tham số dùng cái nào cũng được."
+      code: groups
+    - question: "@NotNull, @NotEmpty và @NotBlank khác nhau thế nào?"
+      answer:
+        - "`@NotNull`: giá trị không null; chuỗi rỗng vẫn qua."
+        - "`@NotEmpty`: không null và kích thước hoặc độ dài lớn hơn 0; dùng được cho chuỗi, collection, map và mảng; `\"  \"` vẫn qua."
+        - "`@NotBlank`: không null và có ít nhất một ký tự không phải khoảng trắng; chỉ cho chuỗi."
+      code: requestBodyValidation
+    - question: Làm sao viết annotation kiểm tra tùy chỉnh?
+      answer:
+        - "Khai báo annotation với `@Constraint(validatedBy = ...)` và các thuộc tính bắt buộc `message`, `groups` và `payload`."
+        - "Cài đặt `ConstraintValidator<A, T>.isValid`; trả về `true` với `null` và để `@NotNull` lo giá trị bắt buộc."
+        - "Với quy tắc giữa nhiều trường, đặt annotation lên lớp và kiểm tra cả đối tượng."
+      code: customConstraint
+  deep:
+    - question: MethodArgumentNotValidException, HandlerMethodValidationException và ConstraintViolationException khác nhau thế nào?
+      answer:
+        - "`MethodArgumentNotValidException`: một `@RequestBody` hoặc `@ModelAttribute` có `@Valid` không hợp lệ; lỗi theo trường nằm trong `BindingResult`; ánh xạ sang 400."
+        - "`HandlerMethodValidationException` (Spring 6.1+): ràng buộc đặt trực tiếp trên tham số controller bị vi phạm khi dùng kiểm tra phương thức có sẵn; ánh xạ sang 400."
+        - "`ConstraintViolationException`: do kiểm tra phương thức dựa trên proxy (bean có `@Validated`) ném ra; Spring MVC không ánh xạ nó, nên hãy tự xử lý."
+      code: methodValidation
+    - question: Vì sao ràng buộc của đối tượng lồng nhau không được kiểm tra?
+      answer:
+        - "Bean Validation chỉ lan vào một thuộc tính khi nó được đánh dấu `@Valid`; điều này tránh vô tình duyệt cả đồ thị đối tượng lớn."
+        - "Với collection, đặt `@Valid` trên kiểu phần tử: `List<@Valid Item>`."
+        - "Các phiên bản Spring cũ không kiểm tra phần tử của `@RequestBody List<Item>` ở mức trên cùng; hãy bọc danh sách trong một đối tượng hoặc dựa vào kiểm tra phương thức của Spring 6.1+. [verify: phiên bản Spring và hành vi chính xác với body là List ở mức trên cùng]"
+      code: primitiveTrap
+    - question: Có nên đặt kiểm tra quy tắc nghiệp vụ trong annotation không?
+      answer:
+        - "Annotation phù hợp cho định dạng và hình dạng: bắt buộc, độ dài, khoảng giá trị, mẫu."
+        - "Quy tắc cần trạng thái, như email duy nhất, còn hàng hay chuyển trạng thái hợp lệ, thuộc về service, nơi chúng chạy trong transaction và gần dữ liệu."
+        - "Annotation truy vấn database vẫn có thể bị race với request đồng thời, nên vẫn cần unique constraint trong database."

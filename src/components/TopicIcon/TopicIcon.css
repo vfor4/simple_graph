@@ -13,6 +13,6 @@
 
 .icon-root { background: var(--accent-soft); color: var(--accent); }
 .icon-java { background: var(--orange-soft); color: var(--orange); font-size: 22px; }
-.icon-spring { background: var(--green-soft); color: var(--green); }
+.icon-spring-core, .icon-spring-boot, .icon-spring-web, .icon-spring-data, .icon-spring-security { background: var(--green-soft); color: var(--green); }
 .icon-jvm { background: var(--accent-soft); color: var(--accent-mid); }
 .icon-concurrency { background: var(--green-soft); color: var(--green); }

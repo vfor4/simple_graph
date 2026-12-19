@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "check:content": "node tools/content/check.ts"
+    "check:content": "node tools/content/check.ts",
+    "content:index": "node tools/content/index.ts"
   },
   "dependencies": {
     "i18next": "^27.2.13",

@@ -76,6 +76,7 @@
 .branch-1 { --branch: var(--green); --branch-soft: var(--green-soft); }
 .branch-2 { --branch: var(--accent-mid); --branch-soft: var(--accent-soft); }
 .branch-3 { --branch: var(--amber); --branch-soft: var(--amber-soft); }
+.branch-4 { --branch: var(--red); --branch-soft: var(--red-soft); }
 
 /* Map: compact cards with a branch-colored edge */
 .role-map { gap: 9px; padding: 0 12px 0 7px; border-radius: 14px; font-size: 13px; box-shadow: inset 3px 0 0 var(--branch), 0 4px 12px var(--shadow-soft); }

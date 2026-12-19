@@ -1,0 +1,104 @@
+# English text. Format: content/schema/lesson.schema.json
+title: RestTemplate, RestClient and WebClient
+description: "Calling other HTTP services from Spring: which client to choose, and how to set timeouts, errors and retries."
+reminder: "`RestClient` (Spring 6.1+) is the modern synchronous client with a fluent API; `RestTemplate` is the older synchronous client in maintenance mode; `WebClient` is the reactive, non-blocking client from WebFlux. Whatever you use: build it once from Spring Boot's builder, set connect and read timeouts, map remote errors to your own exceptions, and retry only idempotent calls."
+explanation:
+  intro: "Most services call other services. A remote call is the most fragile line in your code: the network fails, the other side slows down or returns errors. The client you choose matters less than how you configure it."
+  details:
+    - "`RestTemplate` (since Spring 3) offers template methods such as `getForObject` and `exchange`. It works and is everywhere, but has been in maintenance mode since Spring 5; the Spring team plans to deprecate it in Spring Framework 7.x. [verify: deprecation release] Use `RestClient` for new code."
+    - "`RestClient` has the fluent style of `WebClient` (`get().uri(...).retrieve().body(...)`) but is synchronous, so it needs no reactive stack. It uses the same message converters and request factories as `RestTemplate`, and can be created from an existing `RestTemplate`."
+    - "`WebClient` is non-blocking and returns `Mono`/`Flux`. It fits WebFlux applications and many parallel calls or streaming. In a servlet application, calling `block()` on it works but gives no advantage over `RestClient`."
+    - "HTTP interfaces (`@HttpExchange`, `@GetExchange`) let you declare an interface and have Spring generate the client over `RestClient` or `WebClient`, similar to Feign."
+    - "Configuration lives in the request factory: JDK `HttpClient`, Apache HttpClient 5, Jetty or Reactor Netty. Timeouts, connection pool size and TLS are set there. Spring Boot's `RestClient.Builder` and `RestTemplateBuilder` apply its converters and observability (metrics, tracing) to every client you build."
+  rules:
+    - "Always set a connect timeout and a read timeout, shorter than your own caller's timeout."
+    - "Build clients once as beans and reuse them; they are thread-safe and pool connections."
+    - "Build from the injected `RestClient.Builder` or `RestTemplateBuilder`, not `new RestTemplate()`, to keep Spring Boot's converters and metrics."
+    - "Retry only idempotent requests, with backoff and a limit; use an idempotency key for POST."
+  takeaways:
+    - "New synchronous code: `RestClient`, or an HTTP interface on top of it. Reactive code: `WebClient`."
+    - "Map remote 4xx and 5xx to your own exceptions, so callers see meaningful errors and remote details do not leak."
+    - "With virtual threads, the blocking `RestClient` scales well without reactive code."
+  note: "`ResourceAccessException` wraps I/O failures such as timeouts and refused connections; `HttpClientErrorException` and `HttpServerErrorException` mean the remote side answered with 4xx or 5xx. They need different handling: the first may be retried, a 4xx usually not."
+examples:
+  - title: RestClient basics
+    description: "A configured client bean, a GET, a POST with an idempotency key, and the same call with `RestTemplate`."
+    code: restClient
+  - title: Timeouts and connection pools
+    description: "Setting connect and read timeouts on the request factory, and why the pool size matters."
+    code: timeouts
+  - title: Handling remote errors
+    description: "Default exceptions, treating 404 as empty, mapping 5xx, and when to retry."
+    code: errorHandling
+  - title: A declarative HTTP interface
+    description: "Declare the remote API as a Java interface and let Spring implement it."
+    code: httpInterface
+pitfalls:
+  - title: No timeouts
+    why: "The JDK `HttpURLConnection` factory, `RestTemplate`'s old default, waits forever. One slow downstream service then holds every request thread, and your service goes down with it."
+    fix: "Set connect and read timeouts on every client, derived from your own latency budget, and add a circuit breaker for critical dependencies."
+    code: timeouts
+  - title: Creating a client per request
+    why: "`new RestTemplate()` in a method discards the connection pool each time, so every call opens a new TCP and TLS connection, and Spring Boot's metrics and converters are missing."
+    fix: "Create the client once as a bean from Spring Boot's builder and inject it."
+    code: restClient
+  - title: Calling block() in a reactive pipeline
+    why: "In WebFlux, `block()` on an event-loop thread throws `IllegalStateException`; if it were allowed, it would stall every request served by that thread."
+    fix: "Return the `Mono`/`Flux` and compose with `flatMap`; in a servlet app, use `RestClient` instead of `WebClient` plus `block()`."
+    code: webClientBlock
+useCases:
+  - title: Calling a payment provider
+    scenario: "A checkout must charge a card through an external API, safely, even if the network fails."
+    why: "`RestClient` with short timeouts, an idempotency key and a retry only on timeouts and 503 avoids both hanging requests and double charges."
+    code: restClient
+  - title: Internal service clients
+    scenario: "Ten services call the catalog API."
+    why: "A shared HTTP interface keeps calls typed and short; the implementation and configuration live in one bean."
+    code: httpInterface
+  - title: Aggregating many calls
+    scenario: "A dashboard needs data from five services at once."
+    why: "`WebClient` with `Mono.zip` runs the calls in parallel without a thread per call; with virtual threads, parallel `RestClient` calls are a simpler alternative."
+questions:
+  common:
+    - question: What is the difference between RestTemplate, RestClient and WebClient?
+      answer:
+        - "`RestTemplate`: synchronous, template-method API, in maintenance mode."
+        - "`RestClient`: synchronous with a fluent API, Spring 6.1+, the recommended replacement for `RestTemplate`."
+        - "`WebClient`: non-blocking, reactive (`Mono`/`Flux`), part of WebFlux; best for reactive apps and high concurrency."
+      code: restClient
+    - question: Is RestTemplate deprecated? What should you use?
+      answer:
+        - "It has been in maintenance mode since Spring 5: bug fixes only, no new features; formal deprecation is planned for Spring Framework 7.x. [verify: deprecation release]"
+        - "Existing code can keep using it; new code should use `RestClient` (or `WebClient` in reactive apps)."
+        - "`RestClient.create(restTemplate)` reuses an existing template's configuration during migration."
+    - question: How do you configure timeouts for an HTTP client?
+      answer:
+        - "On the request factory: a connect timeout for opening the connection and a read timeout for waiting for data."
+        - "For pooled clients, also a timeout for getting a connection from the pool."
+        - "Choose values from your own latency budget; the defaults are often infinite or very long."
+      code: timeouts
+    - question: How do you handle error responses from a remote service?
+      answer:
+        - "By default `retrieve()` throws `HttpClientErrorException` for 4xx and `HttpServerErrorException` for 5xx; I/O failures throw `ResourceAccessException`."
+        - "Catch the specific exception when a code is a normal answer (`HttpClientErrorException.NotFound` → empty), and use `onStatus` to throw your own exceptions."
+        - "Never let remote error bodies pass unchanged to your own clients."
+      code: errorHandling
+  deep:
+    - question: When is it safe to retry an HTTP call?
+      answer:
+        - "When the request is idempotent (GET, PUT, DELETE) or carries an idempotency key the server deduplicates."
+        - "When the failure is transient: connection errors, timeouts, 502, 503, 504, or 429 after `Retry-After`; not 400, 401 or 404."
+        - "Use exponential backoff with jitter and a small limit, and keep total time inside the caller's timeout."
+      code: errorHandling
+    - question: Why does calling block() on a WebClient fail in WebFlux?
+      answer:
+        - "WebFlux serves requests on a few event-loop threads; blocking one of them stops every request it serves."
+        - "Reactor detects `block()` on such a non-blocking thread and throws `IllegalStateException`."
+        - "Return the `Mono`/`Flux` instead, or move unavoidable blocking work to `Schedulers.boundedElastic()`."
+      code: webClientBlock
+    - question: Your service slows down when one dependency is slow. Why, and how do you protect it?
+      answer:
+        - "Each call holds a request thread while waiting; with long or missing timeouts the thread pool fills up and every endpoint stalls."
+        - "Small connection pools add a second queue: threads wait for a free connection."
+        - "Use short timeouts, a bulkhead (separate pool or limit per dependency), a circuit breaker, and fallbacks."
+      code: timeouts

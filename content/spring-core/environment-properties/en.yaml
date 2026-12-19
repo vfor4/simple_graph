@@ -1,0 +1,118 @@
+# English text. Format: content/schema/lesson.schema.json
+title: Environment, Properties and @Value
+description: Where configuration values come from, and how they reach your beans.
+reminder: "The `Environment` holds the active profiles and an ordered list of `PropertySource`s; a lookup returns the value from the first source that has the key. `@Value(\"${key:default}\")` injects a property, and `#{...}` evaluates a SpEL expression. Without a `PropertySourcesPlaceholderConfigurer`, plain Spring injects an unresolved `${key}` as text; Spring Boot defines one, so a missing property fails startup."
+explanation:
+  intro: "Configuration should live outside the code so that one build runs everywhere. Spring's `Environment` abstraction collects values from system properties, environment variables, files and other sources behind one API, and `@Value` and placeholders bring them into beans."
+  details:
+    - "The `Environment` models two things: profiles and properties. Properties come from `PropertySource` objects searched in order; values are not merged, the first source that contains a key wins. `StandardEnvironment` has two sources, JVM system properties and then OS environment variables, so `-Dkey=value` beats an environment variable. Spring Boot adds many more, with command-line arguments above `application.properties`."
+    - "`@Value(\"${shop.name}\")` injects a property into a field, setter or constructor parameter. A default follows a colon: `${shop.tax-rate:0.1}`, and `${key:}` means an empty string. Values are converted to the target type: numbers, booleans, and comma-separated values to arrays or collections."
+    - "`#{...}` is a SpEL expression, evaluated at runtime: it can reference beans, `systemProperties`, and call methods. A placeholder inside SpEL is resolved first, as in `#{${shop.tax-rate} * 100}`."
+    - "Placeholders are resolved by an embedded value resolver. Plain Spring's default is lenient: an unresolvable `${key}` is injected as the literal text. Declaring a `PropertySourcesPlaceholderConfigurer` (a `BeanFactoryPostProcessor`, so its `@Bean` method must be `static`) makes unresolvable placeholders fail startup. Spring Boot registers one for you."
+    - "`@PropertySource` on a `@Configuration` class adds a `.properties` file to the `Environment`. It cannot load YAML, and its sources are added during refresh, too late for some Spring Boot settings. In Spring Boot, `application.properties`, profile files and `spring.config.import` are the usual way."
+    - "Code can read the `Environment` directly: `getProperty(key)`, `getProperty(key, Integer.class, default)` and `getRequiredProperty(key)`, which throws when missing. For groups of related values, Spring Boot's `@ConfigurationProperties` binds them to a typed, validated object (covered in the Spring Boot topic)."
+  rules:
+    - "Give a default only when one is truly safe; a missing database URL should fail startup, not fall back silently."
+    - "Inject through the constructor (`@Value` on parameters), so the value is set before the bean is used and can be `final`."
+    - "Group more than a couple of related properties in a `@ConfigurationProperties` class instead of many `@Value` fields."
+    - "Write keys in kebab-case (`shop.tax-rate`) in `@Value`, which Spring Boot's relaxed binding matches most reliably."
+    - "Never commit secrets in property files; inject them through environment variables or a secret store."
+  takeaways:
+    - "`${...}` reads configuration; `#{...}` computes with SpEL."
+    - "Property values are read once, when the bean is created; a change needs a restart or a refresh mechanism."
+    - "When a value is surprising, check which `PropertySource` supplied it; Spring Boot's Actuator `env` endpoint lists them."
+  note: "`@Value` is processed by a `BeanPostProcessor`, so it works only on beans created by the container, and not on `static` fields: Spring skips them and the field keeps its default value."
+examples:
+  - title: "@Value: placeholders, defaults and SpEL"
+    description: "Required and optional values, list conversion and computed values."
+    code: valueInjection
+  - title: The Environment API
+    description: "Typed lookups, required properties, profile checks and the property source order."
+    code: environmentApi
+  - title: "@PropertySource"
+    description: "Adding a properties file to the `Environment`, and its limits."
+    code: propertySource
+  - title: When injection goes wrong
+    description: "Unresolved placeholders, `static` fields and values that never change."
+    code: placeholderFailures
+pitfalls:
+  - title: "Literal \"${key}\" injected"
+    why: "In plain Spring without a `PropertySourcesPlaceholderConfigurer`, a missing property does not fail: the bean receives the text `${mail.host}` and fails much later, far from the cause."
+    fix: "Declare a `static` `PropertySourcesPlaceholderConfigurer` bean (Spring Boot already does), so missing properties stop startup."
+    code: placeholderFailures
+  - title: "@Value on a static field"
+    why: "The post-processor that handles `@Value` skips static fields, so the field silently keeps `0` or `null`."
+    fix: "Inject into an instance field or constructor parameter; if a static is really needed, set it from an instance method."
+    code: placeholderFailures
+  - title: Expecting values to update at runtime
+    why: "`@Value` is resolved once when the bean is created; changing an environment variable or file later has no effect on the running beans."
+    fix: "Restart, or use a mechanism built for it, such as a scope that recreates beans on refresh in Spring Cloud, or read the value from a dynamic source each time."
+    code: placeholderFailures
+  - title: YAML with @PropertySource
+    why: "`@PropertySource(\"classpath:app.yml\")` does not load YAML structure, so the expected properties are missing."
+    fix: "Use a `.properties` file with `@PropertySource`, or in Spring Boot put the values in `application.yml` or import the file with `spring.config.import`."
+    code: propertySource
+useCases:
+  - title: One build, many environments
+    scenario: "The database URL and credentials differ between staging and production."
+    why: "Code uses `${db.url}`; each environment supplies the value as an environment variable or command-line argument, which outranks the packaged file."
+    code: environmentApi
+  - title: Tunable limits with safe defaults
+    scenario: "Batch sizes, timeouts and retry counts that operations may need to change."
+    why: "`@Value(\"${export.batch:500}\")` documents the default in code, and the property overrides it without a rebuild."
+    code: valueInjection
+  - title: Legacy module with its own properties file
+    scenario: "A module ships `payment.properties` and is used in an application without Spring Boot."
+    why: "`@PropertySource` on the module's configuration adds the file to the `Environment`, and a placeholder configurer makes missing keys fail fast."
+    code: propertySource
+questions:
+  common:
+    - question: "What is the difference between ${...} and #{...} in @Value?"
+      answer:
+        - "`${key}` is a property placeholder: it is replaced with the value of `key` from the `Environment`, with an optional default as in `${key:default}`."
+        - "`#{expression}` is SpEL: it is evaluated at runtime and can reference beans, `systemProperties`, call methods and do arithmetic."
+        - "They combine: in `#{${rate} * 100}` the placeholder is resolved first and the result is used in the expression."
+      code: valueInjection
+    - question: What is the Environment, and in which order are property sources searched?
+      answer:
+        - "The `Environment` gives access to active profiles and to properties gathered from an ordered list of `PropertySource`s."
+        - "Lookups go through the sources in order and the first one that has the key wins; values are not merged."
+        - "In `StandardEnvironment`, JVM system properties come before OS environment variables. Spring Boot adds more sources, with command-line arguments above environment variables and environment variables above `application.properties`."
+      code: environmentApi
+    - question: What happens if a property used in @Value is missing?
+      answer:
+        - "With a default (`${key:default}`) the default is used."
+        - "Without one, in Spring Boot or with a `PropertySourcesPlaceholderConfigurer`, startup fails with \"Could not resolve placeholder\"."
+        - "In plain Spring without that configurer, the lenient default resolver injects the literal text `${key}`."
+      code: placeholderFailures
+    - question: "How do you load a custom properties file?"
+      answer:
+        - "`@PropertySource(\"classpath:/file.properties\")` on a `@Configuration` class adds it to the `Environment`."
+        - "It supports placeholders in the location and can be repeated, but it cannot load YAML."
+        - "In Spring Boot, prefer `application.properties`, profile-specific files or `spring.config.import`, which are loaded early enough for every setting."
+      code: propertySource
+  deep:
+    - question: "Why does a PropertySourcesPlaceholderConfigurer @Bean method have to be static?"
+      answer:
+        - "It is a `BeanFactoryPostProcessor`, which must run before regular beans are created, including the configuration class that declares it."
+        - "A `static` method can be called without creating the configuration class, so that class still gets full processing, including `@Value` and `@Autowired`."
+        - "With a non-static method, the configuration class is created too early and annotations such as `@Autowired` or `@PostConstruct` in it may not be processed."
+      code: placeholderFailures
+    - question: "Why does @Value not work on static fields?"
+      answer:
+        - "Injection is done by `AutowiredAnnotationBeanPostProcessor` on bean instances; static fields belong to the class, not to the bean."
+        - "Spring ignores annotated static fields (it logs that they are not supported), so the field keeps its default."
+        - "Static configuration also hides the dependency and breaks when two contexts with different values exist in one JVM."
+      code: placeholderFailures
+    - question: How would you add a custom property source, such as values from a database or a vault?
+      answer:
+        - "Implement a `PropertySource` and add it with `environment.getPropertySources().addFirst(...)` (highest priority) or `addLast(...)`."
+        - "It must be added before the beans that use the values are created; in Spring Boot, an `EnvironmentPostProcessor` runs early enough."
+        - "Existing integrations, such as Spring Cloud Config or Vault, do this for you and can also refresh values."
+      code: environmentApi
+    - question: "When would you use Environment directly instead of @Value?"
+      answer:
+        - "When the key is only known at runtime, for example built from a tenant or partner name."
+        - "When you need typed lookups with defaults in code, `getRequiredProperty` checks, or profile checks with `matchesProfiles`."
+        - "For fixed keys, `@Value` or `@ConfigurationProperties` are clearer because the dependency is visible in the constructor."
+      code: environmentApi

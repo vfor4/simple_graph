@@ -1,0 +1,106 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: Bean post-processor và các điểm mở rộng
+description: "Những hook mà chính Spring dùng để đọc annotation, tạo proxy và thêm bean: BeanPostProcessor, BeanFactoryPostProcessor và FactoryBean."
+reminder: "`BeanFactoryPostProcessor` thay đổi định nghĩa bean trước khi bất kỳ bean thông thường nào được tạo; `BeanPostProcessor` thấy từng instance bean sau khi nó được tạo và có thể trả về một đối tượng khác, như một proxy. Phần lớn hỗ trợ annotation của Spring được xây theo cách này: `@Autowired` bởi `AutowiredAnnotationBeanPostProcessor`, proxy AOP bởi một auto-proxy creator. Hãy khai báo các bean này bằng phương thức `@Bean` `static`."
+explanation:
+  intro: "Container có thể mở rộng ở hai mức: siêu dữ liệu cấu hình (định nghĩa bean) và instance bean. Hiểu các điểm mở rộng này giải thích cách annotation như `@Autowired`, `@Transactional` hay `@Value` thực sự có tác dụng, và vì sao một số bean ghi log rằng chúng \"not eligible for auto-proxying\"."
+  details:
+    - "`BeanPostProcessor` có hai callback cho mỗi bean: `postProcessBeforeInitialization` chạy trước các init callback như `afterPropertiesSet()` và init method tùy chỉnh, và `postProcessAfterInitialization` chạy sau chúng. Cả hai trả về bean sẽ được dùng, có thể là bản gốc hoặc một lớp bọc. Bản thân AOP auto-proxying là một `BeanPostProcessor` trả về proxy từ callback after-initialization."
+    - "`BeanFactoryPostProcessor` nhận bean factory trước khi bất kỳ bean nào ngoài post-processor được khởi tạo, và có thể đọc, thay đổi định nghĩa bean: scope, cờ lazy, giá trị thuộc tính, placeholder. `PropertySourcesPlaceholderConfigurer`, thứ giải quyết placeholder `${...}` trong định nghĩa, là một ví dụ. `BeanDefinitionRegistryPostProcessor` mở rộng nó và có thể đăng ký định nghĩa mới trước khi các factory post-processor thông thường chạy; `ConfigurationClassPostProcessor` dùng cơ chế này để biến lớp `@Configuration` thành định nghĩa."
+    - "`ApplicationContext` nhận diện bean post-processor theo kiểu và tự đăng ký chúng theo thứ tự: `PriorityOrdered` trước, rồi `Ordered`, rồi phần còn lại. Chúng được tạo sớm, trong một giai đoạn khởi động đặc biệt, cùng với mọi bean mà chúng tham chiếu trực tiếp."
+    - "Vì giai đoạn sớm đó, post-processor và các bean nó phụ thuộc được tạo trước khi auto-proxy creator sẵn sàng, nên không có aspect nào: không `@Transactional`, `@Async` hay `@Cacheable`. Spring ghi log \"not eligible for getting processed by all BeanPostProcessors\". Tài liệu tham khảo khuyên khai báo post-processor trong phương thức `@Bean` `static` không có phụ thuộc, để lớp cấu hình bao quanh không bị tạo sớm."
+    - "`FactoryBean<T>` là bean tạo ra một đối tượng khác: container gọi `getObject()` và inject sản phẩm. `getBean(\"name\")` trả về sản phẩm và `getBean(\"&name\")` trả về chính factory. Spring có sẵn rất nhiều, như `LocalContainerEntityManagerFactoryBean`."
+    - "Các hook nhỏ hơn hoàn thiện bức tranh: các interface `Aware` (`BeanNameAware`, `ApplicationContextAware`) trao cho bean tên của nó hoặc container, và `SmartInitializingSingleton` chạy khi mọi singleton đã tồn tại."
+  rules:
+    - "Dùng `BeanFactoryPostProcessor` để thay đổi định nghĩa và `BeanPostProcessor` để thay đổi hoặc bọc instance; không bao giờ tạo bean bằng `getBean()` trong factory post-processor."
+    - "Khai báo phương thức `@Bean` của post-processor là `static`, và giữ phụ thuộc của chúng ở mức tối thiểu."
+    - "Trả về bean không đổi từ `BeanPostProcessor` trừ khi bạn thực sự muốn thay thế nó, và không bao giờ trả về `null`."
+    - "Cài đặt `Ordered` hoặc `PriorityOrdered` khi thứ tự so với các post-processor khác quan trọng."
+  takeaways:
+    - "Annotation tự nó không làm gì; một post-processor đọc chúng."
+    - "Log \"not eligible for auto-proxying\" nghĩa là một bean được tạo quá sớm để có aspect."
+    - "Code ứng dụng hiếm khi cần các hook này; thư viện và framework dùng chúng nhiều nhất."
+  note: "Post-processor chỉ có phạm vi trong một container: `BeanPostProcessor` ở context cha không xử lý bean của context con, và ngược lại."
+examples:
+  - title: BeanPostProcessor thêm một proxy
+    description: "Bean gắn `@Timed` được thay bằng proxy ghi log thời gian chạy của mỗi phương thức."
+    code: timingPostProcessor
+  - title: Thay đổi và thêm định nghĩa bean
+    description: "`BeanFactoryPostProcessor` làm một số bean thành lazy; `BeanDefinitionRegistryPostProcessor` đăng ký bean mới."
+    code: definitionPostProcessors
+  - title: Vì sao phương thức @Bean của post-processor là static
+    description: Phương thức không static buộc lớp cấu hình và các phụ thuộc của nó bị tạo quá sớm.
+    code: staticBean
+  - title: FactoryBean và tiền tố &
+    description: Một bean tạo client đã kết nối, và cách lấy chính factory.
+    code: factoryBean
+pitfalls:
+  - title: "@Bean không static cho post-processor"
+    why: "Lớp cấu hình phải được khởi tạo để gọi phương thức, nên nó và mọi thứ nó inject bị tạo trong giai đoạn post-processor, trước khi có auto-proxying. `@Transactional` và các aspect khác của chúng âm thầm không làm gì."
+    fix: "Đặt phương thức `@Bean` là `static`, hoặc đưa post-processor vào lớp cấu hình riêng không có phụ thuộc."
+    code: staticBean
+  - title: Inject service vào BeanPostProcessor
+    why: "Mọi bean mà post-processor tham chiếu trực tiếp đều bị tạo sớm và không đủ điều kiện để được xử lý đầy đủ, kể cả proxy; autowire theo kiểu còn có thể kéo theo bean không mong muốn."
+    fix: "Giữ post-processor không có phụ thuộc, hoặc lấy bean một cách lazy bằng `ObjectProvider` khi thực sự cần."
+    code: staticBean
+  - title: Tạo bean trong BeanFactoryPostProcessor
+    why: "Gọi `getBean()` ở đó khởi tạo bean trước khi các `BeanPostProcessor` được đăng ký, nên chúng bỏ lỡ việc autowire annotation, xử lý init và proxy."
+    fix: "Chỉ đọc và thay đổi định nghĩa bean trong factory post-processor; làm việc với instance trong `BeanPostProcessor`."
+    code: definitionPostProcessors
+useCases:
+  - title: Hành vi xuyên suốt theo annotation
+    scenario: "Một nhóm muốn mọi lớp gắn annotation nội bộ `@Timed` hoặc `@Audited` được đo thời gian hoặc ghi audit."
+    why: "`BeanPostProcessor` tìm các bean được gắn annotation và trả về proxy, đúng cơ chế Spring dùng cho `@Transactional`."
+    code: timingPostProcessor
+  - title: Đăng ký bean từ cấu hình
+    scenario: "Mỗi đối tác một bean HTTP client, trong đó danh sách đối tác lấy từ cấu hình."
+    why: "`BeanDefinitionRegistryPostProcessor` đăng ký một định nghĩa cho mỗi mục trước khi bean được tạo, nên chúng có thể được inject theo tên như mọi bean khác."
+    code: definitionPostProcessors
+  - title: Đối tượng có cách tạo phức tạp
+    scenario: "Một client phải được cấu hình và kết nối trước khi dùng, được tạo trong một thư viện."
+    why: "`FactoryBean` giấu logic tạo đằng sau một tên bean bình thường; người dùng chỉ cần inject kiểu sản phẩm."
+    code: factoryBean
+questions:
+  common:
+    - question: BeanPostProcessor và BeanFactoryPostProcessor khác nhau thế nào?
+      answer:
+        - "`BeanFactoryPostProcessor` chạy một lần, trước khi bean thông thường được tạo, và làm việc trên định nghĩa bean (siêu dữ liệu): nó có thể đổi scope, cờ lazy hoặc giá trị thuộc tính. Ví dụ: `PropertySourcesPlaceholderConfigurer`."
+        - "`BeanPostProcessor` chạy cho mỗi instance bean, trước và sau init callback của nó, và có thể sửa instance hoặc thay bằng proxy. Ví dụ: `AutowiredAnnotationBeanPostProcessor`, AOP auto-proxy creator."
+        - "Quy tắc dễ nhớ: định nghĩa thì factory post-processor; đối tượng thì bean post-processor."
+      code: definitionPostProcessors
+    - question: Spring dùng BeanPostProcessor bên trong như thế nào?
+      answer:
+        - "`AutowiredAnnotationBeanPostProcessor` inject các trường, setter và phương thức `@Autowired` và `@Value`."
+        - "`CommonAnnotationBeanPostProcessor` xử lý `@PostConstruct`, `@PreDestroy` và `@Resource`."
+        - "Các post-processor tạo proxy bọc bean trong `postProcessAfterInitialization`: AOP auto-proxy creator cho aspect, `@Transactional` và `@Cacheable`, và `AsyncAnnotationBeanPostProcessor` cho `@Async`."
+      code: timingPostProcessor
+    - question: FactoryBean là gì?
+      answer:
+        - "Một bean có nhiệm vụ tạo đối tượng khác: container gọi `getObject()` và cung cấp đối tượng đó dưới tên bean của factory."
+        - "`getBean(\"name\")` trả về sản phẩm; `getBean(\"&name\")` trả về chính `FactoryBean`."
+        - "Nó giấu việc tạo phức tạp đằng sau một bean đơn giản; Spring có sẵn rất nhiều, ví dụ `LocalContainerEntityManagerFactoryBean`. Nó khác `BeanFactory`, vốn là container."
+      code: factoryBean
+  deep:
+    - question: Vì sao phương thức @Bean của BeanFactoryPostProcessor và BeanPostProcessor nên là static?
+      answer:
+        - "Post-processor được tạo trong một giai đoạn khởi động sớm. Để gọi phương thức `@Bean` không static, Spring phải tạo lớp cấu hình trước, kéo theo mọi thứ lớp đó inject."
+        - "Những bean đó được tạo trước khi có auto-proxying, nên không được xử lý đầy đủ: aspect như `@Transactional` không áp dụng, và với factory post-processor không static, `@Autowired` và `@PostConstruct` trong lớp cấu hình có thể không được xử lý."
+        - "Phương thức `static` được gọi mà không cần instance, nên không có gì khác bị tạo sớm."
+      code: staticBean
+    - question: "Log \"is not eligible for getting processed by all BeanPostProcessors\" nghĩa là gì?"
+      answer:
+        - "Bean được nêu tên đã bị tạo trong lúc các post-processor còn đang được đăng ký, thường vì một post-processor phụ thuộc vào nó, trực tiếp hoặc qua lớp cấu hình."
+        - "Các post-processor đăng ký sau thời điểm đó, kể cả auto-proxy creator, không bao giờ thấy bean này, nên nó không có proxy và không có aspect."
+        - "Sửa bằng cách bỏ phụ thuộc, đặt phương thức `@Bean` của post-processor là `static`, hoặc lấy phụ thuộc một cách lazy."
+      code: staticBean
+    - question: Nhiều BeanPostProcessor được sắp thứ tự thế nào?
+      answer:
+        - "Post-processor được tự nhận diện sẽ được sắp xếp: cái cài đặt `PriorityOrdered` trước, rồi cái cài đặt `Ordered`, rồi phần còn lại."
+        - "Bean `PriorityOrdered` còn được khởi tạo trong một giai đoạn sớm hơn các post-processor khác."
+        - "Post-processor thêm bằng code qua `addBeanPostProcessor` bỏ qua `Ordered`, chạy theo thứ tự đăng ký và trước các post-processor được tự nhận diện."
+    - question: Annotation như @Autowired hay @Transactional thực sự có tác dụng thế nào?
+      answer:
+        - "Annotation chỉ là siêu dữ liệu; các post-processor do container đăng ký đọc chúng."
+        - "`ConfigurationClassPostProcessor` (một factory post-processor) biến `@Configuration`, `@ComponentScan`, `@Import` và `@Bean` thành định nghĩa bean."
+        - "Sau đó bean post-processor inject phụ thuộc `@Autowired`, chạy `@PostConstruct` và bọc bean trong proxy áp dụng `@Transactional`, `@Async` hay `@Cacheable`."
+      code: timingPostProcessor

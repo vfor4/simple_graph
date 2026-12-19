@@ -1,0 +1,97 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: JSON và HttpMessageConverter
+description: "Cách Spring MVC biến body của request thành đối tượng và giá trị trả về thành JSON, và cách kiểm soát việc đó."
+reminder: "`HttpMessageConverter` đọc giá trị `@RequestBody` và ghi giá trị `@ResponseBody`. `Content-Type` của request chọn bộ đọc (không có cái nào khớp → 415); header `Accept`, `produces` và kiểu trả về chọn bộ ghi (không có cái nào khớp → 406). Với JSON, Spring Boot cấu hình `ObjectMapper` của Jackson: hãy tùy chỉnh bằng `spring.jackson.*` hoặc customizer, đừng thay thế nó."
+explanation:
+  intro: "HTTP truyền byte; controller làm việc với đối tượng. Spring MVC đứng giữa bằng một danh sách `HttpMessageConverter`, mỗi cái đọc hoặc ghi được một số kiểu Java ở một số media type: `String` dạng `text/plain`, `byte[]`, `Resource`, và đối tượng dạng JSON qua Jackson (cả XML, nếu có `jackson-dataformat-xml` trên classpath)."
+  details:
+    - "Đọc: với tham số `@RequestBody`, Spring lấy `Content-Type` của request và hỏi từng converter xem có đọc được kiểu tham số từ media type đó không. Nếu không cái nào đọc được, hoặc kiểu đó không nằm trong `consumes`, kết quả là 415 Unsupported Media Type. Nếu JSON sai cú pháp hoặc một giá trị sai kiểu, Jackson ném lỗi và client nhận 400 (`HttpMessageNotReadableException`)."
+    - "Ghi (content negotiation): Spring lấy các kiểu chấp nhận được từ header `Accept`, giao với `produces` và với những gì converter ghi được cho kiểu trả về, rồi dùng kết quả khớp nhất. Nếu giao rỗng, kết quả là 406 Not Acceptable."
+    - "Spring Boot tạo một `ObjectMapper` từ các thuộc tính `spring.jackson.*` và các bean customizer. Mặc định của nó khác `new ObjectMapper()` thường: thuộc tính lạ bị bỏ qua, hỗ trợ kiểu thời gian Java, và ngày được ghi dạng chuỗi ISO-8601 thay vì số."
+    - "Annotation của Jackson định hình JSON: `@JsonProperty` (đổi tên, chỉ đọc hoặc chỉ ghi), `@JsonIgnore`, `@JsonInclude(NON_NULL)`, `@JsonFormat` cho ngày, `@JsonCreator` cho constructor. Record được hỗ trợ trực tiếp."
+  rules:
+    - "Đừng khai báo `@Bean ObjectMapper` bằng `new ObjectMapper()` trừ khi bạn thật sự muốn bỏ cấu hình của Boot; hãy tùy chỉnh."
+    - "Inject `ObjectMapper` dùng chung; đừng tạo instance riêng serialize theo kiểu khác."
+    - "Trả về DTO, không phải JPA entity, từ controller."
+    - "Phương thức controller trả về `String` ghi `text/plain` qua converter `String`, không phải chuỗi JSON."
+  takeaways:
+    - "415 nghĩa là \"tôi không đọc được thứ bạn gửi\" (kiểm tra `Content-Type`); 406 nghĩa là \"tôi không ghi được thứ bạn chấp nhận\" (kiểm tra `Accept` và `produces`)."
+    - "Dùng `WRITE_ONLY` cho bí mật như mật khẩu, để chúng được nhận nhưng không bao giờ trả lại."
+    - "Chủ động quyết định trường lạ có phải lỗi không: bỏ qua giúp client tương thích với server cũ hơn, báo lỗi giúp bắt lỗi gõ sai."
+  note: "Spring Boot 3 dùng Jackson 2 (`com.fasterxml.jackson`, tùy chỉnh bằng `Jackson2ObjectMapperBuilderCustomizer`). Spring Boot 4 chuyển sang Jackson 3 (`tools.jackson`, `JsonMapper`) với các kiểu customizer được đổi tên. [verify: tên chính xác của lớp customizer và converter trong Boot 4] Các khái niệm trong bài này giống nhau ở cả hai."
+examples:
+  - title: Content negotiation, 415 và 406
+    description: "Converter nào đọc request, converter nào ghi response, và điều gì lỗi khi không có cái nào phù hợp."
+    code: contentNegotiation
+  - title: Định hình JSON bằng annotation
+    description: "Đổi tên, ẩn, bỏ null, định dạng ngày và trường chỉ ghi."
+    code: jacksonAnnotations
+  - title: Cấu hình ObjectMapper
+    description: "Tùy chỉnh mapper của Spring Boot thay vì thay thế nó."
+    code: objectMapperConfig
+pitfalls:
+  - title: Thay thế ObjectMapper của Spring Boot
+    why: "Một `@Bean` trả về `new ObjectMapper()` thay thế mapper tự cấu hình: `spring.jackson.*` ngừng có tác dụng, kiểu thời gian Java lỗi, trường lạ bắt đầu gây lỗi và ngày có thể thành số."
+    fix: "Dùng thuộc tính `spring.jackson.*` hoặc `Jackson2ObjectMapperBuilderCustomizer`, và inject mapper dùng chung."
+    code: objectMapperConfig
+  - title: Serialize JPA entity
+    why: "Quan hệ hai chiều đệ quy vô hạn, lazy proxy lỗi ngoài session, và API để lộ mô hình database, kể cả những trường bạn không hề định công khai."
+    fix: "Chuyển entity sang DTO hoặc record trong service hoặc controller."
+    code: entityRecursion
+  - title: Lộ trường nhạy cảm
+    why: "Mọi getter mặc định đều được serialize, nên thêm `passwordHash` hay một cờ nội bộ vào lớp mà API trả về là công khai nó."
+    fix: "Dùng DTO riêng cho response; với trường chỉ có trong request, dùng `@JsonProperty(access = WRITE_ONLY)`."
+    code: jacksonAnnotations
+useCases:
+  - title: CSV và JSON từ cùng một endpoint
+    scenario: "Báo cáo được xuất dạng CSV cho bảng tính và dạng JSON cho giao diện."
+    why: "Đăng ký một converter CSV (hoặc dùng hai phương thức với `produces` khác nhau) và để header `Accept` quyết định."
+    code: contentNegotiation
+  - title: Quy ước JSON cho toàn công ty
+    scenario: "Mọi service phải bỏ null và ghi ngày dạng chuỗi ISO."
+    why: "Đặt một lần bằng `spring.jackson.*` hoặc customizer trong một starter dùng chung; mọi controller và mapper được inject đều tuân theo."
+    code: objectMapperConfig
+questions:
+  common:
+    - question: Spring chuyển một đối tượng Java sang JSON thế nào?
+      answer:
+        - "Giá trị trả về của phương thức `@ResponseBody` đi tới danh sách `HttpMessageConverter`."
+        - "Converter Jackson được chọn khi media type thương lượng được là JSON; nó dùng `ObjectMapper` do Spring Boot cấu hình để ghi đối tượng."
+        - "Chiều vào, cùng converter đó đọc JSON của `@RequestBody` thành đối tượng."
+      code: contentNegotiation
+    - question: 415 và 406 nghĩa là gì, và sửa thế nào?
+      answer:
+        - "415 Unsupported Media Type: không converter nào đọc được `Content-Type` của request, hoặc nó không có trong `consumes`; thường do client quên `Content-Type: application/json`."
+        - "406 Not Acceptable: không gì tạo được kiểu mà client chấp nhận, xét theo `Accept`, `produces` và kiểu trả về."
+      code: contentNegotiation
+    - question: Làm sao ẩn một trường hoặc đổi tên nó trong JSON?
+      answer:
+        - "`@JsonIgnore` ẩn nó cả hai chiều; `@JsonProperty(access = WRITE_ONLY)` nhận nó nhưng không bao giờ ghi ra."
+        - "`@JsonProperty(\"full_name\")` đổi tên; `@JsonInclude(NON_NULL)` bỏ giá trị null."
+        - "Tốt hơn nữa là có DTO response riêng chỉ chứa các trường công khai."
+      code: jacksonAnnotations
+    - question: Điều gì xảy ra nếu JSON chứa trường mà lớp không có?
+      answer:
+        - "Với mapper của Spring Boot, không có gì: `FAIL_ON_UNKNOWN_PROPERTIES` bị tắt, nên trường đó bị bỏ qua."
+        - "`new ObjectMapper()` thường thì lỗi với `UnrecognizedPropertyException`."
+        - "Muốn chặt chẽ, dùng `spring.jackson.deserialization.fail-on-unknown-properties=true` hoặc `@JsonIgnoreProperties(ignoreUnknown = false)`."
+      code: jacksonAnnotations
+  deep:
+    - question: Vì sao không nên trả về JPA entity từ controller?
+      answer:
+        - "Quan hệ hai chiều gây đệ quy vô hạn; quan hệ lazy lỗi hoặc sinh thêm truy vấn trong lúc serialize (với Open Session in View)."
+        - "API bị gắn chặt với schema database, và mọi cột mới tự động bị lộ ra."
+        - "DTO cho một hợp đồng ổn định và cho phép chọn chính xác thứ cần lấy."
+      code: entityRecursion
+    - question: Bạn khai báo bean ObjectMapper và giờ các trường LocalDate bị lỗi. Vì sao?
+      answer:
+        - "Bean của bạn đã thay thế mapper tự cấu hình của Spring Boot, vốn đăng ký module thời gian Java và đặt các giá trị mặc định qua `Jackson2ObjectMapperBuilder`."
+        - "`new ObjectMapper()` thường trong Jackson 2 không hỗ trợ kiểu `java.time` khi thiếu module."
+        - "Hãy tùy chỉnh builder, hoặc tạo bean của bạn từ `Jackson2ObjectMapperBuilder` được inject."
+      code: objectMapperConfig
+    - question: Vì sao phương thức @RestController trả về String không trả về chuỗi JSON?
+      answer:
+        - "Converter được thử theo thứ tự, và `StringHttpMessageConverter` đứng trước Jackson và ghi được `String` cho mọi media type."
+        - "Nên văn bản được ghi nguyên dạng, mặc định là `text/plain`; kể cả khi kiểu thương lượng là JSON, `hello` được gửi không có dấu ngoặc kép, nên không phải JSON hợp lệ."
+        - "Hãy trả về một đối tượng hoặc `Map`, hoặc tự tạo body JSON một cách có chủ đích."
+      code: contentNegotiation

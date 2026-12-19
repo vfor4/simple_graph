@@ -1,0 +1,95 @@
+# English text. Format: content/schema/lesson.schema.json
+title: DispatcherServlet and Request Flow
+description: "The path of an HTTP request through Spring MVC, from the servlet container to your controller and back."
+reminder: "Spring MVC has one front controller, the `DispatcherServlet`. For every request it asks a `HandlerMapping` which handler matches, asks a `HandlerAdapter` to call it (resolving arguments and writing the return value with `HttpMessageConverter`s), runs interceptors around it, and sends exceptions to `HandlerExceptionResolver`s. Servlet filters run before and after all of this."
+explanation:
+  intro: "Spring MVC is built on the Servlet API. The container (Tomcat by default in Spring Boot) accepts the connection, picks a worker thread and passes the request through the filter chain to the `DispatcherServlet`, which Spring Boot registers at `/`. Everything Spring MVC does happens inside that one servlet."
+  details:
+    - "Finding the handler: the servlet asks each `HandlerMapping` in order. `RequestMappingHandlerMapping` knows every `@RequestMapping` method and returns a `HandlerExecutionChain`: the handler method plus the interceptors that apply to the path."
+    - "Calling the handler: a `HandlerAdapter` knows how to invoke that kind of handler. For annotated controllers, `RequestMappingHandlerAdapter` uses `HandlerMethodArgumentResolver`s to build each parameter (`@PathVariable`, `@RequestBody`, `Principal`, ...) and `HandlerMethodReturnValueHandler`s to process the result."
+    - "Writing the response: for `@ResponseBody` (every `@RestController` method) the return value goes to an `HttpMessageConverter`, usually Jackson, chosen by the return type and the `Accept` header. The body is written during the handler call, before `postHandle`. For a view name, a `ViewResolver` finds a template and renders it afterwards."
+    - "Errors: an exception thrown by an interceptor or handler is passed to the `HandlerExceptionResolver`s: `@ExceptionHandler` methods first, then `@ResponseStatus`, then Spring's default mapping of its own exceptions to 4xx codes. If none handles it, it reaches the container, and Spring Boot forwards to `/error`."
+    - "Interceptors (`HandlerInterceptor`) run inside the servlet: `preHandle` before the handler (return `false` to stop), `postHandle` after a successful call, `afterCompletion` always at the end. Filters run outside the servlet, so they also see requests that never reach Spring MVC."
+  rules:
+    - "One `DispatcherServlet` handles all requests; everything else plugs into it as beans (mappings, adapters, resolvers, converters)."
+    - "Filter = servlet level, sees everything; interceptor = Spring MVC level, knows which handler runs."
+    - "With `@ResponseBody`, the response is written inside the handler call; you cannot change headers in `postHandle`."
+    - "`@ControllerAdvice` only handles exceptions raised inside the `DispatcherServlet`, not in filters."
+  takeaways:
+    - "When a request behaves strangely, place the problem on the path: container, filter, mapping, argument resolution, handler, conversion, exception resolution."
+    - "Add custom parameter types with a `HandlerMethodArgumentResolver` instead of parsing headers in every controller."
+    - "Use `WebMvcConfigurer` to register interceptors, argument resolvers, converters and CORS, while keeping Spring Boot's defaults."
+  note: "In classic (non-Boot) applications there were two contexts: a root `WebApplicationContext` for services, and a child context per `DispatcherServlet` for controllers. Spring Boot normally uses a single context."
+examples:
+  - title: The journey of one request
+    description: "What runs, in order, for `GET /orders/42`."
+    code: requestJourney
+  - title: Inside doDispatch
+    description: "A simplified version of the method at the center of Spring MVC."
+    code: doDispatch
+  - title: A custom argument resolver
+    description: "Let controllers receive a `CurrentUser` parameter, resolved once in one place."
+    code: argumentResolver
+pitfalls:
+  - title: Changing the response in postHandle
+    why: "For `@ResponseBody` methods, the converter writes the body during the handler call. By `postHandle` the response may already be committed, so new headers are silently lost."
+    fix: "Set headers in `preHandle`, in a filter, or in a `ResponseBodyAdvice`, which runs just before the body is written."
+    code: postHandleTooLate
+  - title: Expecting @ControllerAdvice to catch filter exceptions
+    why: "Filters run before the `DispatcherServlet`, so their exceptions never reach the `HandlerExceptionResolver`s; the client gets Spring Boot's `/error` response instead of your format."
+    fix: "Handle errors in the filter itself (write the response there), or delegate to a `HandlerExceptionResolver` bean from the filter."
+  - title: Doing per-request work in the wrong layer
+    why: "Logic that needs the handler (annotations on the method) does not fit a filter, and logic that must cover static files, security or errors does not fit an interceptor."
+    fix: "Choose by what you need: the raw request and everything → filter; the handler method → interceptor; the business call → AOP."
+useCases:
+  - title: Debugging a 404 or 405
+    scenario: "An endpoint returns 404 although the controller exists."
+    why: "Knowing that `RequestMappingHandlerMapping` decides, you check the path, the HTTP method, `consumes`/`produces` and whether the controller is in a scanned package; `logging.level.org.springframework.web=DEBUG` prints the mapping decisions."
+  - title: Injecting the current user or tenant
+    scenario: "Many endpoints need the caller's tenant from a header."
+    why: "A `HandlerMethodArgumentResolver` turns it into a typed parameter, tested once and reused everywhere."
+    code: argumentResolver
+  - title: Server-side pages and APIs in one app
+    scenario: "An admin UI with Thymeleaf pages next to a JSON API."
+    why: "The same `DispatcherServlet` handles both: view names go to a `ViewResolver`, `@ResponseBody` values to a message converter."
+questions:
+  common:
+    - question: What happens when a request arrives at a Spring MVC application?
+      answer:
+        - "The container picks a thread and runs the filter chain, then the `DispatcherServlet`."
+        - "A `HandlerMapping` finds the handler and its interceptors; interceptors' `preHandle` runs."
+        - "A `HandlerAdapter` resolves the arguments, calls the controller method, and writes the return value with an `HttpMessageConverter` (or renders a view)."
+        - "`postHandle` and `afterCompletion` run; exceptions go to `HandlerExceptionResolver`s; the response goes back through the filters."
+      code: requestJourney
+    - question: What is the DispatcherServlet?
+      answer:
+        - "The front controller of Spring MVC: a single servlet that receives every request and delegates the work to beans."
+        - "It does not contain the logic itself; it coordinates `HandlerMapping`, `HandlerAdapter`, `HandlerExceptionResolver`, `ViewResolver` and others found in the context."
+        - "Spring Boot registers it automatically at `/`."
+    - question: What is the difference between HandlerMapping and HandlerAdapter?
+      answer:
+        - "`HandlerMapping` answers \"which handler handles this request?\", based on path, method, headers, `consumes` and `produces`."
+        - "`HandlerAdapter` answers \"how do I call this handler?\"; it hides the difference between an annotated method, a `HttpRequestHandler` or a functional route."
+        - "This split lets Spring MVC support several programming models with the same servlet."
+    - question: What is the difference between a filter and an interceptor?
+      answer:
+        - "A filter belongs to the Servlet API and wraps the whole request, including static resources, security and error dispatches; it can replace the request or response object."
+        - "An interceptor belongs to Spring MVC, runs only for requests mapped to a handler, and receives the handler, so it can read annotations on the method."
+        - "Filters run first on the way in and last on the way out."
+  deep:
+    - question: Why can't you add a header in postHandle for a @RestController method?
+      answer:
+        - "The return value handler writes the body with the message converter inside `HandlerAdapter.handle`, before `postHandle`."
+        - "Once the buffer is flushed the response is committed, and later header changes are ignored."
+        - "Use `preHandle`, a filter, or `ResponseBodyAdvice.beforeBodyWrite`."
+      code: postHandleTooLate
+    - question: How are exceptions from a controller turned into an HTTP response?
+      answer:
+        - "`DispatcherServlet` passes them to the `HandlerExceptionResolver` chain: `ExceptionHandlerExceptionResolver` (`@ExceptionHandler`, local then `@ControllerAdvice`), `ResponseStatusExceptionResolver` (`@ResponseStatus`, `ResponseStatusException`), `DefaultHandlerExceptionResolver` (Spring MVC's own exceptions to 4xx)."
+        - "The first resolver that returns a result wins."
+        - "Unhandled exceptions go to the container, and Spring Boot's error page mechanism forwards to `/error`, served by `BasicErrorController`."
+    - question: How would you add support for a new parameter type in controller methods?
+      answer:
+        - "Implement `HandlerMethodArgumentResolver`: `supportsParameter` decides which parameters it handles, `resolveArgument` builds the value from the request."
+        - "Register it in `WebMvcConfigurer.addArgumentResolvers`; custom resolvers are tried after the built-in ones, so pick a type or annotation the built-ins do not claim."
+      code: argumentResolver

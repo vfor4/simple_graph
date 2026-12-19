@@ -1,0 +1,122 @@
+# English text. Format: content/schema/lesson.schema.json
+title: Caching with @Cacheable
+description: "Spring's cache abstraction: caching method results declaratively, keeping caches fresh, and choosing a provider."
+reminder: "With `@EnableCaching`, a call to a `@Cacheable` method through the proxy first looks up the cache with a key built from the arguments; on a hit the method does not run. `@CachePut` always runs the method and stores the result, and `@CacheEvict` removes entries. The abstraction only decides when to read and write; the provider (Caffeine, Redis...) decides storage, expiry and size. Spring Boot's default is a plain in-memory map with no expiry."
+explanation:
+  intro: "Expensive, repeatable calls, such as loading a product, a price list or a remote exchange rate, can return a stored result instead of doing the work again. Spring's cache abstraction adds this with annotations, through the same proxy mechanism as `@Transactional`, and leaves the actual storage to a pluggable `CacheManager`."
+  details:
+    - "`@Cacheable(\"products\")` names the cache. On each call through the proxy, Spring builds a key and looks it up: on a hit it returns the stored value without running the method; on a miss it runs the method and stores the result. Exceptions are not cached."
+    - "The default key comes from `SimpleKeyGenerator`: no parameters gives `SimpleKey.EMPTY`, one parameter is the key itself, several are combined into a `SimpleKey`, so parameters need proper `equals()` and `hashCode()`. A SpEL `key` such as `#sku` or `#p0` chooses the parts that matter, and `#root.methodName` or `#root.args` are available too."
+    - "`condition` is evaluated before the call and can skip caching entirely; `unless` is evaluated after it and can veto storing a result, using `#result`. `sync = true` lets only one thread compute a missing value while others wait; by default nothing is locked and several threads may compute the same value."
+    - "`@CachePut` always runs the method and puts its result in the cache, to keep entries fresh after an update. `@CacheEvict` removes an entry, or the whole cache with `allEntries = true`, after the method returns successfully (`beforeInvocation = true` evicts even if it throws). `@Caching` groups several operations, and `@CacheConfig` sets shared settings such as the cache name for a class."
+    - "It is proxy-based: only external calls through the proxy are cached, and with proxies only public methods should be annotated; annotations on non-public methods are silently ignored. Annotate concrete classes rather than interfaces."
+    - "Providers: Spring Boot auto-configures one when `@EnableCaching` is present, detecting in order Generic, JCache, Hazelcast, Infinispan, Couchbase, Redis, Caffeine, Cache2k and finally Simple, a `ConcurrentHashMap` with no expiry or size limit. `spring.cache.type` forces one (`none` disables caching), and provider settings such as `spring.cache.caffeine.spec` or `spring.cache.redis.time-to-live` add limits and expiry."
+  rules:
+    - "Cache only results that are expensive to compute and change less often than they are read."
+    - "Always give production caches a size limit and expiry; the default simple provider has neither."
+    - "Pair every write path with `@CachePut` or `@CacheEvict`, or accept stale data until expiry."
+    - "Cache immutable values (records, DTOs), not mutable or lazily loaded JPA entities."
+    - "Use explicit keys when some parameters do not affect the result."
+  takeaways:
+    - "The abstraction decides when to read and write the cache; the provider decides how data is stored and expires."
+    - "Local caches are per instance; several instances need a shared cache or short expiry to stay consistent."
+    - "Caching adds a consistency problem; measure that the call is really slow first."
+  note: "The cache abstraction has no special handling for concurrency between threads or between processes: no locks unless `sync = true`, and consistency across several application instances is the job of the provider and its configuration."
+examples:
+  - title: "@Cacheable basics"
+    description: "Enabling caching, the first and later calls, and Spring Boot's default provider."
+    code: cacheableBasics
+  - title: Keys, conditions and sync
+    description: "Default and SpEL keys, `condition` versus `unless`, and `sync = true`."
+    code: keysConditions
+  - title: Keeping the cache fresh
+    description: "`@CachePut`, `@CacheEvict`, `allEntries`, `@Caching` and `@CacheConfig`."
+    code: putEvict
+  - title: Choosing and configuring a provider
+    description: "Spring Boot's detection order, Caffeine and Redis settings, and turning caching off."
+    code: providers
+pitfalls:
+  - title: Self-invocation and private methods
+    why: "A call through `this` bypasses the proxy, and annotations on non-public methods are ignored without any error, so the cache is never used."
+    fix: "Call the cached method from another bean, and keep cached methods public."
+    code: cachePitfalls
+  - title: Unbounded default cache in production
+    why: "Spring Boot's simple provider is a `ConcurrentHashMap` with no eviction or expiry: entries stay forever and memory grows with the number of keys."
+    fix: "Add Caffeine with `maximumSize` and `expireAfterWrite`, or a Redis cache with a time to live."
+    code: providers
+  - title: Mutating cached objects
+    why: "An in-memory cache returns the same instance to every caller, so changing it changes the cached value for everyone."
+    fix: "Cache immutable objects such as records, or copy before modifying."
+    code: cachePitfalls
+  - title: Stale data across instances
+    why: "With a local cache, an update on one instance evicts only that instance's entry; the others keep serving the old value."
+    fix: "Use a shared cache such as Redis for data that changes, or keep expiry short enough for the business to accept."
+    code: cachePitfalls
+  - title: Wrong default key
+    why: "With several parameters, every combination is a separate entry; a flag or request ID that does not affect the result splits the cache and the hit rate drops."
+    fix: "Set `key` to the parameters that determine the result, for example `key = \"#sku\"`."
+    code: keysConditions
+useCases:
+  - title: Reference data
+    scenario: "Countries, currencies and product categories are read on every request but change a few times a year."
+    why: "`@Cacheable` with a long expiry removes almost all database reads, and `@CacheEvict(allEntries = true)` on the admin update clears it."
+    code: putEvict
+  - title: Slow external services
+    scenario: "An exchange rate API is slow and rate-limited, and a rate a minute old is acceptable."
+    why: "`@Cacheable(sync = true)` with a one-minute time to live calls the API once per currency pair per minute, even under concurrent requests."
+    code: keysConditions
+  - title: Product pages in a multi-instance shop
+    scenario: "Ten instances serve product pages that are edited occasionally."
+    why: "A Redis cache is shared by all instances, so `@CachePut` on update makes every instance see the new version."
+    code: providers
+questions:
+  common:
+    - question: "How does @Cacheable work?"
+      answer:
+        - "With `@EnableCaching`, Spring wraps the bean in a proxy. On a call, it builds a key from the arguments and looks it up in the named cache."
+        - "On a hit, the cached value is returned and the method is not executed; on a miss, the method runs and its result is stored."
+        - "It only works for calls through the proxy, so self-invocation and non-public methods are not cached."
+      code: cacheableBasics
+    - question: "What is the difference between @Cacheable, @CachePut and @CacheEvict?"
+      answer:
+        - "`@Cacheable` skips the method when the key is in the cache, and stores the result otherwise."
+        - "`@CachePut` always runs the method and writes the result to the cache, used after updates."
+        - "`@CacheEvict` removes one entry or, with `allEntries = true`, all of them; by default only after the method succeeds."
+      code: putEvict
+    - question: How is the cache key generated by default?
+      answer:
+        - "`SimpleKeyGenerator`: no parameters gives `SimpleKey.EMPTY`, a single parameter is used as the key, several parameters form a `SimpleKey` of all of them."
+        - "Parameters must implement `equals()` and `hashCode()` correctly."
+        - "Override it with a SpEL `key` (for example `#id` or `#p0`) or a custom `keyGenerator`; setting both is an error."
+      code: keysConditions
+    - question: Which cache provider does Spring Boot use by default?
+      answer:
+        - "If no `CacheManager` is defined, Boot detects providers in order: Generic, JCache, Hazelcast, Infinispan, Couchbase, Redis, Caffeine, Cache2k, Simple."
+        - "Without any cache library, it uses the simple provider: an in-memory `ConcurrentHashMap` with no expiry or size limit."
+        - "`spring.cache.type` forces a provider, and `none` disables caching."
+      code: providers
+  deep:
+    - question: "What is the difference between condition and unless?"
+      answer:
+        - "`condition` is evaluated before the method runs; if it is false, the cache is neither read nor written for this call."
+        - "`unless` is evaluated after the method runs and can use `#result`; if it is true, the result is not stored."
+        - "Example: `condition = \"#query.length() < 30\"` skips long queries, `unless = \"#result.isEmpty()\"` avoids caching empty results."
+      code: keysConditions
+    - question: "How do you prevent a cache stampede, where many threads compute the same missing value?"
+      answer:
+        - "By default the abstraction does not lock: several threads that miss at the same time all run the method."
+        - "`@Cacheable(sync = true)` lets one thread compute the value while the others wait for it; it applies within one application instance."
+        - "Across instances, use provider features or a distributed lock, and refresh hot entries before they expire."
+      code: keysConditions
+    - question: How do you keep caches consistent with the database and across instances?
+      answer:
+        - "Update or evict on every write path with `@CachePut` or `@CacheEvict`; writes that bypass the application need expiry."
+        - "Local caches are per instance, so an eviction on one does not reach the others; a shared cache such as Redis, or short TTLs, solves that."
+        - "Remember that eviction happens after the method by default; if the transaction commits later, another thread can re-cache old data in between, which short TTLs also limit."
+      code: putEvict
+    - question: Why should you not cache JPA entities?
+      answer:
+        - "In-memory caches return the same instance, so a caller that modifies it changes the cached copy, and may accidentally save it."
+        - "Detached entities with lazy associations throw `LazyInitializationException` when a later caller touches them outside a session."
+        - "Distributed caches must serialize the whole graph. Cache immutable DTOs or records built for the purpose instead."
+      code: cachePitfalls

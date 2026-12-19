@@ -1,0 +1,135 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: Pattern Matching
+description: Kiểm tra hình dạng của một giá trị và tách các phần của nó trong một bước.
+reminder: "Một pattern kiểm tra một giá trị và, nếu khớp, gán các phần của nó vào biến mới. `obj instanceof String s` thay cho kiểm tra rồi ép kiểu (Java 16), và `switch` có thể khớp theo kiểu, record và guard (Java 21). Với sealed type, trình biên dịch kiểm tra rằng mọi trường hợp đều được xử lý."
+explanation:
+  intro: "Trước Java 16, xử lý một giá trị có thể thuộc nhiều kiểu nghĩa là kiểm tra `instanceof`, ép kiểu rồi mới đọc các trường, lặp lại trong những chuỗi if-else dài. Pattern matching gộp các bước này: pattern mô tả hình dạng bạn mong đợi, và các biến nó khai báo đã có kiểu và giá trị sẵn. Đây là phần thứ ba trong bộ công cụ hướng dữ liệu của Java, bên cạnh record và sealed class."
+  details:
+    - "Type pattern trong `instanceof` (Java 16, JEP 394): `if (obj instanceof String s)` khai báo `s` kiểu `String`. Biến chỉ có phạm vi ở nơi chắc chắn phép kiểm tra đúng: bên trong `if`, bên phải `&&`, và sau `if (!(obj instanceof String s)) return;`. Điều này gọi là flow scoping."
+    - "Switch expression (Java 14, JEP 361): `switch` có thể trả về giá trị, nhánh `case X ->` không bao giờ rơi xuống nhánh sau, nhiều nhãn có thể dùng chung một nhánh (`case A, B ->`), và nhánh dạng khối trả giá trị bằng `yield`. Switch expression phải vét cạn."
+    - "Pattern matching cho `switch` (Java 21, JEP 441): nhãn case có thể là type pattern (`case String s`), nên bạn có thể switch trên mọi kiểu tham chiếu. Các case được thử từ trên xuống. Guard thêm điều kiện: `case Integer i when i > 0`. `case null` xử lý null; nếu không có nó, switch ném `NullPointerException` khi gặp null, như switch vẫn luôn làm."
+    - "Record pattern (Java 21, JEP 440): `case Point(int x, int y)` khớp một `Point` và gán các thành phần của nó. Chúng lồng nhau được (`case Line(Point(var x1, var y1), Point p2)`), và `var` tự suy ra kiểu thành phần. Từ Java 22 (JEP 456), `_` bỏ qua thành phần bạn không cần. Xem chủ đề Records để biết thêm."
+    - "Tính vét cạn: switch expression, và mọi switch statement dùng pattern hoặc `case null`, phải bao phủ mọi giá trị có thể. Với sealed type, chỉ cần có case cho mỗi kiểu con được phép, không cần `default`. Nếu danh sách kiểu con tăng lên mà một lớp chưa được biên dịch lại, JVM ném `MatchException` lúc chạy."
+    - "Dominance: một case không bao giờ tới được là lỗi biên dịch. `case CharSequence cs` trước `case String s`, hoặc `case Integer i` trước `case Integer i when i > 0`, đều bị từ chối. Sắp xếp case từ cụ thể nhất đến tổng quát nhất, và đặt `default` cuối cùng."
+  rules:
+    - "Dùng `instanceof` với pattern thay vì kiểm tra rồi ép kiểu."
+    - "Ưu tiên case dạng mũi tên (`->`); chúng không rơi xuống nhánh sau."
+    - "Sắp xếp case từ cụ thể nhất đến tổng quát nhất; case có guard đặt trước case không guard cùng kiểu."
+    - "Thêm `case null` khi null là đầu vào có thể, hoặc loại null trước khi switch."
+    - "Với sealed type, liệt kê mọi kiểu con và bỏ `default`, để trình biên dịch báo khi có kiểu con mới."
+  takeaways:
+    - "Rất hợp với tập lựa chọn đóng được mô hình bằng sealed interface cộng record: kết quả, sự kiện, lệnh, thông điệp, cây cú pháp."
+    - "Dùng đa hình (một phương thức trên mỗi kiểu con) khi hành vi thuộc về các kiểu và kiểu mới được thêm thường xuyên; dùng pattern switch khi thao tác nằm ngoài các kiểu và thao tác mới được thêm thường xuyên."
+    - "Primitive type pattern (`case int i`, `instanceof byte b`) vẫn là tính năng preview. [verify: trạng thái preview của primitive pattern trong JDK mới nhất]"
+  note: "Record cho dữ liệu, sealed type đóng tập lựa chọn, và pattern matching tách dữ liệu ra với trình biên dịch kiểm tra rằng không bỏ sót gì. Cùng nhau chúng là dạng algebraic data type của Java."
+examples:
+  - title: instanceof với type pattern
+    description: Kiểm tra và ép kiểu trong một bước, kể cả equals viết trên một dòng.
+    code: instanceofPattern
+  - title: Switch expression
+    description: Switch statement kiểu cũ bên cạnh dạng expression với mũi tên và yield.
+    code: switchExpression
+  - title: Type pattern và guard trong switch
+    description: Switch trên một Object với kiểu, điều kiện và null.
+    code: typeSwitch
+  - title: Record pattern trên cây sealed
+    description: Tách lồng nhau, thành phần không tên và switch vét cạn.
+    code: recordDeconstruct
+pitfalls:
+  - title: Quên null
+    why: "Pattern switch chỉ có `default` vẫn ném `NullPointerException` khi gặp null. `default` không khớp null."
+    fix: "Thêm `case null ->` (hoặc `case null, default ->`), hoặc kiểm tra đầu vào trước khi switch."
+    code: nullSwitch
+  - title: Sắp case từ tổng quát đến cụ thể
+    why: "Case tổng quát đặt trước khớp mọi thứ mà case cụ thể sẽ khớp, nên case cụ thể không thể tới được và code không biên dịch."
+    fix: Đặt kiểu con trước kiểu cha và case có guard trước case không guard cùng kiểu.
+    code: dominance
+  - title: Mong dùng biến pattern sau || hoặc ở nhánh sai
+    why: "Biến pattern chỉ tồn tại ở nơi chắc chắn đã khớp. Bên phải `||`, hoặc trong `else` của phép kiểm tra dương, việc khớp có thể đã thất bại, nên biến không có phạm vi."
+    fix: "Dùng `&&`, hoặc phủ định phép kiểm tra và return sớm để biến có phạm vi trong phần còn lại của phương thức."
+    code: flowScoping
+  - title: Thêm default vào switch trên sealed type
+    why: "Switch đã vét cạn. `default` tắt việc kiểm tra, nên kiểu con mới âm thầm rơi vào `default` thay vì báo lỗi biên dịch."
+    fix: Liệt kê mọi kiểu con được phép và bỏ `default`.
+    code: recordDeconstruct
+useCases:
+  - title: Viết equals()
+    scenario: Mọi lớp giá trị cần một `equals` kiểm tra kiểu và so sánh các trường.
+    why: "`return o instanceof Point p && x == p.x && y == p.y;` kiểm tra kiểu, ép kiểu và so sánh trong một dòng dễ đọc."
+    code: instanceofPattern
+  - title: Chuyển kết quả service thành response
+    scenario: "Một lần gọi thanh toán có thể được chấp nhận, bị từ chối (có thể thử lại hoặc không) hoặc cần xác thực 3-D Secure, và mỗi trường hợp cần một HTTP response khác nhau."
+    why: "Kiểu kết quả sealed với một record cho mỗi kết quả, xử lý bằng pattern switch có guard, buộc controller xử lý mọi kết quả và cho mỗi kết quả các trường riêng."
+    code: resultHandling
+  - title: Xử lý dữ liệu kiểu lỏng
+    scenario: "Giá trị đọc từ JSON hoặc file cấu hình đến dưới dạng `Object`: một số, một chuỗi, một danh sách hoặc null."
+    why: "Type switch với `case null` và guard thay cho chuỗi kiểm tra `instanceof` và ép kiểu, và trình biên dịch từ chối các case không tới được."
+    code: typeSwitch
+questions:
+  common:
+    - question: Pattern matching cho `instanceof` là gì?
+      answer:
+        - "Từ Java 16, `obj instanceof String s` kiểm tra kiểu và, nếu khớp, khai báo `s` đã được ép sang `String`."
+        - "Nó bỏ bước ép kiểu riêng, nên bạn không thể vô tình ép sai kiểu, và code ngắn hơn."
+        - "Biến chỉ có phạm vi ở nơi chắc chắn đã khớp, như bên trong `if` hoặc bên phải `&&`."
+      code: instanceofPattern
+    - question: Switch statement và switch expression khác nhau thế nào?
+      answer:
+        - "Switch expression tạo ra một giá trị: `int n = switch (x) { ... };`. Nó được chuẩn hóa trong Java 14."
+        - "Case dạng mũi tên (`case A ->`) không rơi xuống nhánh sau, nên không cần `break`; nhiều nhãn có thể dùng chung một nhánh."
+        - "Nhánh dạng khối trả giá trị bằng `yield`."
+        - "Switch expression phải vét cạn: mọi đầu vào có thể phải được xử lý, bởi các case hoặc `default`."
+      code: switchExpression
+    - question: Pattern matching cho `switch` trong Java 21 là gì?
+      answer:
+        - "Nhãn case có thể là pattern, như `case String s` hoặc `case Point(int x, int y)`, nên bạn có thể switch trên mọi kiểu, không chỉ int, string và enum."
+        - "Guard thêm điều kiện: `case Integer i when i > 0`."
+        - "`case null` cho phép switch xử lý null thay vì ném `NullPointerException`."
+        - "Trình biên dịch kiểm tra tính vét cạn và dominance, nên case bị thiếu và case không tới được đều là lỗi biên dịch."
+      code: typeSwitch
+    - question: Pattern switch xử lý null thế nào?
+      answer:
+        - "Mặc định nó ném `NullPointerException`, như mọi switch trước Java 21. `default` không khớp null."
+        - "Thêm `case null ->` để xử lý, hoặc gộp thành `case null, default ->`."
+      code: nullSwitch
+    - question: Vì sao không cần `default` khi switch trên sealed type?
+      answer:
+        - "Trình biên dịch biết mọi kiểu con được phép, nên switch có case cho từng kiểu đã là vét cạn."
+        - "Bỏ `default` giữ lại việc kiểm tra: thêm kiểu con làm các switch đó lỗi biên dịch cho đến khi chúng xử lý nó."
+        - "Nếu một lớp biên dịch với cây kiểu cũ gặp kiểu con mới lúc chạy, switch ném `MatchException`."
+      code: recordDeconstruct
+  deep:
+    - question: Dominance trong pattern switch là gì?
+      answer:
+        - "Một nhãn case dominate nhãn sau nếu mọi giá trị khớp nhãn sau cũng khớp nhãn trước. Case sau không bao giờ chạy, nên đó là lỗi biên dịch."
+        - "Ví dụ: `case CharSequence cs` dominate `case String s`; `case Integer i` không guard dominate `case Integer i when i > 0`."
+        - "Trình biên dịch không suy luận về guard (trừ hằng `true`), nên case có guard không dominate các case sau. Sắp xếp từ cụ thể nhất đến tổng quát nhất."
+      code: dominance
+    - question: Flow scoping của biến pattern là gì?
+      answer:
+        - "Biến pattern có phạm vi ở mọi nơi trình biên dịch chứng minh được pattern đã khớp, không phải trong một khối cố định."
+        - "Vì vậy nó dùng được bên phải `&&`, trong nhánh `then`, và sau `if (!(x instanceof T t)) return;` cho phần còn lại của phương thức."
+        - "Nó không có phạm vi bên phải `||` hoặc trong `else` của phép kiểm tra dương, vì ở đó việc khớp có thể đã thất bại."
+      code: flowScoping
+    - question: Khi nào bạn chọn pattern switch thay vì đa hình (phương thức ảo hoặc visitor)?
+      answer:
+        - "Đa hình giúp dễ thêm kiểu mới: mỗi kiểu cài đặt phương thức. Thêm thao tác mới nghĩa là sửa mọi kiểu."
+        - "Pattern switch giúp dễ thêm thao tác mới: viết một switch mới. Thêm kiểu nghĩa là cập nhật mọi switch, và với sealed type trình biên dịch liệt kê chúng cho bạn."
+        - "Pattern switch hợp với code hướng dữ liệu nơi thao tác không thuộc về lớp dữ liệu (định dạng, tuần tự hóa, chuyển thành response), và thay visitor pattern với ít code hơn nhiều."
+    - question: "Vì sao không thể viết `obj instanceof List<String> list`?"
+      answer:
+        - "Tham số kiểu generic bị xóa lúc chạy, nên JVM chỉ kiểm tra được `obj` là `List`, không kiểm tra được các phần tử là chuỗi."
+        - "Trình biên dịch từ chối pattern mà nó không kiểm tra an toàn được. Dùng `List<?>` và tự kiểm tra phần tử, hoặc thiết kế kiểu để kiểu generic được biết lúc biên dịch."
+        - "Nó được phép khi kiểu tĩnh đã đảm bảo điều đó, ví dụ `Collection<String> c` được kiểm tra bằng `instanceof List<String> l`."
+      code: flowScoping
+    - question: Pattern switch được biên dịch thế nào?
+      answer:
+        - "`javac` biên dịch type switch thành lời gọi `invokedynamic` tới `java.lang.runtime.SwitchBootstraps.typeSwitch`, trả về chỉ số của nhãn case đầu tiên khớp."
+        - "Code sinh ra sau đó switch trên chỉ số đó, kiểm tra guard và, nếu guard sai, gọi lại bắt đầu từ nhãn tiếp theo."
+        - "Điều này cho phép JVM chọn và tối ưu chiến lược khớp thay vì cố định một chuỗi kiểm tra `instanceof` trong bytecode. [verify: tên bootstrap method và chiến lược hiện tại trong JDK mới nhất]"
+    - question: Record pattern lồng nhau có khớp thành phần null không?
+      answer:
+        - "Type pattern ở cấp cao nhất của case không khớp null; chỉ `case null` khớp."
+        - "Bên trong record pattern, một record pattern hoặc type pattern lồng nhau không bao phủ toàn bộ cũng không khớp null, nên `case Rect(Point(var x1, var y1), Point p2)` không khớp một `Rect` có điểm đầu là null."
+        - "Switch vẫn được coi là vét cạn; các giá trị còn sót như vậy khiến nó ném `MatchException` lúc chạy. Pattern `var` và `_`, và type pattern bao phủ kiểu của thành phần, thì khớp null."
+      code: recordDeconstruct

@@ -1,0 +1,103 @@
+# English text. Format: content/schema/lesson.schema.json
+title: Controllers and Request Mapping
+description: "How Spring MVC maps URLs and HTTP methods to controller methods and binds request data to their parameters."
+reminder: "`@RestController` is `@Controller` plus `@ResponseBody`: return values become the response body instead of view names. `@RequestMapping` and its shortcuts (`@GetMapping`, `@PostMapping`, ...) match on path, method, params, headers, `consumes` and `produces`. Parameters come from the path (`@PathVariable`), the query string (`@RequestParam`), the body (`@RequestBody`) and headers (`@RequestHeader`)."
+explanation:
+  intro: "A controller is a bean whose methods handle HTTP requests. At startup, `RequestMappingHandlerMapping` collects every mapped method into a registry; at runtime it finds the best match for the request, and argument resolvers build the method's parameters from the request."
+  details:
+    - "Mapping conditions: the path pattern, the HTTP method, `params` (`\"code\"`, `\"!code\"`, `\"type=pdf\"`), `headers`, `consumes` (the request `Content-Type`) and `produces` (what the method can return, matched against `Accept`). A class-level `@RequestMapping` adds a prefix and shared conditions."
+    - "When several mappings match, the most specific wins: fewer URI variables and wildcards are more specific, so `/users/me` beats `/users/{id}`, which beats `/users/**`. Two mappings with identical conditions make the application fail at startup with \"Ambiguous mapping\"."
+    - "`@PathVariable` identifies a resource; `@RequestParam` carries options such as filters, sorting and paging. `@RequestParam` is required by default; use `required = false`, `defaultValue` or `Optional`. Simple types are converted for you (numbers, enums, dates with `@DateTimeFormat`), and a failed conversion is a 400."
+    - "`@RequestBody` reads the whole body with an `HttpMessageConverter` (JSON by default). A parameter of your own class without annotation is bound from query and form parameters by field name (`@ModelAttribute` semantics), which is how filter objects work."
+    - "Return types: a DTO (serialized, 200), `ResponseEntity<T>` for full control of status and headers, `void` with `@ResponseStatus`, or `ProblemDetail` for errors."
+  rules:
+    - "Use `@RestController` for APIs; with plain `@Controller`, a returned `String` is a view name."
+    - "Path variables identify, query parameters filter; do not put filters in the path."
+    - "Return `ResponseEntity` when the status or headers depend on the outcome (201 with `Location`, 404, 304)."
+    - "Build with the `-parameters` flag (Spring Boot's plugins do it) or name every `@PathVariable`/`@RequestParam` explicitly."
+  takeaways:
+    - "Keep controllers thin: bind and validate input, call a service, map the result to a response."
+    - "Never return JPA entities directly; return DTOs or records."
+    - "Turn on `DEBUG` logging for `org.springframework.web` to see which mapping matched."
+  note: "Spring 6 changed two defaults: trailing slashes no longer match (`/orders/` ≠ `/orders`), and patterns are parsed with `PathPatternParser`, where `**` is only allowed at the end of a pattern."
+examples:
+  - title: A REST controller
+    description: "CRUD endpoints with the mapping shortcuts, `ResponseEntity` and `@ResponseStatus`."
+    code: restController
+  - title: Where parameters come from
+    description: "Path, query, header and cookie values, an object bound from query parameters, and what binding errors return."
+    code: parameters
+  - title: Which mapping wins
+    description: "Specificity rules, the ambiguous mapping error, and narrowing by `params` or `produces`."
+    code: mappingPrecedence
+pitfalls:
+  - title: Missing parameter names
+    why: "Since Spring 6.1, the names of `@PathVariable` and `@RequestParam` parameters without an explicit name come only from the `-parameters` compiler flag. Code compiled without it fails at runtime with \"Name for argument ... not specified\"."
+    fix: "Build with Spring Boot's Maven/Gradle plugin (it adds the flag), configure the flag in the IDE, or write the names: `@PathVariable(\"id\")`."
+    code: parameterNames
+  - title: Returning a String from a @Controller
+    why: "Without `@ResponseBody`, `return \"ok\"` is taken as a view name; the app looks for a template called `ok` and fails with a 500 or 404."
+    fix: "Use `@RestController` for API classes, or add `@ResponseBody` to the method."
+    code: restController
+  - title: Required list or optional parameters
+    why: "`@RequestParam List<String> tag` is required, so a request without `tag` gets a 400; a primitive `int` parameter with `required = false` fails when it is missing because `null` cannot be assigned to `int`."
+    fix: "Use `required = false`, `defaultValue` or wrapper types (`Integer`, `Optional<Integer>`) for optional values."
+    code: parameters
+useCases:
+  - title: Search endpoint with many filters
+    scenario: "`GET /orders?status=PAID&from=2026-01-01&page=0&size=20`."
+    why: "Bind the filters to a record and add `Pageable`; the method signature stays short and new filters only change the record."
+    code: parameters
+  - title: Two representations of one resource
+    scenario: "The same report must be downloadable as CSV and readable as JSON."
+    why: "Two methods on the same path with different `produces` values; the `Accept` header chooses."
+    code: mappingPrecedence
+  - title: A special path next to an id path
+    scenario: "`/users/me` returns the caller, `/users/{id}` any user."
+    why: "Specificity makes `/users/me` win without extra conditions."
+    code: mappingPrecedence
+questions:
+  common:
+    - question: What is the difference between @Controller and @RestController?
+      answer:
+        - "`@RestController` is a composed annotation: `@Controller` plus `@ResponseBody`."
+        - "With `@ResponseBody`, the return value is serialized into the response body by a message converter."
+        - "With plain `@Controller`, a returned `String` is a view name resolved to a template (Thymeleaf, JSP)."
+      code: restController
+    - question: When do you use @PathVariable, @RequestParam and @RequestBody?
+      answer:
+        - "`@PathVariable`: part of the URL that identifies a resource, such as `/orders/{id}`."
+        - "`@RequestParam`: query string or form values for options such as filters, sorting and paging; required by default."
+        - "`@RequestBody`: the request body, deserialized from JSON (or another format) into an object, usually for POST, PUT and PATCH."
+      code: parameters
+    - question: What is ResponseEntity and when do you use it?
+      answer:
+        - "A wrapper holding status, headers and body."
+        - "Use it when the outcome decides the status or headers: `201 Created` with a `Location` header, `204`, `404` when absent, caching headers."
+        - "For a fixed status, returning the DTO (200) or using `@ResponseStatus` is simpler."
+      code: restController
+    - question: What happens if a required request parameter is missing or has the wrong type?
+      answer:
+        - "Missing: `MissingServletRequestParameterException`; wrong type: `MethodArgumentTypeMismatchException`."
+        - "Spring's default resolver turns both into a 400 Bad Request, as a `ProblemDetail` if enabled."
+        - "You can customize the body in a `@ControllerAdvice`."
+      code: parameters
+  deep:
+    - question: How does Spring choose between several mappings that match the same request?
+      answer:
+        - "It compares the matching mappings by their conditions, path pattern first: a pattern with fewer URI variables and wildcards is more specific."
+        - "Then the other conditions (params, headers, consumes, produces) break ties; for `produces`, the `Accept` header's preferences are used."
+        - "If two mappings are equal, startup fails with \"Ambiguous mapping\"; if they only tie at runtime, the request fails with `IllegalStateException`."
+      code: mappingPrecedence
+    - question: Why can @PathVariable Long id fail at runtime after upgrading to Spring 6.1?
+      answer:
+        - "Spring used to read names from debug information (`LocalVariableTableParameterNameDiscoverer`); 6.1 removed that."
+        - "Names now come only from the `-parameters` compiler flag, which Spring Boot's build plugins add."
+        - "Builds that skip the flag throw \"Name for argument ... not specified\"; give explicit names or enable the flag."
+      code: parameterNames
+    - question: How does an object parameter without annotation get its values?
+      answer:
+        - "Spring treats a non-simple type without annotation as `@ModelAttribute`: it creates the object (through the constructor for records) and binds query and form parameters to it by name using a `WebDataBinder`."
+        - "Conversion errors fail the request with a 400 (`MethodArgumentNotValidException`, a subclass of `BindException`), unless a `BindingResult` parameter follows it."
+        - "This is different from `@RequestBody`, which reads the body with a message converter."
+      code: parameters

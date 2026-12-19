@@ -1,0 +1,97 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: CORS
+description: "Vì sao trình duyệt chặn lời gọi API khác origin, preflight request hoạt động thế nào, và cách cấu hình CORS trong Spring."
+reminder: "Trình duyệt ngăn JavaScript đọc response từ origin khác (scheme, host và port) trừ khi server cho phép bằng các header `Access-Control-Allow-*`. Các request không thuộc loại đơn giản được đi trước bởi một preflight `OPTIONS`. Trong Spring, cấu hình CORS một lần bằng `WebMvcConfigurer.addCorsMappings` hoặc một `CorsConfigurationSource`, và khi có Spring Security thì gọi thêm `http.cors(...)` để preflight không bị từ chối vì chưa xác thực."
+explanation:
+  intro: "Same-origin policy bảo vệ người dùng: một trang từ `evil.com` không được đọc API ngân hàng của bạn bằng cookie của bạn. CORS (Cross-Origin Resource Sharing) là cách server cho trình duyệt biết những origin nào khác được đọc response của nó. Nó chỉ được trình duyệt thực thi; server, Postman và curl bỏ qua nó."
+  details:
+    - "Origin là scheme + host + port: `https://app.shop.com` và `https://api.shop.com` là hai origin khác nhau, `http://localhost:3000` và `http://localhost:8080` cũng vậy."
+    - "Request đơn giản (GET, HEAD hoặc POST với content type dạng form hoặc văn bản thuần, và không có header tùy chỉnh) được gửi thẳng; sau đó trình duyệt kiểm tra `Access-Control-Allow-Origin` trên response và giấu nó khỏi JavaScript nếu không khớp. Bản thân request vẫn đã tới server."
+    - "Các request khác, như PUT, DELETE, `Content-Type: application/json` hay header `Authorization`, được đi trước bởi một preflight: request `OPTIONS` kèm `Origin`, `Access-Control-Request-Method` và `Access-Control-Request-Headers`. Chỉ khi câu trả lời cho phép thì trình duyệt mới gửi request thật. `Access-Control-Max-Age` cho phép trình duyệt cache câu trả lời."
+    - "Thông tin xác thực (cookie, HTTP authentication) chỉ được gửi khác origin nếu client yêu cầu và server trả lời `Access-Control-Allow-Credentials: true` với một origin cụ thể, không bao giờ là `*`."
+    - "Spring MVC xử lý CORS trong các handler mapping, dùng `@CrossOrigin` hoặc `CorsRegistry` toàn cục. Spring Security chạy sớm hơn, dưới dạng filter, nên cũng phải xử lý CORS: `http.cors(...)` thêm một `CorsFilter` trả lời preflight trước bước xác thực."
+  rules:
+    - "Liệt kê chính xác origin trên production; dùng `allowedOriginPatterns` cho subdomain; không bao giờ phản hồi lại mọi origin khi có credentials."
+    - "Khi có Spring Security, luôn bật `http.cors(...)`."
+    - "Công khai các header response mà JavaScript cần đọc (`Location`, id tùy chỉnh) bằng `exposedHeaders`."
+    - "CORS không phải lớp bảo vệ cho API: nó chỉ giới hạn những gì trình duyệt cho trang đọc. Xác thực và phân quyền vẫn quyết định quyền truy cập."
+  takeaways:
+    - "\"Chạy trong Postman, lỗi trong trình duyệt\" gần như luôn là CORS: hãy xem preflight trong tab network của trình duyệt."
+    - "Response lỗi cũng cần header CORS, nếu không lỗi 401 hay 500 sẽ hiện thành lỗi CORS và che mất nguyên nhân thật."
+    - "Phục vụ frontend và API từ cùng một origin (reverse proxy hoặc một domain) tránh được CORS hoàn toàn."
+  note: "CORS không ngăn CSRF: một form POST đơn giản từ site khác vẫn được gửi kèm cookie, trình duyệt chỉ giấu response. Hãy bảo vệ session dựa trên cookie bằng CSRF token hoặc cookie `SameSite`."
+examples:
+  - title: Từng bước của một preflight
+    description: "Request `OPTIONS`, các header server phải trả về, và vì sao Postman không quan tâm."
+    code: preflight
+  - title: Cấu hình CORS toàn cục trong Spring MVC
+    description: "`addCorsMappings` cho API và `@CrossOrigin` cho một endpoint."
+    code: webMvcCors
+  - title: CORS với Spring Security
+    description: "Xử lý CORS bên trong security chain để preflight không bị từ chối."
+    code: securityCors
+pitfalls:
+  - title: Chỉ cấu hình CORS trong Spring MVC khi có Security
+    why: "Preflight không mang thông tin xác thực, nên Spring Security từ chối nó trước khi Spring MVC kịp thêm header CORS; trình duyệt báo lỗi CORS."
+    fix: "Thêm `http.cors(Customizer.withDefaults())` và cung cấp một bean `CorsConfigurationSource` (hoặc giữ cấu hình MVC, vốn có thể được dùng)."
+    code: securityCors
+  - title: Origin wildcard kèm credentials
+    why: "`allowedOrigins(\"*\")` với `allowCredentials(true)` lỗi khi khởi động trong Spring, và trình duyệt cũng từ chối tổ hợp đó. \"Cách sửa\" phản hồi lại mọi `Origin` cho phép mọi website thực hiện lời gọi đã xác thực."
+    fix: "Liệt kê origin, hoặc dùng `allowedOriginPatterns` với mẫu domain cụ thể."
+    code: credentials
+  - title: Coi CORS là bảo mật API
+    why: "Client không phải trình duyệt bỏ qua CORS, và request đơn giản vẫn tới và thay đổi server; chỉ việc đọc response bị chặn."
+    fix: "Bảo vệ endpoint bằng xác thực và phân quyền, và dùng bảo vệ CSRF cho session dựa trên cookie."
+    code: preflight
+useCases:
+  - title: SPA trên domain khác
+    scenario: "Ứng dụng React trên `app.shop.com` gọi API trên `api.shop.com` bằng bearer token."
+    why: "Một CORS mapping cho origin đó cho phép header `Authorization`, cộng `http.cors(...)` trong Security."
+    code: securityCors
+  - title: Phát triển trên máy
+    scenario: "Dev server của frontend chạy trên `localhost:5173`, API trên `localhost:8080`."
+    why: "Chỉ cho phép origin dev trong profile development, hoặc dùng proxy của dev server để trình duyệt chỉ thấy một origin."
+    code: webMvcCors
+questions:
+  common:
+    - question: CORS là gì, và vì sao request chạy trong Postman nhưng lỗi trong trình duyệt?
+      answer:
+        - "Same-origin policy ngăn JavaScript đọc response từ origin khác; header CORS từ server nới lỏng nó cho các origin được phép."
+        - "Chỉ trình duyệt thực thi nó; Postman và curl gửi request và hiện response bất kể thế nào."
+        - "Nghĩa là server vẫn chạy, nhưng không gửi đúng các header `Access-Control-Allow-*` cho origin của trang."
+      code: preflight
+    - question: Preflight request là gì?
+      answer:
+        - "Một request `OPTIONS` mà trình duyệt gửi trước request không đơn giản (PUT, DELETE, body JSON, header tùy chỉnh như `Authorization`)."
+        - "Nó hỏi xem origin, method và header có được phép không; request thật chỉ được gửi nếu câu trả lời cho phép."
+        - "`Access-Control-Max-Age` cho phép trình duyệt cache câu trả lời để không cần preflight ở mọi lời gọi."
+      code: preflight
+    - question: Làm sao cấu hình CORS trong Spring Boot?
+      answer:
+        - "Theo endpoint với `@CrossOrigin`, hoặc toàn cục với `WebMvcConfigurer.addCorsMappings`."
+        - "Hoặc bằng bean `CorsConfigurationSource`, được `http.cors(...)` của Spring Security sử dụng."
+        - "Đặt origin, method, header được phép, header công khai, credentials và max age."
+      code: webMvcCors
+    - question: CORS hoạt động thế nào cùng Spring Security?
+      answer:
+        - "Filter của Security chạy trước Spring MVC, và preflight không mang thông tin xác thực, nên nếu không cấu hình thêm thì nó bị từ chối."
+        - "`http.cors(Customizer.withDefaults())` đặt một `CorsFilter` vào security chain để trả lời preflight trước."
+      code: securityCors
+  deep:
+    - question: Vì sao không thể dùng allowedOrigins("*") cùng allowCredentials(true)?
+      answer:
+        - "Trình duyệt từ chối response có credentials kèm `Access-Control-Allow-Origin: *`; origin phải cụ thể."
+        - "Spring từ chối tổ hợp này khi khởi động với `IllegalArgumentException`."
+        - "Dùng origin cụ thể hoặc `allowedOriginPatterns`; phản hồi lại mọi origin sẽ cho bất kỳ site nào dùng session của người dùng."
+      code: credentials
+    - question: CORS có bảo vệ API của bạn khỏi tấn công không?
+      answer:
+        - "Không. Nó kiểm soát những gì trình duyệt cho trang đọc, không phải ai được gọi API: script và server bỏ qua nó."
+        - "Request đơn giản từ site khác, như form POST, vẫn tới server kèm cookie; đó là CSRF, cần token hoặc cookie `SameSite`."
+        - "Bảo vệ thật sự đến từ xác thực, phân quyền và phòng chống CSRF."
+      code: preflight
+    - question: Trình duyệt hiện lỗi CORS cho một request thất bại với 500. Vì sao?
+      answer:
+        - "Response lỗi không có header CORS, nên trình duyệt giấu nó và báo lỗi CORS thay vì 500."
+        - "Điều này xảy ra khi lỗi được tạo bởi thành phần chạy trước hoặc ngoài phần xử lý CORS, như một filter hoặc trang `/error`."
+        - "Xem tab network để biết status thật, và đảm bảo CORS được xử lý sớm (trong chain của Security hoặc một `CorsFilter`)."

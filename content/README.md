@@ -4,7 +4,7 @@ This folder is the topic database and the top of the tree ("All topics", whose t
 
 ```
 en.yaml, vi.yaml          title and description of the top of the tree
-java/                     a top-level topic (spring/ sits next to it)
+java/                     a top-level topic (spring-boot/ sits next to it)
   topic.yaml              settings: order among siblings
   en.yaml                 English text
   vi.yaml                 Vietnamese text
