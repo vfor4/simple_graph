@@ -1,3 +1,108 @@
 # Vietnamese text. Format: content/schema/lesson.schema.json
 title: Spring Boot
 description: Bộ công cụ giúp tạo nhanh ứng dụng Spring sẵn sàng cho production.
+reminder: "Spring Boot cấu hình ứng dụng Spring cho bạn: starter kéo vào các thư viện đi kèm nhau, và auto-configuration tạo các bean như `DataSource` hay web server dựa trên những gì có trên classpath và trong thuộc tính của bạn. Mọi bean auto-configuration đều nhường chỗ khi bạn tự định nghĩa bean. Cấu hình đến từ nhiều nguồn, và tham số dòng lệnh thắng biến môi trường, biến môi trường thắng `application.properties`."
+explanation:
+  intro: "Spring Framework thuần đòi hỏi bạn tự khai báo hạ tầng. Spring Boot thêm các giá trị mặc định hợp lý bên trên, một server nhúng, cấu hình bên ngoài và các tính năng cho production, nên ứng dụng có thể khởi động với rất ít code mà vẫn tùy chỉnh được hoàn toàn."
+  details:
+    - "`@SpringBootApplication` kết hợp ba annotation: `@SpringBootConfiguration` (một `@Configuration`), `@EnableAutoConfiguration` và `@ComponentScan` quét package của lớp được gắn annotation và các package con."
+    - "Các lớp auto-configuration được liệt kê trong `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports` bên trong các jar trên classpath. Mỗi lớp được bảo vệ bởi điều kiện: `@ConditionalOnClass` (có thư viện), `@ConditionalOnMissingBean` (bạn chưa định nghĩa bean đó), `@ConditionalOnProperty` (thuộc tính có giá trị), `@ConditionalOnBean` và các điều kiện khác."
+    - "Auto-configuration được xử lý sau các định nghĩa bean của chính bạn, nhờ vậy `@ConditionalOnMissingBean` thấy được bean của bạn và nhường chỗ. Khởi động ứng dụng với `--debug` sẽ in báo cáo điều kiện cho biết cái gì khớp và vì sao; với Actuator, endpoint `conditions` cho thấy điều tương tự."
+    - "Starter, như `spring-boot-starter-web` hay `spring-boot-starter-data-jpa`, là mô tả phụ thuộc: chúng kéo vào một tập thư viện đã được kiểm thử cùng nhau. Phiên bản đến từ phần quản lý phụ thuộc (BOM) của Spring Boot, nên bạn hiếm khi phải ghi số phiên bản."
+    - "Cấu hình bên ngoài: thuộc tính được đọc từ nhiều nguồn theo thứ tự ưu tiên cố định. Tham số dòng lệnh thắng Java system property, system property thắng biến môi trường của hệ điều hành, biến môi trường thắng các file `application.properties` / `application.yml` (file bên ngoài jar thắng file bên trong, file theo profile thắng file mặc định). Gắn một nhóm thuộc tính vào đối tượng có kiểu bằng `@ConfigurationProperties`."
+  rules:
+    - "Để tùy chỉnh bean auto-configuration, hãy định nghĩa bean cùng kiểu của riêng bạn; để bỏ hẳn một auto-configuration, dùng `exclude` hoặc `spring.autoconfigure.exclude`."
+    - "Đặt lớp main ở package gốc, để component scanning bao phủ toàn bộ ứng dụng."
+    - "Ưu tiên `@ConfigurationProperties` cho nhóm cấu hình: có kiểu, kiểm tra hợp lệ bằng `@Validated`, hỗ trợ relaxed binding (`SHOP_PAYMENT_RETRIES` khớp với `shop.payment.retries`) và sinh metadata cho IDE; `@Value` dành cho giá trị đơn lẻ và hỗ trợ SpEL."
+    - "Bật cấu hình theo môi trường bằng profile (`application-prod.yml`, `spring.profiles.active=prod`)."
+  takeaways:
+    - "Khi có thứ gì được cấu hình mà bạn không yêu cầu, hãy chạy với `--debug` và đọc báo cáo điều kiện."
+    - "Dùng Actuator cho health check, metrics và quan sát lúc chạy, và chỉ mở những endpoint cần thiết."
+    - "Mặc định của Spring Boot khác Spring thuần ở vài chỗ, như proxy CGLIB (`spring.aop.proxy-target-class=true`) và từ chối tham chiếu vòng."
+  note: "Spring Boot 2.7 giới thiệu file `AutoConfiguration.imports` và `@AutoConfiguration`; Spring Boot 3.0 không còn đọc auto-configuration từ `spring.factories`, nên các auto-configuration tự viết kiểu cũ phải được chuyển khi nâng cấp."
+examples:
+  - title: Viết một auto-configuration
+    description: "Các điều kiện quyết định bean có được tạo không; file `imports` đăng ký lớp."
+    code: autoConfig
+  - title: Nhường chỗ và loại bỏ
+    description: "Bean của bạn thắng bean auto-configuration; `exclude` bỏ hẳn nó."
+    code: backOff
+  - title: Thuộc tính cấu hình có kiểu
+    description: "Một record `@ConfigurationProperties` được kiểm tra hợp lệ, so sánh với `@Value`."
+    code: configProperties
+  - title: Thứ tự ưu tiên thuộc tính
+    description: Cùng một key từ file, biến môi trường và dòng lệnh.
+    code: precedence
+pitfalls:
+  - title: Chống lại auto-configuration
+    why: "Lập trình viên thêm cấu hình để gỡ các mặc định, hoặc thắc mắc một bean lạ từ đâu ra, mà không biết điều kiện nào đã tạo nó."
+    fix: "Đọc báo cáo điều kiện từ `--debug`; sau đó định nghĩa bean của riêng bạn (bean mặc định sẽ nhường chỗ), đặt thuộc tính được tài liệu hóa, hoặc exclude auto-configuration."
+    code: backOff
+  - title: Lớp main đặt sai package
+    why: "`@ComponentScan` từ `@SpringBootApplication` chỉ quét package của lớp main và các package con, nên component ở package ngang hàng bị bỏ sót mà không báo lỗi."
+    fix: "Đặt lớp main ở package gốc của ứng dụng, như `com.shop`, phía trên `com.shop.order` và `com.shop.payment`."
+  - title: Giá trị thuộc tính không như mong đợi
+    why: "Giá trị đặt trong `application.properties` bị ghi đè bởi biến môi trường hoặc tham số dòng lệnh cùng tên, ví dụ trong môi trường container hay CI."
+    fix: "Nhớ thứ tự ưu tiên, và kiểm tra giá trị thực tế cùng nguồn của nó bằng endpoint `env` của Actuator."
+    code: precedence
+  - title: Mở mọi endpoint Actuator
+    why: "Các endpoint như `env`, `heapdump` hay `configprops` có thể làm lộ bí mật và chi tiết nội bộ nếu được công khai."
+    fix: "Chỉ mở những gì cần (`management.endpoints.web.exposure.include=health,info`) và bảo vệ phần còn lại bằng Spring Security."
+useCases:
+  - title: Một dịch vụ REST trong vài phút
+    scenario: Một nhóm cần microservice mới có database và health check.
+    why: "`spring-boot-starter-web`, `-data-jpa` và `-actuator` mang đến Tomcat nhúng, `DataSource` và `EntityManagerFactory` đã cấu hình, và `/actuator/health`, chỉ cần đặt thuộc tính."
+  - title: Thư viện dùng chung của công ty
+    scenario: Mọi dịch vụ phải dùng cùng một HTTP client có audit và cùng cấu hình tracing.
+    why: "Đóng gói chúng thành một starter có auto-configuration riêng; các dịch vụ chỉ cần thêm phụ thuộc và vẫn có thể override bất kỳ bean nào."
+    code: autoConfig
+  - title: Cùng một artifact cho mọi môi trường
+    scenario: Cùng một file jar chạy ở test, staging và production với các database khác nhau.
+    why: "Cấu hình bên ngoài và profile cung cấp phần khác biệt qua file, biến môi trường hoặc config server, không cần build lại."
+    code: configProperties
+questions:
+  common:
+    - question: "@SpringBootApplication làm gì?"
+      answer:
+        - "Nó kết hợp `@SpringBootConfiguration` (đánh dấu lớp cấu hình), `@EnableAutoConfiguration` (bật auto-configuration) và `@ComponentScan` (quét package của lớp và các package con)."
+        - "Thuộc tính `exclude` của nó tắt các auto-configuration cụ thể, và `scanBasePackages` thay đổi phạm vi quét."
+    - question: Auto-configuration hoạt động thế nào?
+      answer:
+        - "`@EnableAutoConfiguration` nạp các lớp liệt kê trong `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports` từ mọi jar trên classpath."
+        - "Mỗi lớp và phương thức `@Bean` được bảo vệ bởi điều kiện như `@ConditionalOnClass`, `@ConditionalOnMissingBean` và `@ConditionalOnProperty`, nên chỉ áp dụng khi hợp lý."
+        - "Chúng được xử lý sau các bean của chính ứng dụng, nên `@ConditionalOnMissingBean` cho phép bean của bạn thay thế các mặc định."
+      code: autoConfig
+    - question: Làm thế nào để override hoặc tắt một auto-configuration?
+      answer:
+        - "Định nghĩa bean cùng kiểu của riêng bạn: các bean auto-configuration có `@ConditionalOnMissingBean` sẽ nhường chỗ."
+        - "Đổi hành vi của nó bằng các thuộc tính được tài liệu hóa, ví dụ `spring.datasource.url`."
+        - "Bỏ hẳn nó bằng `@SpringBootApplication(exclude = ...)` hoặc `spring.autoconfigure.exclude`."
+      code: backOff
+    - question: Spring Boot đọc thuộc tính cấu hình theo thứ tự nào?
+      answer:
+        - "Nguồn cao hơn ghi đè nguồn thấp hơn: tham số dòng lệnh, rồi Java system property, rồi biến môi trường của hệ điều hành, rồi các file cấu hình."
+        - "Giữa các file, file bên ngoài jar ghi đè file đóng gói bên trong, và file theo profile (`application-prod.yml`) ghi đè file `application.yml` mặc định."
+        - "Relaxed binding ánh xạ tên giữa các dạng, nên biến môi trường `APP_MODE` đặt giá trị cho `app.mode`."
+      code: precedence
+  deep:
+    - question: Starter là gì, và khác auto-configuration thế nào?
+      answer:
+        - "Starter là mô tả phụ thuộc: một artifact gần như rỗng mà các phụ thuộc của nó kéo vào một tập thư viện nhất quán, như Spring MVC, Jackson và Tomcat cho `spring-boot-starter-web`."
+        - "Auto-configuration là code: các lớp `@AutoConfiguration` có điều kiện, tạo bean khi các thư viện đó có mặt."
+        - "Chúng làm việc cùng nhau: starter đưa thư viện lên classpath, và điều kiện `@ConditionalOnClass` trong auto-configuration phản ứng với chúng."
+    - question: Vì sao @ConditionalOnMissingBean nên dùng trong lớp auto-configuration thay vì trong cấu hình của chính bạn?
+      answer:
+        - "Điều kiện về bean được đánh giá dựa trên các định nghĩa bean đã đăng ký tới thời điểm đó, nên kết quả phụ thuộc vào thứ tự xử lý."
+        - "Auto-configuration được đảm bảo xử lý sau mọi định nghĩa bean do người dùng tạo, nên điều kiện luôn thấy được các bean của ứng dụng."
+        - "Trong một lớp `@Configuration` thông thường, điều kiện có thể được đánh giá trước khi bean mà nó kiểm tra được đăng ký, cho kết quả khác với mong đợi."
+    - question: "@ConfigurationProperties hay @Value: khác nhau thế nào?"
+      answer:
+        - "`@ConfigurationProperties` gắn cả một nhóm thuộc tính vào một đối tượng có kiểu (lớp hoặc record), có chuyển đổi kiểu (`5s` thành `Duration`), kiểm tra hợp lệ bằng `@Validated` và relaxed binding đầy đủ."
+        - "Nó còn sinh metadata cho tính năng gợi ý của IDE khi configuration processor có trong build."
+        - "`@Value` inject từng giá trị một, chỉ có relaxed binding hạn chế, và hỗ trợ biểu thức SpEL, thứ mà `@ConfigurationProperties` không đánh giá."
+      code: configProperties
+    - question: Spring Boot thay đổi những mặc định nào so với Spring Framework thuần?
+      answer:
+        - "Proxy: Spring Boot dùng proxy CGLIB cả với bean có interface (`spring.aop.proxy-target-class=true`), trong khi Spring Framework dùng JDK proxy cho chúng."
+        - "Tham chiếu vòng giữa các bean bị từ chối theo mặc định từ Spring Boot 2.6 (`spring.main.allow-circular-references=false`), trong khi Spring Framework giải quyết vòng qua trường và setter."
+        - "Các auto-configuration của chính Spring Boot dùng phương thức `@Bean` lite (`@AutoConfiguration` ngầm định `proxyBeanMethods = false`)."

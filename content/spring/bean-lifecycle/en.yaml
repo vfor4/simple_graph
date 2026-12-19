@@ -1,0 +1,110 @@
+# English text. Format: content/schema/lesson.schema.json
+title: Bean Scopes and Lifecycle
+description: How many instances of a bean exist, and what happens from creation to destruction.
+reminder: "A singleton bean (the default) has one instance per container, shared by all threads; a prototype bean is created anew every time it is requested. During creation Spring calls the constructor, injects dependencies, runs `@PostConstruct`, and then may wrap the bean in a proxy. On shutdown it calls `@PreDestroy`, but never for prototypes."
+explanation:
+  intro: "A bean's scope decides how many instances exist and how long they live; its lifecycle is the sequence of steps the container runs while creating and destroying it."
+  details:
+    - "Scopes: `singleton` (default, one instance per container), `prototype` (a new instance for every lookup or injection), and in web applications `request`, `session`, `application` and `websocket`. A singleton is shared across all threads, so it must be stateless or thread-safe."
+    - "Creation steps, in order: instantiate (constructor), populate properties (dependency injection), `Aware` callbacks such as `BeanNameAware`, `BeanPostProcessor.postProcessBeforeInitialization` (this is where `@PostConstruct` runs), `InitializingBean.afterPropertiesSet()`, the custom init method (`@Bean(initMethod = ...)`), and `BeanPostProcessor.postProcessAfterInitialization`, which is where AOP proxies, for example for `@Transactional`, are created."
+    - "Destruction, when the context closes: `@PreDestroy`, then `DisposableBean.destroy()`, then the custom destroy method. Spring does not manage the complete lifecycle of a prototype bean: it hands the instance over and never calls its destruction callbacks."
+    - "Injecting a shorter-lived bean into a longer-lived one needs care. A prototype injected into a singleton is injected only once, so the singleton keeps one instance forever. Use `ObjectProvider<T>` or a `@Lookup` method to get a new instance each time. A request-scoped bean injected into a singleton must be a scoped proxy, which forwards every call to the instance of the current request."
+  rules:
+    - "Keep singletons stateless: no mutable fields that depend on the current request or user."
+    - "Initialize in `@PostConstruct` and clean up in `@PreDestroy`, not in the constructor or a finalizer."
+    - "In `@PostConstruct`, the proxy does not exist yet, so `@Transactional`, `@Async` and other proxy-based features do not apply to calls made there."
+    - "Release resources of prototype beans yourself; Spring will not call their destroy methods."
+  takeaways:
+    - "Use the default singleton scope unless the object holds per-use state."
+    - "`@RequestScope` and `@SessionScope` already create a scoped proxy (`proxyMode = TARGET_CLASS`)."
+    - "`BeanFactoryPostProcessor` changes bean definitions before any bean exists; `BeanPostProcessor` changes bean instances as they are created."
+  note: "Singletons are created eagerly when the `ApplicationContext` starts, so a misconfigured bean fails at startup instead of on first use. `@Lazy` delays creation until the bean is first needed."
+examples:
+  - title: The lifecycle in order
+    description: Every callback of one bean, numbered in the order Spring calls them.
+    code: lifecycleOrder
+  - title: Prototype inside a singleton
+    description: "Field injection gives one instance forever; `ObjectProvider` and `@Lookup` give a new one per call."
+    code: prototypeInSingleton
+  - title: Request scope in a singleton
+    description: A scoped proxy forwards each call to the bean of the current HTTP request.
+    code: scopedProxy
+  - title: State in a singleton
+    description: A mutable field shared by all request threads, and the stateless fix.
+    code: statefulSingleton
+pitfalls:
+  - title: Mutable state in a singleton
+    why: "All threads share one instance, so a field written during one request can be overwritten by another request at the same time, giving wrong results that are hard to reproduce."
+    fix: "Keep per-call data in local variables and parameters; use thread-safe types for shared data such as counters or caches."
+    code: statefulSingleton
+  - title: Expecting a new prototype on every call
+    why: "A prototype injected into a singleton's field or constructor is created once, when the singleton is created."
+    fix: "Inject `ObjectProvider<T>` and call `getObject()`, or use a `@Lookup` method on a bean created by component scanning (it does not work on beans returned from `@Bean` methods)."
+    code: prototypeInSingleton
+  - title: Using proxy features in @PostConstruct
+    why: "`@PostConstruct` runs before `postProcessAfterInitialization`, so the bean is not proxied yet; a `@Transactional` method called there runs without a transaction."
+    fix: "Do transactional startup work in a separate bean, or in an `ApplicationReadyEvent` listener (Spring Boot), when all proxies exist."
+  - title: Request-scoped bean without a proxy
+    why: "A singleton is created at startup, when no HTTP request exists, so injecting a plain request-scoped bean fails: the scope is not active."
+    fix: "Use `@RequestScope` (which creates a proxy by default) or `@Scope(value = \"request\", proxyMode = ScopedProxyMode.TARGET_CLASS)`."
+    code: scopedProxy
+useCases:
+  - title: Warming up a cache at startup
+    scenario: A product catalog should be loaded into memory before the first request.
+    why: "A `@PostConstruct` method runs once after injection, when the repository it needs is available."
+    code: lifecycleOrder
+  - title: Per-request context
+    scenario: Services deep in the call stack need the current user and correlation id.
+    why: "A `@RequestScope` bean holds them for one HTTP request, and singletons can inject it through its scoped proxy."
+    code: scopedProxy
+  - title: Stateful helper objects
+    scenario: A report builder collects rows before rendering, and each report needs a fresh one.
+    why: "A prototype bean obtained through `ObjectProvider` gives each caller its own builder, while still getting its dependencies injected by Spring."
+    code: prototypeInSingleton
+questions:
+  common:
+    - question: What bean scopes does Spring support, and which is the default?
+      answer:
+        - "`singleton` (the default): one instance per container. `prototype`: a new instance every time the bean is requested or injected."
+        - "Web-aware scopes: `request` (one per HTTP request), `session` (one per HTTP session), `application` (one per `ServletContext`) and `websocket` (one per WebSocket session)."
+        - "A Spring singleton is one per container, not one per JVM like the singleton design pattern."
+    - question: Are singleton beans thread-safe?
+      answer:
+        - "Not automatically. Spring creates one instance and every thread calls it; it adds no synchronization."
+        - "They are safe if they are stateless: only `final` references to other beans and local variables per call."
+        - "Shared mutable state needs thread-safe types (`ConcurrentHashMap`, atomics) or must move out of the bean."
+      code: statefulSingleton
+    - question: Describe the lifecycle of a Spring bean.
+      answer:
+        - "Instantiate, inject dependencies, call `Aware` interfaces, then `BeanPostProcessor` before-initialization (where `@PostConstruct` runs)."
+        - "Then `afterPropertiesSet()`, the custom init method, and `BeanPostProcessor` after-initialization, where proxies are created. The bean is then ready."
+        - "On shutdown: `@PreDestroy`, `DisposableBean.destroy()` and the custom destroy method; none of them for prototype beans."
+      code: lifecycleOrder
+    - question: What happens when you inject a prototype bean into a singleton?
+      answer:
+        - "The prototype is created once, when the singleton is created, and the singleton keeps that one instance."
+        - "To get a new instance each time, inject `ObjectProvider<T>` (or `jakarta.inject.Provider<T>`) and call it, or declare a `@Lookup` method that Spring overrides."
+        - "`@Lookup` only works on beans the container instantiates itself, not on objects returned from `@Bean` methods."
+      code: prototypeInSingleton
+  deep:
+    - question: Why are destroy callbacks not called for prototype beans?
+      answer:
+        - "After creating a prototype, the container hands it to the caller and keeps no reference to it, so it cannot know when the instance is no longer used."
+        - "The client is responsible for cleaning up prototype instances and releasing their resources."
+        - "A custom `BeanPostProcessor` can track prototype instances if cleanup is really needed, but needing it usually means the bean should not be a prototype."
+    - question: Where in the lifecycle are AOP proxies created, and why does it matter?
+      answer:
+        - "In `BeanPostProcessor.postProcessAfterInitialization`, by an auto-proxy creator. The container then stores and injects the proxy instead of the raw object."
+        - "So during `@PostConstruct` and `afterPropertiesSet()`, `this` is the raw object and the proxy does not exist yet: calls made there get no transactions, no `@Async` and no other advice."
+        - "Startup logic that needs them should run later, for example in an `ApplicationReadyEvent` listener."
+    - question: What is the difference between BeanPostProcessor and BeanFactoryPostProcessor?
+      answer:
+        - "`BeanFactoryPostProcessor` runs once, before any regular bean is created, and can change bean definitions, for example to resolve `${...}` placeholders."
+        - "`BeanPostProcessor` runs for every bean instance, before and after its initialization callbacks, and can modify or replace the instance, for example with a proxy."
+        - "`@Bean` methods that return either kind should be `static`, so they can be created early without instantiating their configuration class."
+    - question: How does a scoped proxy let a singleton use a request-scoped bean?
+      answer:
+        - "The singleton receives a proxy (a CGLIB subclass for `TARGET_CLASS`) instead of a real instance, so it can be injected at startup."
+        - "On each method call, the proxy looks up the bean in the current request scope, creating it if needed, and forwards the call to it."
+        - "`@RequestScope` and `@SessionScope` default to `proxyMode = TARGET_CLASS`; with plain `@Scope(\"request\")` you must set `proxyMode` yourself."
+      code: scopedProxy

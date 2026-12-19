@@ -11,6 +11,12 @@
     "en": "English",
     "vi": "Tiếng Việt"
   },
+  "theme": {
+    "switchTo": {
+      "light": "Switch to light mode",
+      "dark": "Switch to dark mode"
+    }
+  },
   "tree": {
     "heading": "Topics",
     "instruction": "Click a topic to open its lesson",
@@ -22,7 +28,6 @@
     "subtopics_one": "{{count}} subtopic",
     "subtopics_other": "{{count}} subtopics",
     "leaf": "Topic",
-    "leafNote": "No subtopics here. Use the path to go back.",
     "backTo": "Back to {{topic}}",
     "hintFocus": "Click a topic to open its lesson",
     "hintBack": "Click the path or press Esc to go back"

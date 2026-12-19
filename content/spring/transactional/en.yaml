@@ -1,0 +1,109 @@
+# English text. Format: content/schema/lesson.schema.json
+title: "@Transactional"
+description: Declarative transactions, rollback rules and propagation.
+reminder: "`@Transactional` makes a proxy start a transaction before the method and commit or roll back after it. By default it rolls back on `RuntimeException` and `Error`, but commits on checked exceptions. `REQUIRED` (the default) joins an existing transaction; `REQUIRES_NEW` suspends it and starts its own. Calls through `this` bypass the proxy and get no transaction."
+explanation:
+  intro: "With declarative transactions, you mark a method as transactional and Spring's AOP proxy begins, commits or rolls back the transaction around it, through a `PlatformTransactionManager` such as `DataSourceTransactionManager` or `JpaTransactionManager`."
+  details:
+    - "The transaction interceptor gets a connection, turns off auto-commit, and binds the transaction to the current thread. Code called within the method, like `JdbcTemplate` or a JPA repository, finds it there. A new thread started inside the method does not take part in the transaction."
+    - "Rollback rules: by default, the transaction is rolled back for unchecked exceptions (`RuntimeException` and `Error`) only. Checked exceptions thrown from the method do not cause a rollback. Change this with `rollbackFor` / `noRollbackFor`."
+    - "Propagation decides what happens when a transactional method is called while a transaction is already active. `REQUIRED` (default): join it, or start one if none exists. `REQUIRES_NEW`: suspend the current one and use an independent physical transaction. `NESTED`: one physical transaction with a savepoint, so the inner part can roll back alone (JDBC only). `SUPPORTS`, `NOT_SUPPORTED`, `MANDATORY` and `NEVER` cover the remaining cases."
+    - "With `REQUIRED`, inner and outer methods share one physical transaction. If the inner method throws, the transaction is marked rollback-only; if the outer method catches the exception and returns normally, the commit fails with `UnexpectedRollbackException`."
+    - "Since Spring 6.0, `protected` and package-visible methods can be transactional with class-based (CGLIB) proxies; before that, only `public` methods. `private` methods never are. Other attributes: `isolation` (default: the database's default level), `timeout`, and `readOnly`, a hint that lets the driver and JPA provider optimize."
+  rules:
+    - "Rollback happens on `RuntimeException` and `Error` by default; add `rollbackFor = Exception.class` if checked exceptions must roll back too."
+    - "Only calls through the proxy start a transaction: not self-invocation, not `private` methods, not calls from `@PostConstruct`."
+    - "A transaction belongs to one thread; work done on other threads (`@Async`, executors, parallel streams) is not part of it."
+    - "Do not catch and swallow an exception from an inner `REQUIRED` method and then expect a commit."
+  takeaways:
+    - "Put `@Transactional` on service methods that form one unit of work, not on repositories or controllers."
+    - "Keep transactions short: no remote calls or user waits while holding database locks and connections."
+    - "Use `@Transactional(readOnly = true)` for query methods."
+  note: "`@Transactional` on a test method (with Spring's test support) rolls back at the end of the test by default, which keeps tests independent but can hide problems that only appear on commit, such as constraint violations checked at flush time."
+examples:
+  - title: Rollback rules
+    description: "Unchecked exceptions roll back, checked exceptions commit unless `rollbackFor` says otherwise."
+    code: rollbackRules
+  - title: Self-invocation
+    description: A transactional method called through `this` runs with no transaction at all.
+    code: selfInvocation
+  - title: REQUIRES_NEW for an audit log
+    description: The audit row is committed even though the outer transaction rolls back.
+    code: requiresNew
+  - title: UnexpectedRollbackException
+    description: An inner REQUIRED method fails, the outer method swallows the exception, and the commit is refused.
+    code: rollbackOnly
+pitfalls:
+  - title: Calling a @Transactional method from the same class
+    why: "The call goes through `this`, not the proxy, so no transaction is started; each statement auto-commits and nothing is rolled back on failure."
+    fix: "Call the method through another bean, or put `@Transactional` on the outer public method."
+    code: selfInvocation
+  - title: Expecting a rollback on a checked exception
+    why: "By default only `RuntimeException` and `Error` roll back; a checked exception such as `IOException` lets the transaction commit, keeping partial changes."
+    fix: "Add `rollbackFor = Exception.class` (or specific types), or wrap checked exceptions in unchecked ones."
+    code: rollbackRules
+  - title: Swallowing an exception from an inner REQUIRED method
+    why: "The inner method shares the transaction and has already marked it rollback-only, so the outer commit throws `UnexpectedRollbackException`."
+    fix: "Let the exception propagate, or give the inner method its own transaction (`REQUIRES_NEW`) or a savepoint (`NESTED`)."
+    code: rollbackOnly
+  - title: Long transactions around remote calls
+    why: "A transaction holds a database connection and locks for its whole duration; calling a slow HTTP service inside it can exhaust the connection pool and block other requests."
+    fix: "Do remote calls before or after the transaction, and keep the transactional method to the database work."
+useCases:
+  - title: Placing an order
+    scenario: An order, its lines and a stock update must be saved together or not at all.
+    why: "One `@Transactional` service method makes them a single unit: any `RuntimeException` rolls all of them back."
+  - title: Audit or error logs that must survive
+    scenario: Failed payment attempts must be recorded even though the order is rolled back.
+    why: "The logging method uses `REQUIRES_NEW`, so its insert commits independently of the outer transaction."
+    code: requiresNew
+  - title: Read-only reporting queries
+    scenario: A dashboard runs several queries that must see consistent data.
+    why: "`@Transactional(readOnly = true)` runs them in one transaction and lets the driver or JPA provider skip work needed only for writes, such as dirty checking."
+questions:
+  common:
+    - question: How does @Transactional work?
+      answer:
+        - "Spring wraps the bean in an AOP proxy. When a transactional method is called through the proxy, a transaction interceptor asks the `PlatformTransactionManager` to begin a transaction and binds it to the current thread."
+        - "The method runs; data access code finds the transaction on the thread."
+        - "If the method returns normally, the transaction commits; if it throws an exception that matches the rollback rules, it rolls back."
+    - question: Which exceptions cause a rollback by default?
+      answer:
+        - "Unchecked ones: `RuntimeException` and its subclasses, and `Error`."
+        - "Checked exceptions do not: the transaction commits, even though the method failed."
+        - "Customize with `rollbackFor` and `noRollbackFor`."
+      code: rollbackRules
+    - question: What is the difference between REQUIRED and REQUIRES_NEW?
+      answer:
+        - "`REQUIRED` (default) joins the caller's transaction if there is one, so both commit or roll back together; otherwise it starts a new one."
+        - "`REQUIRES_NEW` suspends the caller's transaction and runs in a new, independent one, which commits or rolls back on its own, with its own connection."
+        - "Use `REQUIRES_NEW` sparingly, for work that must persist regardless of the outcome, such as audit logs; it needs a second connection while the first is suspended."
+      code: requiresNew
+    - question: Why does @Transactional not work when the method is called from the same class?
+      answer:
+        - "The transaction is started by the proxy, and the proxy only sees calls from outside the bean."
+        - "Inside the bean, `this.save()` calls the target directly, so no transaction is started."
+        - "The same applies to `private` methods and to calls from `@PostConstruct`, which runs before the proxy exists."
+      code: selfInvocation
+  deep:
+    - question: When do you get UnexpectedRollbackException?
+      answer:
+        - "When an inner `REQUIRED` method throws an exception that marks the shared transaction rollback-only, the outer method catches it, and the outer transaction then tries to commit."
+        - "Spring cannot commit a transaction marked rollback-only, so it rolls back and throws `UnexpectedRollbackException` to tell the caller that its commit did not happen."
+        - "Fixes: do not swallow the exception, or isolate the inner work with `REQUIRES_NEW` or `NESTED`."
+      code: rollbackOnly
+    - question: What is the difference between NESTED and REQUIRES_NEW?
+      answer:
+        - "`REQUIRES_NEW` starts a separate physical transaction with its own connection; it can commit even if the outer one later rolls back."
+        - "`NESTED` stays in the same physical transaction and sets a savepoint; if the inner part fails, only the work since the savepoint is rolled back, but nothing is committed until the outer transaction commits."
+        - "`NESTED` relies on JDBC savepoints, so it works with JDBC resource transactions such as `DataSourceTransactionManager`, not with every transaction manager."
+    - question: Does a transaction continue in a new thread or an @Async method?
+      answer:
+        - "No. The transaction and its connection are bound to the thread that started them."
+        - "Code on another thread sees no active transaction; if it is transactional itself, it starts its own, which commits or rolls back independently."
+        - "So work split across threads is not atomic; to make it reliable, use separate transactions with compensation, or an outbox table."
+    - question: What does readOnly = true actually do?
+      answer:
+        - "It is a hint passed to the transaction manager, not a guarantee that writes are blocked."
+        - "With JDBC it can set the connection read-only, which some drivers and databases use for optimization or routing to replicas."
+        - "With JPA and Hibernate it can disable dirty checking and flushing for the session, which saves memory and CPU for large reads."

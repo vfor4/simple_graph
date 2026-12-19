@@ -1,0 +1,112 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: IoC và Dependency Injection
+description: Cách Spring container tạo các đối tượng và nối chúng với nhau.
+reminder: "Inversion of control (đảo ngược điều khiển) nghĩa là Spring container, không phải code của bạn, tạo các đối tượng (bean) và kết nối chúng. Dependency injection là cách nó kết nối: bean khai báo những gì nó cần, thường là tham số constructor, và container truyền chúng vào. Bean được ghép theo kiểu, rồi thu hẹp bằng `@Primary` hoặc `@Qualifier`."
+explanation:
+  intro: "Không có container, mỗi lớp tự tạo các cộng tác viên của nó bằng `new`, nên bị gắn chặt với các cài đặt cụ thể. Với Spring, lớp chỉ khai báo phụ thuộc; `ApplicationContext` đọc định nghĩa bean, tạo đối tượng theo đúng thứ tự và inject chúng."
+  details:
+    - "Bean được định nghĩa bằng component scanning (`@Component` và các biến thể `@Service`, `@Repository`, `@Controller`) hoặc bằng phương thức `@Bean` trong lớp `@Configuration`. `@Bean` là lựa chọn cho các lớp bạn không thể gắn annotation, như kiểu của thư viện, hoặc khi việc tạo đối tượng cần code."
+    - "Có ba kiểu inject. Constructor injection là kiểu đội Spring khuyến khích: phụ thuộc có thể là `final`, phụ thuộc bắt buộc không thể thiếu, và lớp có thể tạo trong test bằng `new` thông thường. Setter injection dành cho phụ thuộc tùy chọn có giá trị mặc định hợp lý. Field injection (`@Autowired` trên trường) che giấu phụ thuộc và không dùng được nếu không có reflection hoặc container."
+    - "Nếu lớp chỉ có một constructor, Spring dùng nó mà không cần `@Autowired`. Khi có nhiều constructor, hãy đánh dấu constructor cần dùng bằng `@Autowired`."
+    - "Việc chọn bean dựa trên kiểu. Khi nhiều bean khớp, Spring thu hẹp lại: `@Qualifier` chỉ định bean bạn muốn, `@Primary` đánh dấu bean mặc định, `@Fallback` (Spring 6.2) đánh dấu bean chỉ dùng khi không còn ứng viên nào khác, và cuối cùng tên tham số hoặc tên trường được so với tên bean. Bạn cũng có thể inject tất cả bean khớp dưới dạng `List<T>` (sắp theo `@Order`) hoặc `Map<String, T>`."
+    - "Lớp `@Configuration` được CGLIB tạo lớp con lúc khởi động, nên khi một phương thức `@Bean` gọi phương thức khác, lời gọi trả về bean của container thay vì tạo đối tượng mới. Với `@Configuration(proxyBeanMethods = false)`, hoặc phương thức `@Bean` trong lớp không phải `@Configuration`, các lời gọi đó chỉ là lời gọi Java thông thường."
+  rules:
+    - "Ưu tiên constructor injection với trường `final`; chỉ dùng setter injection cho phụ thuộc tùy chọn."
+    - "Phụ thuộc vào interface, để có thể hoán đổi cài đặt (và thay bằng bản giả trong test)."
+    - "Khi có nhiều ứng viên cùng kiểu, hãy chọn rõ ràng bằng `@Qualifier` hoặc `@Primary`; đừng dựa vào tên tham số, vốn cần cờ biên dịch `-parameters`."
+    - "Tránh phụ thuộc vòng; chúng thường cho thấy một trách nhiệm nên thuộc về lớp thứ ba."
+  takeaways:
+    - "`ApplicationContext` là container bạn dùng; `BeanFactory` là interface cơ bản mà nó mở rộng."
+    - "Constructor có quá nhiều tham số là dấu hiệu lớp làm quá nhiều việc."
+    - "Trong phương thức `@Bean` ở chế độ lite, hãy nhận phụ thuộc qua tham số thay vì gọi phương thức `@Bean` khác."
+  note: "`ApplicationContext` mở rộng `BeanFactory` và thêm những gì ứng dụng cần: tự động đăng ký bean `BeanPostProcessor` và `BeanFactoryPostProcessor`, `MessageSource` cho đa ngôn ngữ, phát sự kiện và nạp tài nguyên. Nó còn tạo singleton ngay lúc khởi động, nên lỗi cấu hình lộ ra ngay lập tức."
+examples:
+  - title: Constructor injection
+    description: "Phụ thuộc bắt buộc là trường `final`, so sánh với field injection."
+    code: constructorInjection
+  - title: Chọn giữa các bean cùng kiểu
+    description: "`@Qualifier`, inject `List` sắp theo `@Order`, và điều gì xảy ra khi không có gì quyết định."
+    code: resolution
+  - title: Phương thức @Bean full và lite
+    description: "Proxy của `@Configuration` trả về cùng một bean ở mỗi lần gọi; không có nó, mỗi lần gọi tạo một đối tượng mới."
+    code: configurationProxy
+  - title: Phụ thuộc vòng
+    description: Vòng qua constructor lỗi khi khởi động; vòng qua trường tùy thuộc cấu hình Spring Boot.
+    code: circular
+pitfalls:
+  - title: Dùng field injection ở mọi nơi
+    why: "Phụ thuộc không nhìn thấy từ constructor, trường không thể `final`, và unit test phải khởi động Spring hoặc dùng reflection để gán chúng. Danh sách trường `@Autowired` ngày càng dài cũng che giấu việc lớp làm quá nhiều việc."
+    fix: "Dùng constructor injection. Với một constructor thì không cần annotation, và `@RequiredArgsConstructor` của Lombok có thể sinh nó."
+    code: constructorInjection
+  - title: Hai bean cùng kiểu
+    why: "Inject theo kiểu sẽ lỗi `NoUniqueBeanDefinitionException` ngay khi xuất hiện cài đặt thứ hai, ví dụ `DataSource` hoặc `RestClient` thứ hai."
+    fix: "Đánh dấu bean mặc định bằng `@Primary`, hoặc yêu cầu bean cụ thể bằng `@Qualifier`; inject `List<T>` khi muốn lấy tất cả."
+    code: resolution
+  - title: Gọi phương thức @Bean ở chế độ lite
+    why: "Trong lớp không có `@Configuration`, hoặc có `proxyBeanMethods = false`, gọi `dataSource()` từ phương thức `@Bean` khác sẽ tạo instance thứ hai, ví dụ một connection pool thứ hai."
+    fix: Khai báo phụ thuộc là tham số của phương thức `@Bean`, hoặc dùng lớp `@Configuration` đầy đủ.
+    code: configurationProxy
+  - title: Phụ thuộc vòng
+    why: "Với constructor injection, hai bean cần nhau không thể được tạo (`BeanCurrentlyInCreationException`). Từ Spring Boot 2.6, vòng qua trường và setter cũng bị từ chối theo mặc định."
+    fix: "Phá vòng: chuyển logic dùng chung sang bean thứ ba, hoặc dùng sự kiện. Bật `spring.main.allow-circular-references` chỉ che giấu vấn đề thiết kế."
+    code: circular
+useCases:
+  - title: Hoán đổi cài đặt theo môi trường
+    scenario: "Production lưu file trên S3, môi trường phát triển lưu trên đĩa."
+    why: "Cả hai cài đặt interface `FileStorage`; bean phù hợp được chọn theo profile (`@Profile`) hoặc thuộc tính, và các service dùng nó không phải đổi."
+  - title: Unit test service
+    scenario: Service đặt hàng phụ thuộc vào một repository và một client thanh toán.
+    why: "Với constructor injection, test gọi `new OrderService(fakeRepository, fakePayments)` mà không khởi động Spring, nên chạy trong vài mili giây."
+    code: constructorInjection
+  - title: Handler kiểu plug-in
+    scenario: Mỗi nhà cung cấp thanh toán có handler riêng, và nhà cung cấp mới được thêm dần.
+    why: "Inject `List<PaymentHandler>` (hoặc `Map` theo tên bean); nhà cung cấp mới chỉ là một `@Component` mới, code điều phối không phải đổi."
+    code: resolution
+questions:
+  common:
+    - question: Inversion of control và dependency injection là gì?
+      answer:
+        - "Inversion of control: framework tạo và quản lý đối tượng rồi gọi code của bạn, thay vì code của bạn tự tạo mọi thứ và điều khiển luồng chạy."
+        - "Dependency injection là cách Spring áp dụng nó: đối tượng khai báo phụ thuộc (tham số constructor, setter, trường) và container cung cấp chúng."
+        - "Lợi ích: giảm phụ thuộc vào cài đặt cụ thể, dễ thay thế trong test, và cấu hình tập trung cách tạo đối tượng."
+    - question: Constructor, setter và field injection khác nhau thế nào? Nên dùng kiểu nào?
+      answer:
+        - "Constructor injection: phụ thuộc được truyền vào constructor. Chúng có thể là `final`, phụ thuộc bắt buộc được đảm bảo, và lớp chạy được không cần Spring. Đội Spring khuyến khích kiểu này."
+        - "Setter injection: phụ thuộc được gán sau khi tạo. Phù hợp với phụ thuộc tùy chọn có giá trị mặc định hợp lý, hoặc có thể cấu hình lại."
+        - "Field injection: `@Autowired` trên trường. Ngắn gọn, nhưng phụ thuộc bị che giấu, không thể `final`, và test cần reflection hoặc container."
+      code: constructorInjection
+    - question: BeanFactory và ApplicationContext khác nhau thế nào?
+      answer:
+        - "`BeanFactory` là container cơ bản: tạo và nối bean, một cách lười, khi được yêu cầu."
+        - "`ApplicationContext` mở rộng nó và thêm tự động đăng ký post-processor, đa ngôn ngữ (`MessageSource`), phát sự kiện và nạp tài nguyên."
+        - "`ApplicationContext` còn tạo singleton ngay lúc khởi động. Trong thực tế bạn luôn dùng `ApplicationContext`."
+    - question: Hai bean cùng cài đặt một interface. Spring quyết định inject bean nào thế nào?
+      answer:
+        - "Trước tiên nó ghép theo kiểu. Nếu nhiều bean khớp, `@Qualifier` ở chỗ inject chọn một bean theo qualifier hoặc tên bean, và `@Primary` đánh dấu bean mặc định."
+        - "`@Fallback` (Spring 6.2) đánh dấu bean chỉ dùng khi không còn ứng viên nào khác. Cuối cùng, tên tham số hoặc tên trường được so với tên bean."
+        - "Nếu vẫn không quyết định được, khởi động lỗi `NoUniqueBeanDefinitionException`. Để dùng tất cả, inject `List<T>` hoặc `Map<String, T>`."
+      code: resolution
+  deep:
+    - question: Vì sao lời gọi giữa các phương thức @Bean trả về cùng một đối tượng trong lớp @Configuration?
+      answer:
+        - "Spring dùng CGLIB tạo lớp con cho mọi lớp `@Configuration` lúc khởi động. Lớp con override các phương thức `@Bean` và kiểm tra container trước, nên lần gọi thứ hai trả về singleton đã có."
+        - "Ở chế độ lite, với `@Configuration(proxyBeanMethods = false)` hoặc phương thức `@Bean` trong một `@Component` thường, không có lớp con, và lời gọi tạo đối tượng mới."
+        - "Chế độ lite khởi động nhanh hơn và tránh CGLIB (các auto-configuration của chính Spring Boot dùng nó), nhưng khi đó phụ thuộc phải khai báo thành tham số phương thức."
+      code: configurationProxy
+    - question: Spring xử lý phụ thuộc vòng thế nào?
+      answer:
+        - "Với constructor injection thì không xử lý được: để tạo A cần B, và B cần A, vốn chưa tồn tại. Khởi động lỗi `BeanCurrentlyInCreationException`."
+        - "Với field hoặc setter injection giữa các singleton, Spring Framework có thể giải quyết: nó tạo A, đưa ra một tham chiếu sớm tới A, tạo B với tham chiếu đó, rồi hoàn tất A."
+        - "Spring Boot 2.6 trở đi từ chối các vòng này theo mặc định (`spring.main.allow-circular-references=false`), vì chúng thường cho thấy vấn đề thiết kế."
+      code: circular
+    - question: "@Component và @Bean khác nhau thế nào?"
+      answer:
+        - "`@Component` đặt trên lớp; component scanning tìm thấy nó và container gọi constructor của nó."
+        - "`@Bean` đặt trên một phương thức factory trong lớp cấu hình; thân phương thức tạo đối tượng, nên dùng được cho lớp của bên thứ ba mà bạn không thể gắn annotation, và cho việc tạo cần logic."
+        - "Cả hai đều tạo ra bean bình thường với cùng scope, callback vòng đời và proxy."
+    - question: Vì sao constructor injection tốt hơn cho tính bất biến và cho test?
+      answer:
+        - "Đối tượng hoàn chỉnh ngay khi constructor trả về: các trường `final` đã được gán, nên không có lúc nào phụ thuộc là `null`."
+        - "Unit test tạo nó bằng `new`, truyền bản giả vào, không cần reflection hay Spring context."
+        - "Constructor dài làm lộ ra việc lớp có quá nhiều trách nhiệm, điều mà field injection che giấu."
+      code: constructorInjection

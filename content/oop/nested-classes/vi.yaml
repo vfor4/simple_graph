@@ -1,0 +1,114 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: Lớp lồng và lớp trong
+description: "Lớp static lồng, lớp trong, lớp cục bộ, lớp ẩn danh, và tham chiếu ẩn tới đối tượng bên ngoài."
+reminder: "Lớp lồng (nested class) được khai báo bên trong một lớp khác. Lớp static lồng đứng độc lập; lớp trong (inner class: thành viên không static, cục bộ hoặc ẩn danh) gắn với một instance của lớp bao ngoài và có thể giữ nó sống. Hãy đặt lớp thành viên là static trừ khi nó cần instance đó."
+explanation:
+  intro: "Java có bốn loại lớp lồng. Hướng dẫn của Oracle đặt tên theo một tiêu chí: lớp lồng khai báo `static` là static nested class, còn lớp không static là inner class. Lớp cục bộ (local) và lớp ẩn danh (anonymous) là inner class được khai báo bên trong một khối lệnh."
+  details:
+    - "Static nested class: giống một lớp top-level được đặt bên trong lớp khác để gom nhóm. Nó không có instance bao ngoài; dùng được thành viên static của lớp bao ngoài, kể cả private, và chỉ truy cập thành viên instance qua một tham chiếu. Tạo bằng `new Outer.Nested()`."
+    - "Inner class: mỗi instance gắn với một instance của lớp bao ngoài, truy cập được qua `Outer.this`, và dùng được mọi thành viên của nó, kể cả private. Tạo bằng `outer.new Inner()`, hoặc `new Inner()` bên trong một phương thức instance của `Outer`. Từ Java 16, inner class cũng được khai báo thành viên `static` (JLS 8.1.3); trước đó chỉ được khai báo biến hằng."
+    - "Lớp cục bộ và lớp ẩn danh được khai báo bên trong một phương thức hoặc khối lệnh. Chúng chỉ dùng được biến cục bộ và tham số của khối nếu các biến đó là `final` hoặc effectively final (JLS 8.1.3). Lớp ẩn danh kế thừa một lớp hoặc cài đặt một interface, không có tên, không có constructor, và được khai báo cùng lúc với việc tạo instance trong một biểu thức."
+    - "Bên dưới, mỗi lớp lồng là một file class riêng (`Outer$Inner.class`, `Outer$1.class`). Instance bao ngoài được truyền vào constructor và lưu trong một trường tổng hợp (synthetic) tên `this$0`, còn biến cục bộ được capture thì được sao chép vào các trường. Từ Java 11, nestmate (JEP 181) cho các lớp lồng truy cập trực tiếp thành viên private của nhau; trước đó `javac` sinh các phương thức truy cập tổng hợp như `access$000`."
+  rules:
+    - "Nếu lớp thành viên không cần instance bao ngoài, hãy khai báo nó `static` (Effective Java, Item 24)."
+    - "Biến cục bộ được capture phải là `final` hoặc effectively final."
+    - "Trong lớp ẩn danh, `this` là đối tượng ẩn danh; dùng `Outer.this` để lấy đối tượng bao ngoài. Trong lambda, `this` là instance bao ngoài."
+    - "Serialize inner class, kể cả lớp cục bộ và lớp ẩn danh, bị khuyến cáo mạnh là không nên làm (Oracle Java Tutorials)."
+  takeaways:
+    - "Dùng static nested class cho các lớp phụ trợ thuộc về một lớp: builder, node, entry."
+    - "Dùng inner class khi mỗi đối tượng thật sự cần đối tượng chủ, như iterator duyệt trạng thái của collection."
+    - "Dùng lambda thay lớp ẩn danh cho functional interface; giữ lớp ẩn danh cho khi cần trường, nhiều phương thức hoặc kế thừa một lớp."
+  note: "Cả hai loại đều có trong JDK: `LinkedList.Node` là lớp static lồng private, còn `ArrayList.Itr` là inner class, vì mỗi iterator đọc phần tử của chính list của nó."
+examples:
+  - title: Bốn loại lớp lồng
+    description: Lớp static lồng, lớp trong, lớp cục bộ, lớp ẩn danh, và cách tạo chúng từ bên ngoài.
+    code: fourKinds
+  - title: Capture biến effectively final
+    description: "Lambda và inner class nhận một bản sao của biến cục bộ, nên biến đó không được thay đổi."
+    code: capture
+  - title: "`this` trong lớp ẩn danh và lambda"
+    description: "Lớp ẩn danh tạo ra một `this` mới; lambda thì không."
+    code: anonVsLambda
+  - title: Builder là lớp static lồng
+    description: "Builder không cần instance `Pizza` nào, nên nó là `static`."
+    code: builder
+  - title: Trình biên dịch sinh ra gì
+    description: "Phương thức truy cập trước Java 11, nestmate từ Java 11, và trường ẩn `this$0`."
+    code: accessors
+pitfalls:
+  - title: Inner class giữ đối tượng bao ngoài sống
+    why: "Mỗi instance của inner class tham chiếu tới đối tượng bao ngoài. Lưu một đối tượng trong nhỏ vào list hoặc cache sống lâu cũng khiến đối tượng bao ngoài lớn vẫn truy cập được, nên nó không bao giờ được thu gom rác."
+    fix: Đặt lớp là static và chỉ truyền cho nó dữ liệu cần thiết.
+    code: innerLeak
+  - title: Nhầm lẫn this trong lớp ẩn danh
+    why: "Trong lớp ẩn danh, `this` và các tên không chỉ rõ trước hết trỏ tới đối tượng ẩn danh và thành viên của nó, có thể che các trường của lớp bao ngoài."
+    fix: "Viết rõ `Outer.this.field`, hoặc dùng lambda, vốn không tạo phạm vi mới."
+    code: anonVsLambda
+  - title: Cố sửa biến đã capture
+    why: "Lambda và inner class nhận bản sao của biến cục bộ và có thể chạy sau khi phương thức đã trả về, nên Java cấm đổi biến đó. Các mẹo như mảng một phần tử che giấu trạng thái dùng chung có thể thay đổi và không an toàn luồng."
+    fix: "Tính kết quả thay vì sửa biến đã capture, ví dụ `numbers.stream().mapToInt(Integer::intValue).sum()`."
+    code: capture
+  - title: Serialize inner class
+    why: "Các trường và tên lớp tổng hợp (`this$0`, `Outer$1`) phụ thuộc vào trình biên dịch, nên đối tượng inner đã serialize có thể không deserialize được với cài đặt khác. Serialize nó còn serialize cả đối tượng bao ngoài, khi đó lớp bao ngoài cũng phải serializable."
+    fix: Đặt các kiểu cần serialize là static nested class hoặc lớp top-level.
+useCases:
+  - title: Builder
+    scenario: Đối tượng có nhiều tham số tùy chọn cần được tạo dễ đọc và bất biến sau đó.
+    why: "`Builder` static lồng nằm cạnh lớp mà nó tạo: builder gọi được constructor private của lớp, và constructor đọc được trường private của builder."
+    code: builder
+  - title: Iterator
+    scenario: Một lớp collection trả về iterator duyệt mảng nội bộ của nó.
+    why: "Inner class đọc trực tiếp các trường private của collection qua instance bao ngoài, như `ArrayList.Itr`."
+  - title: Kiểu phụ trợ private
+    scenario: Một linked list cần kiểu node mà không bên gọi nào được thấy.
+    why: "Lớp lồng `private static` giữ kiểu này ẩn đi và không thêm tham chiếu tới list, như `LinkedList.Node`."
+questions:
+  common:
+    - question: Static nested class và inner class khác nhau thế nào?
+      answer:
+        - "Static nested class không có instance bao ngoài: được tạo bằng `new Outer.Nested()` và chỉ dùng trực tiếp được thành viên static của lớp ngoài."
+        - "Instance của inner class gắn với một instance bên ngoài (`Outer.this`), được tạo bằng `outer.new Inner()`, và dùng được trường và phương thức của đối tượng ngoài, kể cả private."
+        - "Tham chiếu ẩn của inner class tới đối tượng ngoài tốn bộ nhớ và có thể giữ đối tượng đó sống, nên `static` là lựa chọn mặc định."
+      code: fourKinds
+    - question: Vì sao biến cục bộ được lambda hoặc inner class capture phải là effectively final?
+      answer:
+        - "Lambda hoặc lớp nhận một bản sao giá trị của biến, lưu trong một trường, và có thể chạy sau khi phương thức khai báo biến đã trả về."
+        - "Nếu biến còn thay đổi được, bản sao và biến sẽ lệch nhau mà không ai biết, nên ngôn ngữ yêu cầu biến không bao giờ đổi sau khi khởi tạo (JLS 8.1.3)."
+        - "Trường thì khác: inner class hoặc lambda đọc trường qua instance bao ngoài, nên có thể sửa chúng."
+      code: capture
+    - question: Khi nào dùng lớp ẩn danh thay vì lambda?
+      answer:
+        - "Lambda chỉ cài đặt được functional interface (một phương thức abstract). Lớp ẩn danh có thể kế thừa một lớp, kể cả lớp abstract, cài đặt nhiều phương thức và có trường riêng."
+        - "`this` trong lambda là instance bao ngoài; trong lớp ẩn danh là chính đối tượng ẩn danh."
+        - "Lambda trong phương thức instance chỉ capture `this` khi dùng thành viên instance, còn lớp ẩn danh khai báo ở đó luôn được tạo kèm instance bao ngoài, nên lambda thường là lựa chọn nhẹ hơn."
+      code: anonVsLambda
+    - question: Tạo instance của inner class từ bên ngoài lớp bao ngoài thế nào?
+      answer:
+        - "Tạo đối tượng ngoài trước, rồi dùng nó để gọi `new`: `Outer.Inner inner = outer.new Inner();`."
+        - "Bên trong phương thức instance của `Outer`, chỉ cần `new Inner()`, vì `this` là instance bao ngoài. Trong phương thức static của `Outer`, vẫn cần một instance."
+        - "Static nested class không cần instance bên ngoài: `new Outer.Nested()`."
+      code: fourKinds
+  deep:
+    - question: Inner class có thể gây rò rỉ bộ nhớ như thế nào?
+      answer:
+        - "Mỗi instance inner class giữ tham chiếu tới đối tượng bao ngoài. Nếu đối tượng inner sống lâu hơn mức đối tượng ngoài nên sống (listener, callback, bản tóm tắt được cache), đối tượng ngoài cùng mọi thứ nó tham chiếu vẫn truy cập được."
+        - "Ví dụ: một đối tượng inner `Summary` nhỏ giữ trong list static khiến `Report` 50 MB của nó sống mãi. Trong heap dump, đường tới gốc thu gom rác đi qua trường `this$0`."
+        - "Cách sửa: đặt lớp là static và chỉ sao chép dữ liệu cần thiết; đồng thời hủy đăng ký listener khi đối tượng chủ không còn dùng."
+      code: innerLeak
+    - question: "`this` và các tên khác nhau thế nào trong lớp ẩn danh và trong lambda?"
+      answer:
+        - "Lớp ẩn danh là một lớp mới: `this` là đối tượng ẩn danh, và các trường riêng cùng thành viên kế thừa của nó che các tên của lớp bao ngoài. `Outer.this` trỏ tới instance bao ngoài."
+        - "Lambda có phạm vi từ vựng (lexically scoped): nó không kế thừa tên từ kiểu cha và không tạo thêm một tầng phạm vi (Oracle Java Tutorials). `this` là instance bao ngoài."
+        - "Vì vậy tham số hay biến cục bộ của lambda không được trùng tên với biến cục bộ của phương thức bao ngoài, còn phương thức của lớp ẩn danh thì được."
+      code: anonVsLambda
+    - question: Trước Java 11, inner class truy cập thành viên private của lớp ngoài thế nào, và điều gì đã thay đổi?
+      answer:
+        - "Trong file class, lớp lồng là một lớp riêng, và JVM trước đây cấm truy cập private giữa các lớp. `javac` lách bằng cách sinh các phương thức tổng hợp package-private, như `static int access$000(Outer)`, xuất hiện trong stack trace."
+        - "Java 11 thêm nestmate (JEP 181): file class của lớp ngoài liệt kê `NestMembers`, và JVM cho phép truy cập private trong cùng một nest, nên các phương thức truy cập biến mất. `Class.getNestHost()`, `getNestMembers()` và `isNestmateOf()` cho phép xem điều này qua reflection."
+        - "Riêng trường ẩn `this$0`: `javac` 17 luôn sinh nó, còn `javac` 25 bỏ nó khi lớp không bao giờ dùng instance bao ngoài (constructor vẫn nhận instance đó, và lớp `Serializable` vẫn giữ trường)."
+      code: accessors
+    - question: Vì sao không nên serialize inner class?
+      answer:
+        - "Hướng dẫn của Oracle: serialize inner class, kể cả lớp cục bộ và lớp ẩn danh, bị khuyến cáo mạnh là không nên, vì các cấu trúc tổng hợp mà trình biên dịch thêm vào khác nhau giữa các cài đặt, nên deserialize với một cài đặt JRE khác có thể thất bại."
+        - "Lớp ẩn danh được đặt tên theo vị trí (`Outer$1`, `Outer$2`), nên sắp xếp lại mã nguồn có thể đổi lớp mà một đối tượng đã serialize ánh xạ tới."
+        - "Serialize đối tượng inner còn serialize cả đối tượng bao ngoài qua `this$0`, và sẽ lỗi `NotSerializableException` nếu lớp ngoài không serializable."

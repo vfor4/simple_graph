@@ -1,0 +1,112 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: Đối tượng bất biến
+description: Đối tượng có trạng thái không thể thay đổi sau khi tạo.
+reminder: "Trạng thái của đối tượng bất biến (immutable) cố định khi constructor chạy xong. Đặt lớp là final, các trường là private và final, không có setter, và sao chép các đối tượng có thể thay đổi khi nhận vào và khi trả ra. Đối tượng bất biến an toàn luồng mà không cần khóa, chia sẻ thoải mái được, và an toàn khi làm key của `HashMap`."
+explanation:
+  intro: "Đối tượng bất biến chỉ có đúng một trạng thái trong suốt vòng đời. Trong JDK, `String`, `Integer`, `BigDecimal`, `LocalDate` và `Instant` là bất biến, còn `List.of(...)` trả về một list không thể sửa (unmodifiable)."
+  details:
+    - "Hướng dẫn \"A Strategy for Defining Immutable Objects\" của Oracle đưa ra các quy tắc: không có setter; mọi trường là `final` và `private`; không cho lớp con override phương thức (khai báo lớp `final`, hoặc đặt constructor `private` và dùng factory method); và nếu trường trỏ tới đối tượng có thể thay đổi, không sửa chúng và không chia sẻ chúng: sao chép đối tượng truyền vào constructor, và trả về bản sao thay vì đối tượng nội bộ."
+    - "Lợi ích (Effective Java, Item 17): đối tượng bất biến đơn giản vì chỉ có một trạng thái; an toàn luồng mà không cần đồng bộ hóa; có thể chia sẻ và cache thoải mái, như `Integer.valueOf` cache các giá trị từ -128 tới 127; và `hashCode` không bao giờ đổi, nên an toàn khi làm key của map hay phần tử của set."
+    - "Trường `final` có một đảm bảo riêng trong Java memory model (JLS 17.5): luồng chỉ thấy tham chiếu tới đối tượng sau khi constructor chạy xong sẽ thấy giá trị đã khởi tạo đúng của các trường `final`, kể cả khi không đồng bộ hóa. Đảm bảo này mất nếu constructor để lộ `this` ra ngoài."
+    - "Không thể sửa (unmodifiable) không giống bất biến (immutable). `Collections.unmodifiableList` trả về một view chỉ đọc của một list vẫn có thể thay đổi bên dưới. `List.of` và `List.copyOf` trả về list không thể thêm, xóa hay thay phần tử, nhưng nếu bản thân các phần tử có thể thay đổi thì nội dung vẫn có thể trông như thay đổi. Một đối tượng chỉ thật sự bất biến khi mọi thứ truy cập được từ nó cũng bất biến."
+  rules:
+    - "Không setter; mọi trường `private final`; lớp `final` (hoặc constructor private với static factory); sao chép phòng vệ (defensive copy) với dữ liệu có thể thay đổi khi vào và khi ra."
+    - "Sao chép tham số của constructor trước khi kiểm tra, rồi kiểm tra trên bản sao (Effective Java, Item 50), để luồng khác không thể sửa chúng giữa lúc kiểm tra và lúc sao chép."
+    - "`final` cố định tham chiếu, không cố định đối tượng mà nó trỏ tới."
+    - "Record chỉ bất biến nông (shallowly immutable): các trường là final, nhưng một thành phần có thể thay đổi như `List` vẫn có thể đổi."
+  takeaways:
+    - "\"Lớp nên là bất biến trừ khi có lý do rất chính đáng để nó có thể thay đổi\" (Effective Java, Item 17). Nếu lớp buộc phải thay đổi được, hãy giới hạn khả năng thay đổi nhiều nhất có thể."
+    - "Ưu tiên các kiểu `java.time` thay cho `Date`, và `List.copyOf` để sao chép phòng vệ collection."
+    - "Record là cách ngắn nhất để viết lớp giá trị bất biến, miễn là các thành phần của nó bất biến."
+  note: "`BigInteger` và `BigDecimal` bất biến nhưng không `final`, điều Effective Java gọi là sai lầm từ trước khi các quy tắc được hiểu rõ. Nếu giá trị như vậy có thể đến từ code không tin cậy, hãy kiểm tra lớp của nó đúng là `BigInteger`, nếu không thì sao chép."
+examples:
+  - title: Một lớp giá trị bất biến
+    description: "Áp dụng mọi quy tắc: lớp `final`, trường `private final`, thao tác trả về đối tượng mới."
+    code: immutableClass
+  - title: Sao chép phòng vệ
+    description: "`Period` giữ các đối tượng `Date` có thể thay đổi, nên sao chép chúng trong constructor và getter."
+    code: defensiveCopy
+  - title: View so với bản sao
+    description: "View không thể sửa vẫn thấy thay đổi sau này của list gốc; `List.copyOf` thì không."
+    code: unmodifiableView
+  - title: Record chỉ bất biến nông
+    description: Record có thành phần `List` thay đổi khi list của bên gọi thay đổi, cho tới khi compact constructor sao chép nó.
+    code: recordShallow
+pitfalls:
+  - title: Trường final giữ một collection có thể thay đổi
+    why: "`final` chỉ có nghĩa là trường được gán một lần. `ArrayList` mà nó trỏ tới vẫn có thể bị sửa bởi bất kỳ ai có tham chiếu tới nó."
+    fix: "Lưu một bản sao không thể sửa (`List.copyOf`), hoặc giữ list ở private và chỉ đưa ra view chỉ đọc và các thao tác."
+    code: finalField
+  - title: Coi view không thể sửa là một bản chụp
+    why: "`Collections.unmodifiableList` chặn ghi qua view, nhưng việc đọc đi thẳng tới list gốc, nên thay đổi trên list gốc vẫn hiện ra."
+    fix: "Dùng `List.copyOf` (Java 10+) khi cần một bản chụp không thể thay đổi."
+    code: unmodifiableView
+  - title: Trả về mảng nội bộ hoặc đối tượng có thể thay đổi
+    why: "Getter trả về `Date`, mảng hoặc list nội bộ cho phép bên gọi đổi trạng thái của đối tượng mà không qua bất kỳ phương thức nào của nó."
+    fix: "Trả về bản sao, view không thể sửa, hoặc một kiểu bất biến như `Instant` hay `List.copyOf(...)`."
+    code: defensiveCopy
+  - title: Để this lọt ra khỏi constructor
+    why: "Nếu constructor đăng ký `this` vào danh sách listener, khởi động luồng với nó hoặc lưu nó vào trường static, luồng khác có thể dùng đối tượng trước khi các trường `final` được gán, và đảm bảo của JLS 17.5 không còn áp dụng."
+    fix: Hoàn tất việc tạo đối tượng trước, rồi mới công bố nó, ví dụ từ một static factory method.
+    code: thisEscape
+useCases:
+  - title: Value object
+    scenario: "Số tiền, khoảng thời gian và tọa độ được truyền đi khắp ứng dụng."
+    why: "Vì chúng không thể thay đổi, có thể chia sẻ, cache và so sánh theo giá trị mà không lo bên được gọi sửa chúng."
+    code: immutableClass
+  - title: Cấu hình dùng chung giữa các luồng
+    scenario: Nhiều luồng xử lý request đọc cấu hình mà admin có thể nạp lại lúc chạy.
+    why: "Mỗi lần nạp lại tạo một `Config` bất biến mới và thay một trường `volatile` (hoặc `AtomicReference`); bên đọc luôn thấy một bản chụp đầy đủ, nhất quán, không cần khóa."
+  - title: Key của map và cache
+    scenario: Một cache dùng key ghép từ mã khách hàng và khu vực.
+    why: "`hashCode` của key bất biến không bao giờ đổi, nên một entry không thể bị lạc vào sai bucket sau khi thêm vào."
+questions:
+  common:
+    - question: Làm thế nào để tạo một lớp bất biến?
+      answer:
+        - "Không có phương thức nào thay đổi trạng thái; các thao tác trả về đối tượng mới."
+        - "Đặt mọi trường là `private` và `final`."
+        - "Ngăn kế thừa: khai báo lớp `final`, hoặc đặt constructor là private và cung cấp static factory."
+        - "Với trường trỏ tới đối tượng có thể thay đổi: sao chép trong constructor, không bao giờ trả về trực tiếp, và không bao giờ sửa chúng."
+      code: immutableClass
+    - question: Vì sao String là bất biến?
+      answer:
+        - "Chia sẻ: string literal được intern trong string pool, nên nhiều biến có thể trỏ tới cùng một `String`. Nếu nó thay đổi được, tất cả các biến đó đều thấy thay đổi."
+        - "Bảo mật và tính đúng đắn: chuỗi chứa tên lớp, đường dẫn file, URL và key. Một giá trị đã được kiểm tra không thể bị đổi trước khi được dùng."
+        - "Cache hash: `String` cache `hashCode` của nó, điều chỉ an toàn vì nội dung không bao giờ đổi, nên chuỗi là key `HashMap` rẻ."
+        - "An toàn luồng: chuỗi có thể truyền giữa các luồng mà không cần đồng bộ hóa."
+    - question: Trường final có giống đối tượng bất biến không?
+      answer:
+        - "Không. `final` nghĩa là trường được gán đúng một lần; nó không nói gì về đối tượng mà trường trỏ tới."
+        - "Một trường `final List<String>` vẫn có thể trỏ tới một `ArrayList` mà ai có tham chiếu cũng sửa được."
+        - "Bất biến là tính chất của toàn bộ trạng thái truy cập được, nên các trường có kiểu có thể thay đổi cũng cần bản sao không thể sửa hoặc sao chép phòng vệ."
+      code: finalField
+    - question: View không thể sửa và bản sao bất biến khác nhau thế nào?
+      answer:
+        - "`Collections.unmodifiableList(list)` trả về một view: ghi qua nó ném `UnsupportedOperationException`, nhưng đọc thì đi thẳng tới list gốc, nên thay đổi sau này của list gốc vẫn thấy được."
+        - "`List.copyOf(list)` (Java 10+) trả về một list không thể sửa chứa các phần tử tại thời điểm gọi; thay đổi sau đó của list gốc không ảnh hưởng tới nó. Nó từ chối phần tử `null`, và trả về chính đối số nếu đó đã là list không thể sửa tạo từ `List.of` hoặc `List.copyOf`."
+        - "Cả hai đều nông: nếu phần tử có thể thay đổi, chúng vẫn có thể đổi."
+      code: unmodifiableView
+  deep:
+    - question: Vì sao lớp bất biến phải ngăn kế thừa?
+      answer:
+        - "Lớp con có thể thêm trường có thể thay đổi hoặc override accessor để trả về giá trị thay đổi. Code dựa vào việc kiểu là bất biến, ví dụ dùng làm key của map hoặc chia sẻ giữa các luồng, sẽ hỏng khi nhận một lớp con như vậy."
+        - "Cách làm: khai báo lớp `final`, hoặc đặt mọi constructor là private (hoặc package-private) và cung cấp static factory, cách này còn cho phép cache các instance."
+        - "`BigInteger` và `BigDecimal` không final, nên Effective Java khuyên sao chép chúng nếu có thể đến từ code không tin cậy: `if (value.getClass() != BigInteger.class) value = new BigInteger(value.toByteArray());`"
+    - question: Java memory model đảm bảo gì cho trường final, và constructor có thể phá vỡ nó thế nào?
+      answer:
+        - "JLS 17.5: luồng chỉ thấy tham chiếu tới đối tượng sau khi constructor chạy xong sẽ thấy giá trị đã khởi tạo đúng của các trường `final`, và các đối tượng hay mảng mà chúng trỏ tới cũng ít nhất mới bằng như vậy, kể cả khi tham chiếu được chia sẻ qua data race."
+        - "Trường không final không có đảm bảo này: luồng khác có thể thấy giá trị mặc định (`0`, `null`)."
+        - "Đảm bảo này phụ thuộc vào việc không công bố `this` trước khi constructor kết thúc. Đăng ký listener, khởi động luồng hoặc lưu `this` vào trường static ngay trong constructor sẽ phá vỡ nó."
+      code: thisEscape
+    - question: Record có bất biến không?
+      answer:
+        - "Javadoc của `Record` gọi record là \"a shallowly immutable, transparent carrier for a fixed set of values\" (vật chứa trong suốt, bất biến nông, cho một tập giá trị cố định): các thành phần là trường `private final`, không có setter, và lớp ngầm định là `final`."
+        - "Nếu một thành phần có kiểu có thể thay đổi (`List`, mảng, `Date`), nội dung record vẫn có thể đổi qua nó, vì accessor trả về cùng tham chiếu."
+        - "Cách sửa: sao chép trong compact constructor (`members = List.copyOf(members)`); với mảng, sao chép cả trong accessor. Lưu ý `equals` so sánh các thành phần bằng `Objects.equals`, với mảng nghĩa là so sánh tham chiếu."
+      code: recordShallow
+    - question: Bất biến có chi phí gì, và làm sao giảm chi phí đó?
+      answer:
+        - "Mỗi giá trị khác nhau cần một đối tượng riêng, và thao tác nhiều bước tạo đối tượng trung gian; `s = s + x` trong vòng lặp tạo một `String` mới ở mỗi lần lặp."
+        - "Lớp đồng hành có thể thay đổi giải quyết việc này: `StringBuilder` cho `String`, hoặc builder cho đối tượng nhiều trường. Cache các instance phổ biến cũng giúp, như `Integer.valueOf`."
+        - "Đối tượng sống ngắn rất rẻ với các garbage collector thế hệ hiện đại, nên hãy đo trước khi đánh đổi an toàn lấy tốc độ."

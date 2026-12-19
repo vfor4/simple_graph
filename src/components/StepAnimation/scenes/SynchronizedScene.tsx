@@ -27,7 +27,7 @@ export function SynchronizedScene({ step }: SceneProps) {
       <span className="sync-zone sync-zone-entry">{t('scenes.synchronized.entry')}</span>
       <span className="sync-zone sync-zone-done">{t('scenes.synchronized.done')}</span>
 
-      <motion.div className="sync-monitor" animate={{ borderColor: owner ? '#b9a6ff' : '#e4e0f3' }} transition={{ duration: 0.3 }}>
+      <div className={`sync-monitor${owner ? ' is-locked' : ''}`}>
         <div className="sync-monitor-header">
           <svg className={`sync-lock${owner ? ' is-locked' : ''}`} viewBox="0 0 16 16" aria-hidden="true">
             <motion.path d="M5 7V5a3 3 0 0 1 6 0v2" initial={false} animate={{ y: owner ? 0 : -2.5 }} transition={spring} />
@@ -47,7 +47,7 @@ export function SynchronizedScene({ step }: SceneProps) {
             {owner ? t('scenes.synchronized.owner', { thread: name(owner) }) : t('scenes.synchronized.free')}
           </motion.span>
         </AnimatePresence>
-      </motion.div>
+      </div>
 
       {(['a', 'b'] as const).map((thread) => {
         const blocked = isBlocked(thread, step)

@@ -4,7 +4,7 @@ import { findPath, type TreeNode } from '../../content/tree'
 import { spring } from '../../lib/motion'
 import { useMediaQuery } from '../../lib/useMediaQuery'
 import { KnowledgeTree } from '../KnowledgeTree'
-import { COMPACT_TREE_WIDTH } from '../KnowledgeTree/layout'
+import { compactTreeWidth } from '../KnowledgeTree/layout'
 import { LearningPanel } from '../LearningPanel/LearningPanel'
 import './LearningWorkspace.css'
 
@@ -22,6 +22,8 @@ export function LearningWorkspace({ root }: { root: TreeNode }) {
   // Below this width the panel is a drawer over the tree (see LearningPanel.css), so the tree keeps its width.
   const narrow = useMediaQuery('(max-width: 999px)')
   const docked = panelOpen && !narrow
+  // A leaf has no subtopics column, so the tree shrinks further and the panel widens.
+  const treeWidth = compactTreeWidth(!trail[trail.length - 1].children?.length)
 
   // Selecting a topic opens its lesson; selecting the topic whose lesson is already open closes it.
   const select = useCallback(
@@ -49,13 +51,13 @@ export function LearningWorkspace({ root }: { root: TreeNode }) {
 
   return (
     <div className="learning-workspace">
-      <motion.div className="tree-column" initial={false} animate={{ width: docked ? COMPACT_TREE_WIDTH : '100%' }} transition={spring}>
+      <motion.div className="tree-column" initial={false} animate={{ width: docked ? treeWidth : '100%' }} transition={spring}>
         <KnowledgeTree root={root} focusId={focusId} onSelect={select} compact={panelOpen} />
       </motion.div>
       <LearningPanel
         open={panelOpen}
         trail={trail}
-        dockedLeft={narrow ? undefined : COMPACT_TREE_WIDTH + PANEL_GAP}
+        dockedLeft={narrow ? undefined : treeWidth + PANEL_GAP}
         onClose={() => setPanelOpen(false)}
         onNavigate={select}
       />

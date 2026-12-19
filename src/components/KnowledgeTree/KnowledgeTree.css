@@ -3,17 +3,17 @@
   flex: 1;
   min-width: 0;
   overflow: hidden;
-  border: 1px solid #fff;
+  border: 1px solid var(--surface);
   border-radius: 24px;
-  background: #ffffffb5;
-  box-shadow: 0 12px 40px #5145980a, inset 0 0 0 1px #f0eff8;
+  background: var(--glass);
+  box-shadow: 0 12px 40px var(--shadow-soft), inset 0 0 0 1px var(--border);
 }
 
 .tree-scroll {
   height: 100%;
   overflow: auto;
   scrollbar-width: thin;
-  scrollbar-color: #d8d4f0 transparent;
+  scrollbar-color: var(--border-accent-soft) transparent;
 }
 
 .tree-canvas { position: relative; min-width: 100%; min-height: 100%; margin: auto; }
@@ -26,19 +26,7 @@
   font-weight: 700;
   letter-spacing: 1.3px;
   text-transform: uppercase;
-  color: #b9b5cf;
-}
-
-.leaf-note {
-  position: absolute;
-  top: 0;
-  left: 0;
-  padding: 12px 14px;
-  border: 1px dashed #dcd6f5;
-  border-radius: 15px;
-  font-size: 12px;
-  line-height: 1.45;
-  color: #9a97b4;
+  color: var(--text-faint);
 }
 
 .tree-hint {
@@ -49,17 +37,17 @@
   align-items: center;
   gap: 8px;
   padding: 10px 13px;
-  border: 1px solid #efedf7;
+  border: 1px solid var(--border);
   border-radius: 13px;
-  background: #fff;
+  background: var(--surface);
   font-size: 11px;
-  color: #797994;
-  box-shadow: 0 4px 13px #3229630a;
+  color: var(--text-muted);
+  box-shadow: 0 4px 13px var(--shadow-soft);
   pointer-events: none;
 }
 
-.hint-dot { width: 6px; height: 6px; border-radius: 50%; background: #9c85ef; }
-.hint-divider { color: #c3bfd2; }
+.hint-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent-mid); }
+.hint-divider { color: var(--line-faint); }
 
 /* Compact mode (learning panel open): the panel shows the description, so the focus card drops it. */
 .tree-shell.is-compact .role-focus .topic-desc { max-height: 0; margin-top: 0; opacity: 0; }

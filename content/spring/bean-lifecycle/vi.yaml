@@ -1,0 +1,110 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: Scope và vòng đời của bean
+description: Có bao nhiêu instance của một bean, và điều gì xảy ra từ lúc tạo tới lúc hủy.
+reminder: "Bean singleton (mặc định) có một instance cho mỗi container, dùng chung bởi mọi luồng; bean prototype được tạo mới mỗi lần được yêu cầu. Khi tạo bean, Spring gọi constructor, inject phụ thuộc, chạy `@PostConstruct`, rồi có thể bọc bean trong một proxy. Khi tắt, nó gọi `@PreDestroy`, nhưng không bao giờ gọi cho prototype."
+explanation:
+  intro: "Scope của bean quyết định có bao nhiêu instance và chúng sống bao lâu; vòng đời là chuỗi bước mà container thực hiện khi tạo và hủy bean."
+  details:
+    - "Các scope: `singleton` (mặc định, một instance cho mỗi container), `prototype` (instance mới cho mỗi lần lấy hoặc inject), và trong ứng dụng web có `request`, `session`, `application` và `websocket`. Singleton được dùng chung bởi mọi luồng, nên phải không có trạng thái hoặc an toàn luồng."
+    - "Các bước tạo, theo thứ tự: khởi tạo (constructor), gán thuộc tính (dependency injection), các callback `Aware` như `BeanNameAware`, `BeanPostProcessor.postProcessBeforeInitialization` (nơi `@PostConstruct` chạy), `InitializingBean.afterPropertiesSet()`, phương thức init tùy chỉnh (`@Bean(initMethod = ...)`), và `BeanPostProcessor.postProcessAfterInitialization`, nơi tạo các proxy AOP, ví dụ cho `@Transactional`."
+    - "Khi hủy, lúc context đóng: `@PreDestroy`, rồi `DisposableBean.destroy()`, rồi phương thức destroy tùy chỉnh. Spring không quản lý toàn bộ vòng đời của bean prototype: nó giao instance đi và không bao giờ gọi callback hủy của nó."
+    - "Inject một bean sống ngắn hơn vào bean sống lâu hơn cần cẩn thận. Prototype inject vào singleton chỉ được inject một lần, nên singleton giữ mãi một instance. Dùng `ObjectProvider<T>` hoặc phương thức `@Lookup` để lấy instance mới mỗi lần. Bean scope request inject vào singleton phải là scoped proxy, proxy này chuyển mỗi lời gọi tới instance của request hiện tại."
+  rules:
+    - "Giữ singleton không có trạng thái: không có trường có thể thay đổi phụ thuộc vào request hay người dùng hiện tại."
+    - "Khởi tạo trong `@PostConstruct` và dọn dẹp trong `@PreDestroy`, không làm trong constructor hay finalizer."
+    - "Trong `@PostConstruct`, proxy chưa tồn tại, nên `@Transactional`, `@Async` và các tính năng dựa trên proxy khác không áp dụng cho lời gọi ở đó."
+    - "Tự giải phóng tài nguyên của bean prototype; Spring sẽ không gọi phương thức destroy của chúng."
+  takeaways:
+    - "Dùng scope singleton mặc định trừ khi đối tượng giữ trạng thái cho từng lần dùng."
+    - "`@RequestScope` và `@SessionScope` đã tự tạo scoped proxy (`proxyMode = TARGET_CLASS`)."
+    - "`BeanFactoryPostProcessor` thay đổi định nghĩa bean trước khi có bean nào; `BeanPostProcessor` thay đổi instance bean khi chúng được tạo."
+  note: "Singleton được tạo ngay khi `ApplicationContext` khởi động, nên bean cấu hình sai sẽ lỗi lúc khởi động thay vì lúc dùng lần đầu. `@Lazy` trì hoãn việc tạo tới khi bean được cần lần đầu."
+examples:
+  - title: Vòng đời theo thứ tự
+    description: Mọi callback của một bean, đánh số theo thứ tự Spring gọi chúng.
+    code: lifecycleOrder
+  - title: Prototype bên trong singleton
+    description: "Field injection cho một instance mãi mãi; `ObjectProvider` và `@Lookup` cho instance mới mỗi lần gọi."
+    code: prototypeInSingleton
+  - title: Scope request trong singleton
+    description: Scoped proxy chuyển mỗi lời gọi tới bean của HTTP request hiện tại.
+    code: scopedProxy
+  - title: Trạng thái trong singleton
+    description: Trường có thể thay đổi dùng chung bởi mọi luồng request, và cách sửa không trạng thái.
+    code: statefulSingleton
+pitfalls:
+  - title: Trạng thái có thể thay đổi trong singleton
+    why: "Mọi luồng dùng chung một instance, nên trường được ghi trong một request có thể bị request khác ghi đè cùng lúc, cho ra kết quả sai khó tái hiện."
+    fix: "Giữ dữ liệu cho từng lời gọi trong biến cục bộ và tham số; dùng kiểu an toàn luồng cho dữ liệu dùng chung như bộ đếm hay cache."
+    code: statefulSingleton
+  - title: Mong đợi prototype mới ở mỗi lần gọi
+    why: "Prototype inject vào trường hoặc constructor của singleton chỉ được tạo một lần, khi singleton được tạo."
+    fix: "Inject `ObjectProvider<T>` và gọi `getObject()`, hoặc dùng phương thức `@Lookup` trên bean tạo bởi component scanning (nó không hoạt động với bean trả về từ phương thức `@Bean`)."
+    code: prototypeInSingleton
+  - title: Dùng tính năng proxy trong @PostConstruct
+    why: "`@PostConstruct` chạy trước `postProcessAfterInitialization`, nên bean chưa được bọc proxy; phương thức `@Transactional` gọi ở đó chạy không có transaction."
+    fix: "Làm việc khởi động cần transaction trong một bean riêng, hoặc trong listener `ApplicationReadyEvent` (Spring Boot), khi mọi proxy đã tồn tại."
+  - title: Bean scope request không có proxy
+    why: "Singleton được tạo lúc khởi động, khi chưa có HTTP request nào, nên inject một bean scope request thông thường sẽ lỗi: scope chưa hoạt động."
+    fix: "Dùng `@RequestScope` (mặc định tạo proxy) hoặc `@Scope(value = \"request\", proxyMode = ScopedProxyMode.TARGET_CLASS)`."
+    code: scopedProxy
+useCases:
+  - title: Nạp sẵn cache lúc khởi động
+    scenario: Danh mục sản phẩm cần được nạp vào bộ nhớ trước request đầu tiên.
+    why: "Phương thức `@PostConstruct` chạy một lần sau khi inject, khi repository mà nó cần đã sẵn sàng."
+    code: lifecycleOrder
+  - title: Ngữ cảnh cho từng request
+    scenario: Các service sâu trong call stack cần người dùng hiện tại và correlation id.
+    why: "Bean `@RequestScope` giữ chúng cho một HTTP request, và singleton có thể inject nó qua scoped proxy."
+    code: scopedProxy
+  - title: Đối tượng phụ trợ có trạng thái
+    scenario: Bộ tạo báo cáo gom các dòng trước khi render, và mỗi báo cáo cần một bộ mới.
+    why: "Bean prototype lấy qua `ObjectProvider` cho mỗi bên gọi một bộ riêng, mà vẫn được Spring inject phụ thuộc."
+    code: prototypeInSingleton
+questions:
+  common:
+    - question: Spring hỗ trợ những scope nào, và scope nào là mặc định?
+      answer:
+        - "`singleton` (mặc định): một instance cho mỗi container. `prototype`: instance mới mỗi lần bean được yêu cầu hoặc inject."
+        - "Các scope cho web: `request` (một cho mỗi HTTP request), `session` (một cho mỗi HTTP session), `application` (một cho mỗi `ServletContext`) và `websocket` (một cho mỗi WebSocket session)."
+        - "Singleton của Spring là một cho mỗi container, không phải một cho mỗi JVM như mẫu thiết kế singleton."
+    - question: Bean singleton có an toàn luồng không?
+      answer:
+        - "Không tự động. Spring tạo một instance và mọi luồng gọi nó; Spring không thêm đồng bộ hóa nào."
+        - "Chúng an toàn nếu không có trạng thái: chỉ có tham chiếu `final` tới bean khác và biến cục bộ cho từng lời gọi."
+        - "Trạng thái có thể thay đổi dùng chung cần kiểu an toàn luồng (`ConcurrentHashMap`, atomic) hoặc phải chuyển ra khỏi bean."
+      code: statefulSingleton
+    - question: Mô tả vòng đời của một bean Spring.
+      answer:
+        - "Khởi tạo, inject phụ thuộc, gọi các interface `Aware`, rồi `BeanPostProcessor` trước khởi tạo (nơi `@PostConstruct` chạy)."
+        - "Sau đó `afterPropertiesSet()`, phương thức init tùy chỉnh, và `BeanPostProcessor` sau khởi tạo, nơi tạo proxy. Lúc này bean sẵn sàng."
+        - "Khi tắt: `@PreDestroy`, `DisposableBean.destroy()` và phương thức destroy tùy chỉnh; không cái nào được gọi cho bean prototype."
+      code: lifecycleOrder
+    - question: Điều gì xảy ra khi inject bean prototype vào singleton?
+      answer:
+        - "Prototype được tạo một lần, khi singleton được tạo, và singleton giữ đúng instance đó."
+        - "Để lấy instance mới mỗi lần, inject `ObjectProvider<T>` (hoặc `jakarta.inject.Provider<T>`) rồi gọi nó, hoặc khai báo phương thức `@Lookup` để Spring override."
+        - "`@Lookup` chỉ hoạt động với bean mà container tự khởi tạo, không với đối tượng trả về từ phương thức `@Bean`."
+      code: prototypeInSingleton
+  deep:
+    - question: Vì sao callback hủy không được gọi cho bean prototype?
+      answer:
+        - "Sau khi tạo prototype, container giao nó cho bên gọi và không giữ tham chiếu nào, nên không thể biết khi nào instance không còn được dùng."
+        - "Bên client chịu trách nhiệm dọn dẹp instance prototype và giải phóng tài nguyên của chúng."
+        - "Một `BeanPostProcessor` tùy chỉnh có thể theo dõi các instance prototype nếu thật sự cần dọn dẹp, nhưng cần điều đó thường có nghĩa bean không nên là prototype."
+    - question: Proxy AOP được tạo ở đâu trong vòng đời, và vì sao điều đó quan trọng?
+      answer:
+        - "Trong `BeanPostProcessor.postProcessAfterInitialization`, bởi một auto-proxy creator. Sau đó container lưu và inject proxy thay cho đối tượng gốc."
+        - "Vì vậy trong `@PostConstruct` và `afterPropertiesSet()`, `this` là đối tượng gốc và proxy chưa tồn tại: lời gọi ở đó không có transaction, không có `@Async` và không có advice nào."
+        - "Logic khởi động cần chúng nên chạy sau, ví dụ trong listener `ApplicationReadyEvent`."
+    - question: BeanPostProcessor và BeanFactoryPostProcessor khác nhau thế nào?
+      answer:
+        - "`BeanFactoryPostProcessor` chạy một lần, trước khi bean thông thường nào được tạo, và có thể thay đổi định nghĩa bean, ví dụ thay các placeholder `${...}`."
+        - "`BeanPostProcessor` chạy cho mọi instance bean, trước và sau các callback khởi tạo, và có thể sửa hoặc thay thế instance, ví dụ bằng proxy."
+        - "Phương thức `@Bean` trả về một trong hai loại này nên là `static`, để có thể tạo sớm mà không cần khởi tạo lớp cấu hình của nó."
+    - question: Scoped proxy giúp singleton dùng bean scope request như thế nào?
+      answer:
+        - "Singleton nhận một proxy (lớp con CGLIB với `TARGET_CLASS`) thay vì instance thật, nên có thể inject lúc khởi động."
+        - "Ở mỗi lời gọi phương thức, proxy tìm bean trong scope request hiện tại, tạo nếu cần, và chuyển lời gọi tới nó."
+        - "`@RequestScope` và `@SessionScope` mặc định `proxyMode = TARGET_CLASS`; với `@Scope(\"request\")` thông thường bạn phải tự đặt `proxyMode`."
+      code: scopedProxy

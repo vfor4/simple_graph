@@ -39,10 +39,15 @@ const COMPACT: Metrics = {
   columnGap: 48,
 }
 
-const canvasWidth = (m: Metrics) => m.pad * 2 + m.size.focus.width + m.columnGap + m.size.child.width
+/** A leaf has no subtopics column, so its canvas is only the left column wide. */
+const canvasWidth = (m: Metrics, leaf = false) =>
+  m.pad * 2 + m.size.focus.width + (leaf ? 0 : m.columnGap + m.size.child.width)
 
-/** Outer width of the tree shell in compact mode: canvas + 2px border + room for a thin vertical scrollbar. */
-export const COMPACT_TREE_WIDTH = canvasWidth(COMPACT) + 2 + 8
+/**
+ * Outer width of the tree shell in compact mode: canvas + 2px border + room for a thin vertical scrollbar.
+ * When the focus is a leaf the tree keeps only its left column and the learning panel takes the freed space.
+ */
+export const compactTreeWidth = (leaf: boolean) => canvasWidth(COMPACT, leaf) + 2 + 8
 
 const LABEL_SPACE = 34
 const MIN_HEIGHT = 430
@@ -72,7 +77,7 @@ export function layoutFocus(root: TreeNode, focusId: string, compact = false) {
   const natural = LABEL_SPACE + m.pad * 2 + above + below
   const height = Math.max(MIN_HEIGHT, natural)
   const centerY = LABEL_SPACE + m.pad + above + (height - natural) / 2
-  const width = canvasWidth(m)
+  const width = canvasWidth(m, !children.length)
 
   const focusY = centerY - m.size.focus.height / 2
   const pathTop = focusY - pathBlock
@@ -87,5 +92,5 @@ export function layoutFocus(root: TreeNode, focusId: string, compact = false) {
     place(focus, 'focus', focusY, ancestors[ancestors.length - 1]?.id),
     ...children.map((node, i) => place(node, 'child', childTop + i * (m.size.child.height + m.gap.child), focus.id)),
   ]
-  return { nodes, focus, width, height, centerY, labelY: m.pad / 2, columnX, size: m.size }
+  return { nodes, focus, width, height, labelY: m.pad / 2, columnX }
 }

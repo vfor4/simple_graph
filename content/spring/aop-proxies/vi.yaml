@@ -1,0 +1,106 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: AOP và proxy
+description: "Cách Spring thêm hành vi như transaction, cache và đo thời gian quanh các phương thức của bạn."
+reminder: "Spring AOP bọc bean trong một proxy, và proxy chạy advice (code bổ sung) trước, sau hoặc bao quanh các lời gọi phương thức phù hợp. JDK dynamic proxy được dùng khi bean cài đặt interface, ngược lại là lớp con CGLIB; Spring Boot mặc định dùng CGLIB. Chỉ lời gọi đi qua proxy mới được áp dụng advice: lời gọi qua `this`, và phương thức `private` hay `final`, thì không."
+explanation:
+  intro: "Lập trình hướng khía cạnh (AOP) tách các mối quan tâm cắt ngang, như transaction, kiểm tra bảo mật, cache, logging và metrics, khỏi code nghiệp vụ. `@Transactional`, `@Cacheable`, `@Async` và bảo mật phương thức đều được xây trên Spring AOP."
+  details:
+    - "Thuật ngữ: aspect là một module hành vi cắt ngang (lớp `@Aspect`); advice là code mà nó chạy; pointcut chọn nơi nó chạy, ví dụ `@annotation(com.shop.Timed)` hoặc `execution(* com.shop.service.*.*(..))`; join point là một điểm trong quá trình chạy nơi advice có thể chạy. Trong Spring AOP, join point luôn là việc thực thi một phương thức."
+    - "Các loại advice: `@Before`, `@AfterReturning` (sau khi trả về bình thường), `@AfterThrowing` (sau khi có exception), `@After` (trong mọi trường hợp, như `finally`) và `@Around`, bao quanh lời gọi và quyết định có gọi `proceed()` hay không và gọi thế nào."
+    - "Spring AOP hoạt động bằng proxy lúc chạy. Nếu đối tượng đích cài đặt ít nhất một interface, Spring Framework tạo JDK dynamic proxy cài đặt các interface đó; ngược lại nó tạo lớp con CGLIB. Spring Boot đặt `spring.aop.proxy-target-class=true`, nên dùng CGLIB cả với bean có interface."
+    - "Vì proxy CGLIB là lớp con, phương thức `final` không thể áp dụng advice (không override được), phương thức `private` cũng vậy. Phương thức `final` gọi trên proxy sẽ chạy trên chính đối tượng proxy, vốn có các trường chưa bao giờ được khởi tạo."
+    - "Proxy chỉ thấy lời gọi từ bên ngoài. Khi một phương thức gọi phương thức khác của cùng đối tượng (`this.audit()`), lời gọi đi thẳng tới đối tượng đích, và advice của phương thức thứ hai không chạy. Đây gọi là self-invocation."
+  rules:
+    - "Chỉ lời gọi qua proxy (từ bean khác) mới có advice; self-invocation bỏ qua advice."
+    - "Đừng đặt annotation dựa trên advice lên phương thức `private` hay `final`; với proxy CGLIB của Spring Boot chúng bị bỏ qua mà không báo lỗi."
+    - "Với JDK proxy, hãy inject kiểu interface: proxy không phải là instance của lớp cài đặt."
+    - "Đặt thứ tự cho nhiều aspect bằng `@Order`; giá trị thấp hơn chạy trước (ở ngoài cùng)."
+  takeaways:
+    - "Dùng AOP cho các mối quan tâm áp dụng cho nhiều bean; giữ quyết định nghiệp vụ trong code thông thường."
+    - "Ưu tiên pointcut dựa trên annotation (`@annotation(...)`) hơn các mẫu `execution(...)` rộng, để nhìn code là biết advice áp dụng ở đâu."
+    - "Khi advice \"không chạy\", trước tiên hãy kiểm tra phương thức được gọi thế nào: qua proxy hay qua `this`."
+  note: "AspectJ, framework AOP đầy đủ, sửa bytecode (lúc biên dịch hoặc lúc nạp lớp) thay vì dùng proxy, nên có thể áp dụng advice cho self-invocation, truy cập trường, constructor và phương thức `private`. Spring dùng annotation và ngôn ngữ pointcut của AspectJ, nhưng mặc định áp dụng bằng proxy."
+examples:
+  - title: Aspect đo thời gian
+    description: "Advice `@Around` đo mọi phương thức gắn `@Timed`."
+    code: timingAspect
+  - title: JDK proxy so với CGLIB proxy
+    description: Spring tạo loại proxy nào, và điều đó ảnh hưởng thế nào tới việc inject lớp cài đặt.
+    code: proxyTypes
+  - title: Self-invocation
+    description: Lời gọi qua `this` bỏ qua proxy, và cùng với nó là advice.
+    code: selfInvocation
+  - title: Phương thức final và private
+    description: CGLIB không override được chúng, nên advice bị bỏ qua, và phương thức final thấy các trường chưa khởi tạo.
+    code: finalMethod
+pitfalls:
+  - title: Self-invocation
+    why: "Gọi một phương thức có advice từ phương thức khác của cùng bean sẽ đi qua `this`, không qua proxy, nên annotation trên phương thức được gọi không có tác dụng. Đây là lý do phổ biến nhất khiến `@Transactional`, `@Cacheable` hay `@Async` \"không chạy\"."
+    fix: "Chuyển phương thức sang bean khác và gọi qua bean đó; hoặc inject bean vào chính nó với `@Lazy`; hoặc, phương án cuối, dùng `AopContext.currentProxy()`."
+    code: selfInvocation
+  - title: Advice trên phương thức final hoặc private
+    why: "Proxy CGLIB không override được chúng, nên không có lỗi nào và advice không bao giờ chạy. Tệ hơn, phương thức `final` chạy trên instance proxy, nơi các trường như phụ thuộc đã inject là `null`."
+    fix: "Để phương thức có advice không `final` và ít nhất có phạm vi package; lớp Kotlin cần plugin `kotlin-spring` (all-open) vì cùng lý do."
+    code: finalMethod
+  - title: Inject lớp cài đặt phía sau JDK proxy
+    why: "JDK proxy chỉ cài đặt các interface của bean, nên yêu cầu `GreeterImpl` sẽ lỗi `NoSuchBeanDefinitionException` (hoặc `BeanNotOfRequiredTypeException`)."
+    fix: "Inject interface. Proxy CGLIB mặc định của Spring Boot tránh được vấn đề này, nhưng phụ thuộc vào interface vẫn là thiết kế tốt hơn."
+    code: proxyTypes
+useCases:
+  - title: Đo thời gian và metrics của phương thức
+    scenario: Đo thời gian chạy của một số phương thức service mà không sửa từng phương thức.
+    why: "Advice `@Around` trên annotation `@Timed` thêm việc đo ở một chỗ duy nhất."
+    code: timingAspect
+  - title: Transaction, cache và bảo mật khai báo
+    scenario: "Các phương thức service cần transaction, kết quả cache, hoặc kiểm tra vai trò."
+    why: "`@Transactional`, `@Cacheable` và `@PreAuthorize` được cài đặt bằng advice; proxy bắt đầu transaction, kiểm tra cache hoặc kiểm tra quyền trước khi gọi phương thức của bạn."
+  - title: Ghi audit
+    scenario: Mọi thay đổi dữ liệu khách hàng phải được ghi lại kèm người thực hiện.
+    why: "Advice `@AfterReturning` trên các phương thức cập nhật chỉ ghi audit khi thay đổi thành công."
+questions:
+  common:
+    - question: AOP là gì, và được dùng vào việc gì trong Spring?
+      answer:
+        - "Lập trình hướng khía cạnh chuyển các mối quan tâm cắt ngang (transaction, bảo mật, cache, logging, metrics) ra khỏi code nghiệp vụ vào các aspect."
+        - "Một aspect kết hợp pointcut (phương thức nào) với advice (chạy gì và khi nào)."
+        - "Spring dùng nó cho `@Transactional`, `@Cacheable`, `@Async`, bảo mật phương thức và retry, và bạn có thể viết aspect riêng bằng `@Aspect`."
+      code: timingAspect
+    - question: JDK dynamic proxy và CGLIB proxy khác nhau thế nào?
+      answer:
+        - "JDK dynamic proxy cài đặt các interface của đối tượng đích và ủy quyền cho nó; nó chỉ chặn được các phương thức của interface."
+        - "CGLIB proxy là lớp con được sinh ra của lớp đích, override các phương thức của nó; nó hoạt động không cần interface nhưng không chặn được phương thức `final` hay `private`, và lớp không được là `final`."
+        - "Spring Framework dùng JDK proxy khi bean có interface, ngược lại dùng CGLIB; Spring Boot mặc định dùng CGLIB (`spring.aop.proxy-target-class=true`)."
+      code: proxyTypes
+    - question: Có những loại advice nào?
+      answer:
+        - "`@Before`: chạy trước phương thức. `@AfterReturning`: sau khi trả về bình thường, có thể truy cập kết quả."
+        - "`@AfterThrowing`: sau khi có exception. `@After`: sau phương thức trong mọi trường hợp, như `finally`."
+        - "`@Around`: bao quanh lời gọi, có thể đổi đối số hoặc kết quả, bỏ qua lời gọi hoặc thử lại; nó phải gọi `proceed()` để chạy phương thức."
+    - question: Vì sao aspect không chạy khi một phương thức gọi phương thức khác của cùng lớp?
+      answer:
+        - "Advice nằm trong proxy. Bên gọi giữ proxy, nhưng bên trong bean, `this` là đối tượng đích."
+        - "Vì vậy `this.audit()` từ `place()` đi thẳng tới đối tượng đích, và chỉ `place()` có advice."
+        - "Cách sửa: chuyển phương thức sang bean khác, inject proxy vào chính nó (self-injection với `@Lazy`), dùng `AopContext.currentProxy()`, hoặc chuyển sang AspectJ weaving."
+      code: selfInvocation
+  deep:
+    - question: Spring tạo proxy cho bean như thế nào?
+      answer:
+        - "`@EnableAspectJAutoProxy` (tự động trong Spring Boot) đăng ký một auto-proxy creator, vốn là một `BeanPostProcessor`."
+        - "Trong `postProcessAfterInitialization`, nó kiểm tra pointcut của advisor nào khớp với phương thức của bean. Nếu có, nó trả về một proxy giữ đối tượng đích và chuỗi advice phù hợp, và container dùng proxy thay cho bean."
+        - "Mỗi lời gọi tới proxy chạy chuỗi interceptor rồi tới phương thức đích."
+    - question: Spring AOP và AspectJ khác nhau thế nào?
+      answer:
+        - "Spring AOP dùng proxy lúc chạy, chỉ hỗ trợ join point là việc thực thi phương thức trên bean Spring, và không áp dụng advice được cho self-invocation, phương thức `private` hay `final`."
+        - "AspectJ sửa bytecode lúc biên dịch hoặc lúc nạp lớp, nên áp dụng được cho mọi đối tượng, constructor, truy cập trường và self-invocation, với cái giá là cần trình biên dịch hoặc agent đặc biệt."
+        - "Spring mượn annotation `@Aspect` và biểu thức pointcut của AspectJ, vì vậy lớp `@Aspect` cần jar `aspectjweaver` trên classpath dù Spring áp dụng chúng bằng proxy."
+    - question: Vì sao phương thức final trên proxy CGLIB có thể trả về null hoặc ném NullPointerException?
+      answer:
+        - "CGLIB tạo proxy là một instance của lớp con, thường không gọi constructor của lớp đích, nên các trường của chính proxy không được khởi tạo."
+        - "Phương thức thông thường được override và ủy quyền cho đối tượng đích thật. Phương thức `final` không override được, nên chạy trên instance proxy và đọc các trường rỗng của nó."
+        - "Trong thử nghiệm của chúng tôi, phương thức `final` trả về một trường đã inject đã trả về `null` thay vì giá trị; phương thức dùng một phụ thuộc đã inject sẽ ném `NullPointerException`."
+      code: finalMethod
+    - question: Nhiều aspect trên cùng một phương thức chạy theo thứ tự nào?
+      answer:
+        - "Theo độ ưu tiên: aspect có giá trị `@Order` (hoặc `Ordered.getOrder()`) thấp hơn có ưu tiên cao hơn và chạy trước ở chiều vào."
+        - "Ở chiều ra thứ tự đảo ngược, giống các khối `try` lồng nhau: aspect ưu tiên cao nhất nằm ngoài cùng."
+        - "Không đặt thứ tự rõ ràng thì thứ tự giữa các aspect là không xác định, nên hãy đặt khi thứ tự quan trọng, ví dụ retry bên ngoài transaction."

@@ -1,0 +1,112 @@
+# English text. Format: content/schema/lesson.schema.json
+title: IoC and Dependency Injection
+description: How the Spring container creates objects and wires them together.
+reminder: "Inversion of control means the Spring container, not your code, creates objects (beans) and connects them. Dependency injection is how it connects them: a bean declares what it needs, usually as constructor parameters, and the container passes it in. Beans are matched by type, then narrowed down with `@Primary` or `@Qualifier`."
+explanation:
+  intro: "Without a container, each class creates its own collaborators with `new`, so it is tied to specific implementations. With Spring, classes only declare their dependencies; the `ApplicationContext` reads the bean definitions, creates the objects in the right order and injects them."
+  details:
+    - "Beans are defined by component scanning (`@Component` and its specializations `@Service`, `@Repository`, `@Controller`) or by `@Bean` methods in `@Configuration` classes. `@Bean` is the choice for classes you cannot annotate, such as library types, or when creation needs code."
+    - "There are three injection styles. Constructor injection is what the Spring team advocates: dependencies can be `final`, required ones cannot be missing, and the class can be created in a test with plain `new`. Setter injection is for optional dependencies that have a reasonable default. Field injection (`@Autowired` on a field) hides dependencies and cannot be used without reflection or a container."
+    - "If a class has only one constructor, Spring uses it without `@Autowired`. With several constructors, mark the one to use with `@Autowired`."
+    - "Resolution is by type. When several beans match, Spring narrows them down: `@Qualifier` names the one you want, `@Primary` marks the default, `@Fallback` (Spring 6.2) marks the one to use only when nothing else matches, and as a last resort the parameter or field name is matched against bean names. You can also inject all matches as a `List<T>` (ordered by `@Order`) or a `Map<String, T>`."
+    - "`@Configuration` classes are subclassed with CGLIB at startup, so when one `@Bean` method calls another, the call returns the container's bean instead of creating a new object. With `@Configuration(proxyBeanMethods = false)`, or `@Bean` methods in a class that is not a `@Configuration`, such calls are plain Java calls."
+  rules:
+    - "Prefer constructor injection with `final` fields; use setter injection only for optional dependencies."
+    - "Depend on interfaces, so implementations can be swapped (and faked in tests)."
+    - "With several candidates of one type, make the choice explicit with `@Qualifier` or `@Primary`; do not rely on parameter names, which need the `-parameters` compiler flag."
+    - "Avoid circular dependencies; they usually signal that a responsibility belongs in a third class."
+  takeaways:
+    - "`ApplicationContext` is the container you use; `BeanFactory` is the basic interface it extends."
+    - "Many constructor parameters are a sign that the class does too much."
+    - "In lite `@Bean` methods, take dependencies as method parameters instead of calling other `@Bean` methods."
+  note: "`ApplicationContext` extends `BeanFactory` and adds what applications need: automatic registration of `BeanPostProcessor` and `BeanFactoryPostProcessor` beans, `MessageSource` for internationalization, event publication and resource loading. It also creates singletons eagerly at startup, so configuration errors show up immediately."
+examples:
+  - title: Constructor injection
+    description: "Required dependencies as `final` fields, compared with field injection."
+    code: constructorInjection
+  - title: Choosing between beans of the same type
+    description: "`@Qualifier`, `List` injection ordered by `@Order`, and what happens when nothing decides."
+    code: resolution
+  - title: Full versus lite @Bean methods
+    description: "A `@Configuration` proxy returns the same bean on every call; without it, each call creates a new object."
+    code: configurationProxy
+  - title: Circular dependencies
+    description: Constructor cycles fail at startup; field cycles depend on the Spring Boot setting.
+    code: circular
+pitfalls:
+  - title: Field injection everywhere
+    why: "Dependencies are invisible from the constructor, fields cannot be `final`, and a unit test must start Spring or use reflection to fill them in. A growing list of `@Autowired` fields also hides that the class does too much."
+    fix: "Use constructor injection. With one constructor, no annotation is needed, and Lombok's `@RequiredArgsConstructor` can generate it."
+    code: constructorInjection
+  - title: Two beans of the same type
+    why: "Injecting by type fails with `NoUniqueBeanDefinitionException` as soon as a second implementation appears, for example a second `DataSource` or `RestClient`."
+    fix: "Mark the default with `@Primary`, or ask for a specific bean with `@Qualifier`; inject `List<T>` when you want all of them."
+    code: resolution
+  - title: Calling @Bean methods in lite mode
+    why: "In a class without `@Configuration`, or with `proxyBeanMethods = false`, calling `dataSource()` from another `@Bean` method creates a second instance, for example a second connection pool."
+    fix: Declare the dependency as a parameter of the `@Bean` method, or use a full `@Configuration` class.
+    code: configurationProxy
+  - title: Circular dependencies
+    why: "With constructor injection, two beans that need each other cannot be created (`BeanCurrentlyInCreationException`). Since Spring Boot 2.6, field and setter cycles are refused by default too."
+    fix: "Break the cycle: move the shared logic into a third bean, or use events. Enabling `spring.main.allow-circular-references` only hides the design problem."
+    code: circular
+useCases:
+  - title: Swapping implementations per environment
+    scenario: "Production stores files in S3, local development on disk."
+    why: "Both implement a `FileStorage` interface; the right bean is chosen by profile (`@Profile`) or property, and the services that use it do not change."
+  - title: Unit testing services
+    scenario: An order service depends on a repository and a payment client.
+    why: "With constructor injection the test calls `new OrderService(fakeRepository, fakePayments)` without starting Spring, so it runs in milliseconds."
+    code: constructorInjection
+  - title: Plug-in style handlers
+    scenario: Each payment provider has its own handler, and new providers are added over time.
+    why: "Inject `List<PaymentHandler>` (or a `Map` keyed by bean name); a new provider is just a new `@Component`, with no change to the code that dispatches."
+    code: resolution
+questions:
+  common:
+    - question: What are inversion of control and dependency injection?
+      answer:
+        - "Inversion of control: the framework creates and manages objects and calls your code, instead of your code creating everything and driving the flow."
+        - "Dependency injection is how Spring applies it: an object declares its dependencies (constructor parameters, setters, fields) and the container provides them."
+        - "Benefits: loose coupling to implementations, easy substitution in tests, and central configuration of how objects are built."
+    - question: What is the difference between constructor, setter and field injection? Which should you use?
+      answer:
+        - "Constructor injection: dependencies are passed to the constructor. They can be `final`, required ones are guaranteed, and the class works without Spring. The Spring team advocates it."
+        - "Setter injection: dependencies are set after construction. Suitable for optional dependencies with a reasonable default, or ones that may be reconfigured."
+        - "Field injection: `@Autowired` on a field. Short, but dependencies are hidden, cannot be `final`, and tests need reflection or a container."
+      code: constructorInjection
+    - question: What is the difference between BeanFactory and ApplicationContext?
+      answer:
+        - "`BeanFactory` is the basic container: it creates and wires beans, lazily, on request."
+        - "`ApplicationContext` extends it and adds automatic registration of post-processors, internationalization (`MessageSource`), event publication and resource loading."
+        - "`ApplicationContext` also instantiates singletons eagerly at startup. In practice you always use an `ApplicationContext`."
+    - question: Two beans implement the same interface. How does Spring decide which one to inject?
+      answer:
+        - "It matches by type first. If several beans match, `@Qualifier` on the injection point selects one by qualifier or bean name, and `@Primary` marks the default."
+        - "`@Fallback` (Spring 6.2) marks a bean to use only if no other candidate is left. As a last resort, the parameter or field name is compared with the bean names."
+        - "If it still cannot decide, startup fails with `NoUniqueBeanDefinitionException`. To use all of them, inject `List<T>` or `Map<String, T>`."
+      code: resolution
+  deep:
+    - question: Why do calls between @Bean methods return the same object in a @Configuration class?
+      answer:
+        - "Spring subclasses every `@Configuration` class with CGLIB at startup. The subclass overrides the `@Bean` methods and checks the container first, so a second call returns the existing singleton."
+        - "In lite mode, with `@Configuration(proxyBeanMethods = false)` or `@Bean` methods in a plain `@Component`, there is no subclass, and the call creates a new object."
+        - "Lite mode starts faster and avoids CGLIB (Spring Boot's own auto-configurations use it), but dependencies must then be declared as method parameters."
+      code: configurationProxy
+    - question: How does Spring handle circular dependencies?
+      answer:
+        - "With constructor injection it cannot: to create A it needs B, and B needs A, which does not exist yet. Startup fails with `BeanCurrentlyInCreationException`."
+        - "With field or setter injection between singletons, Spring Framework can resolve it: it instantiates A, exposes an early reference to it, creates B with that reference, then finishes A."
+        - "Spring Boot 2.6 and later refuse such cycles by default (`spring.main.allow-circular-references=false`), because they usually indicate a design problem."
+      code: circular
+    - question: What is the difference between @Component and @Bean?
+      answer:
+        - "`@Component` goes on a class; component scanning finds it and the container calls its constructor."
+        - "`@Bean` goes on a factory method in a configuration class; the method body creates the object, so it works for third-party classes you cannot annotate and for creation that needs logic."
+        - "Both produce ordinary beans with the same scopes, lifecycle callbacks and proxies."
+    - question: Why is constructor injection better for immutability and testing?
+      answer:
+        - "The object is complete once its constructor returns: `final` fields are assigned, so there is no window in which a dependency is `null`."
+        - "A unit test creates it with `new`, passing fakes, without reflection or a Spring context."
+        - "A long constructor makes too many responsibilities visible, which field injection hides."
+      code: constructorInjection

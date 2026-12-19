@@ -1,0 +1,107 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: Access modifier
+description: "Kiểm soát ai được dùng một lớp hay thành viên: nền tảng của đóng gói."
+reminder: "Java có bốn mức truy cập: `private` (chỉ trong lớp top-level), không modifier (trong package), `protected` (package cộng với lớp con) và `public` (mọi nơi). Hãy dùng mức hẹp nhất có thể: thứ gì bạn che được, bạn có thể đổi sau này mà không làm hỏng bên gọi."
+explanation:
+  intro: "Access modifier quyết định code nào được dùng một lớp, trường, phương thức hay constructor. Đây là cách Java bắt buộc đóng gói: bên gọi chỉ có thể phụ thuộc vào những gì bạn công khai."
+  details:
+    - "`private`: chỉ truy cập được bên trong thân của lớp top-level chứa khai báo (JLS 6.6.1). Vì vậy các lớp lồng nhau trong cùng một lớp top-level có thể dùng thành viên private của nhau."
+    - "Không modifier (package-private): truy cập được từ mọi code trong cùng package. `protected`: như vậy, cộng thêm lớp con ở package khác, với một giới hạn: lớp con `S` ở package khác chỉ được dùng thành viên instance kế thừa qua một biểu thức có kiểu `S` hoặc lớp con của `S` (JLS 6.6.2.1). Nó dùng được `this.age` hay `otherDog.age`, nhưng không dùng được `someAnimal.age`, nên không thể can thiệp vào các lớp con anh em."
+    - "Lớp hoặc interface top-level chỉ có thể là `public` hoặc package-private: `private`, `protected` và `static` ở đó là lỗi biên dịch (JLS 7.6). Lớp thành viên dùng được cả bốn mức. Trong interface, phương thức ngầm định là `public` trừ khi khai báo `private` (Java 9+), và trường ngầm định là `public static final`."
+    - "Module (Java 9+) thêm một tầng phía trên package: kiểu `public` chỉ truy cập được từ module khác nếu package của nó được export trong `module-info.java`, và reflection sâu vào thành viên không public cần package được mở (`opens`)."
+  rules:
+    - "Dùng mức truy cập hẹp nhất hợp lý; dùng `private` trừ khi có lý do chính đáng (Oracle Java Tutorials)."
+    - "Tránh trường `public` trừ hằng số; lớp public nên đưa ra phương thức, không đưa ra trường (Effective Java, Item 16)."
+    - "Phương thức override không được giảm quyền truy cập: `public` vẫn là `public`, `protected` thành `protected` hoặc `public`, và quyền package không được thành `private` (JLS 8.4.8.3)."
+    - "Thành viên `protected` là một phần API công khai cho lớp con ở package khác, nên phải được duy trì lâu dài như thành viên `public`."
+  takeaways:
+    - "Mặc định dùng trường `private` và lớp package-private; chỉ đặt `public` cho API bạn định hỗ trợ."
+    - "Getter và setter cho mọi trường không phải là đóng gói: hãy đưa ra các thao tác giữ được quy tắc của đối tượng."
+    - "Vì test, nâng `private` lên package-private là chấp nhận được; nâng cao hơn thì không (Effective Java, Item 15)."
+  note: "Effective Java, Item 15: một khi lớp hay thành viên là `public` hoặc `protected`, client sẽ phụ thuộc vào nó, và bạn phải duy trì nó mãi mãi để giữ tương thích."
+examples:
+  - title: Bốn mức truy cập
+    description: Mỗi mức một trường, kèm bảng khả năng truy cập từ hướng dẫn của Oracle.
+    code: accessTable
+  - title: Quy tắc protected giữa các package
+    description: "Lớp con ở package khác dùng được thành viên `protected` qua kiểu của chính nó, không qua kiểu cha."
+    code: protectedTrap
+  - title: Getter làm lộ trạng thái
+    description: Trả về list nội bộ cho phép bên gọi vượt qua mọi quy tắc; đưa ra thao tác thì không.
+    code: getterLeak
+  - title: Mảng public static final
+    description: "`final` không bảo vệ phần tử của mảng; hãy đưa ra list không thể sửa hoặc bản sao."
+    code: publicArray
+pitfalls:
+  - title: Nghĩ rằng protected nghĩa là "chỉ lớp con"
+    why: "Thành viên `protected` còn truy cập được từ mọi lớp trong cùng package, nên trong một package lớn nó gần như lộ ra như package-private, cộng thêm lớp con."
+    fix: "Java không có modifier chỉ dành cho lớp con. Giữ trường là `private`, và cung cấp cho lớp con các phương thức `protected` được thiết kế làm điểm mở rộng."
+    code: protectedTrap
+  - title: Trường public có thể thay đổi và mảng public static final
+    why: "Trường `public` có thể bị bất kỳ code nào sửa, và `final` trên mảng chỉ cố định tham chiếu: `Codes.VALUES[0] = \"hacked\"` vẫn chạy."
+    fix: "Đặt trường là private và đưa ra một phương thức, một list không thể sửa (`List.of(array)`) hoặc một bản sao (`array.clone()`)."
+    code: publicArray
+  - title: Làm lộ trạng thái nội bộ qua getter
+    why: "Getter trả về list, mảng hay date nội bộ có thể thay đổi cho phép bên gọi đổi đối tượng mà không qua phương thức của nó, nên quy tắc không bao giờ được kiểm tra."
+    fix: Trả về view không thể sửa hoặc bản sao, và thêm thao tác (`addMember`) để bắt buộc quy tắc.
+    code: getterLeak
+  - title: Đặt public để tiện test
+    why: "Một khi thứ gì đó là `public`, code production cũng bắt đầu phụ thuộc vào nó, và nó trở thành một phần của API."
+    fix: "Đặt nó là package-private và để test trong cùng package (ở thư mục mã nguồn test)."
+useCases:
+  - title: Che giấu lớp cài đặt
+    scenario: Một thư viện thanh toán cung cấp một interface gateway và nhiều cài đặt cho từng nhà cung cấp.
+    why: "Interface và factory là `public`; các cài đặt là package-private, nên có thể đổi hoặc thay thế mà không làm hỏng người dùng."
+  - title: Module của thư viện
+    scenario: Một thư viện có package `api` và package `internal`, cả hai đều chứa lớp `public`.
+    why: "`module-info.java` chỉ export package `api`, nên module khác không dùng được các lớp nội bộ dù chúng là `public`."
+  - title: Điểm mở rộng cho lớp con
+    scenario: Một lớp cơ sở abstract chạy một quy trình cố định với các bước mà lớp con tùy chỉnh.
+    why: "Phương thức quy trình là `public final`, còn các bước là hook `protected abstract`, lớp con thấy được nhưng không thuộc API của bên gọi thông thường."
+questions:
+  common:
+    - question: Java có bốn mức truy cập nào, và ai truy cập được mỗi mức?
+      answer:
+        - "`public`: mọi code (và với module, chỉ từ các module đọc được package đã export)."
+        - "`protected`: cùng package, cộng với lớp con ở package khác."
+        - "Không modifier (package-private): chỉ cùng package."
+        - "`private`: chỉ bên trong lớp top-level chứa khai báo, kể cả các lớp lồng trong nó."
+      code: accessTable
+    - question: protected và package-private khác nhau thế nào?
+      answer:
+        - "Cả hai đều thấy được từ mọi code trong cùng package."
+        - "`protected` còn thấy được từ lớp con ở package khác; package-private thì không."
+        - "Vậy `protected` là mức rộng hơn trong hai mức, không phải mức hẹp \"chỉ lớp con\"."
+    - question: Lớp top-level có thể là private hoặc protected không?
+      answer:
+        - "Không. Lớp hoặc interface top-level chỉ có thể là `public` hoặc package-private; đặt `private`, `protected` hay `static` cho nó là lỗi biên dịch (JLS 7.6)."
+        - "Lớp thành viên (lồng) dùng được cả bốn mức. Lớp lồng private rất phổ biến cho chi tiết cài đặt, như `LinkedList.Node`."
+        - "`javac` còn yêu cầu lớp top-level `public` nằm trong file cùng tên."
+    - question: Vì sao mảng public static final là lỗ hổng bảo mật?
+      answer:
+        - "`final` khiến trường luôn trỏ tới cùng một mảng, nhưng phần tử của mảng vẫn có thể bị bất kỳ code nào sửa."
+        - "Client có thể thay các giá trị mà lớp dựa vào, như danh sách mã được phép. Getter trả về chính mảng private cũng gặp vấn đề tương tự."
+        - "Cách sửa (Effective Java, Item 15): giữ mảng là private và đưa ra list không thể sửa, hoặc một phương thức trả về bản sao."
+      code: publicArray
+  deep:
+    - question: Vì sao `someAnimal.age` không biên dịch được trong lớp con ở package khác, còn `this.age` thì được?
+      answer:
+        - "JLS 6.6.2.1: ngoài package của nó, thành viên instance protected chỉ truy cập được trong lớp con `S` qua biểu thức có kiểu `S` hoặc lớp con của `S`."
+        - "`this.age` và `otherDog.age` thỏa điều kiện; `someAnimal.age`, có kiểu `Animal`, thì không, vì đối tượng đó có thể là một `Cat`, và `Dog` không được đổi trạng thái của `Cat`."
+        - "Constructor protected theo quy tắc tương tự (JLS 6.6.2.2): từ package khác, không được gọi `new Animal()`, nhưng được dùng `super()` và lớp con ẩn danh `new Animal() { }`."
+      code: protectedTrap
+    - question: Phương thức override có thể giảm quyền truy cập không? Có thể tăng không?
+      answer:
+        - "Không thể giảm (JLS 8.4.8.3): phương thức `public` phải vẫn là `public`, `protected` phải là `protected` hoặc `public`, và package-private không được thành `private`."
+        - "Lý do là tính thay thế: code giữ tham chiếu kiểu cha phải gọi được phương thức trên mọi lớp con."
+        - "Có thể tăng: override `Object.clone()`, vốn là `protected`, thành phương thức `public` là ví dụ chuẩn."
+    - question: Module thay đổi ý nghĩa của public thế nào?
+      answer:
+        - "Trước Java 9, `public` nghĩa là mọi code trên class path đều truy cập được. Trong một named module, kiểu `public` chỉ truy cập được từ module khác nếu package của nó được export, và module kia `requires` module này."
+        - "Export có điều kiện (`exports com.x.spi to com.y;`) chỉ cho các module được liệt kê truy cập package."
+        - "Reflection sâu vào thành viên không public cần package được mở (`opens`). Code trên class path thuộc unnamed module, module này export và mở mọi package của nó."
+    - question: private có ngăn được reflection không?
+      answer:
+        - "Tự nó thì không: `Field.setAccessible(true)` cho phép đọc hoặc ghi trường private của lớp trong cùng module hoặc trên class path."
+        - "Từ Java 9, `setAccessible` ném `InaccessibleObjectException` khi package của thành viên không được mở cho module của bên gọi. Phần nội bộ của JDK được đóng gói chặt mặc định từ JDK 16 (JEP 396), và JDK 17 bỏ lối thoát `--illegal-access` (JEP 403)."
+        - "Vì vậy `private` là công cụ thiết kế cho đóng gói, không phải ranh giới bảo mật trước code chạy trong cùng module."

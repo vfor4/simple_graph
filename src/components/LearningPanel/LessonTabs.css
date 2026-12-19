@@ -1,4 +1,4 @@
-.lesson-tabs { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid #edebf5; border-radius: 11px; background: #fbfaff; }
+.lesson-tabs { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--border); border-radius: 11px; background: var(--surface-subtle); }
 
 .lesson-tab {
   display: inline-flex;
@@ -9,15 +9,15 @@
   border-radius: 8px;
   background: none;
   font: 500 11.5px 'DM Sans', sans-serif;
-  color: #8a88a6;
+  color: var(--text-muted);
   cursor: pointer;
   transition: background .2s, color .2s, box-shadow .2s;
 }
 
-.lesson-tab:hover { color: #4f4d6e; }
-.lesson-tab:focus-visible { outline: 2px solid #ac94ff; outline-offset: 1px; }
-.lesson-tab[aria-selected='true'] { background: #fff; color: #2f2e4c; box-shadow: 0 1px 4px #3730611a; }
+.lesson-tab:hover { color: var(--text); }
+.lesson-tab:focus-visible { outline: 2px solid var(--accent-bright); outline-offset: 1px; }
+.lesson-tab[aria-selected='true'] { background: var(--surface); color: var(--text-strong); box-shadow: 0 1px 4px var(--shadow); }
 
-.lesson-tab-dot { width: 7px; height: 7px; border-radius: 50%; background: #d6d3e3; transition: background .2s; }
-.lesson-tab-concept[aria-selected='true'] .lesson-tab-dot { background: #ac94ff; }
-.lesson-tab-questions[aria-selected='true'] .lesson-tab-dot { background: #7fc395; }
+.lesson-tab-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--line-faint); transition: background .2s; }
+.lesson-tab-concept[aria-selected='true'] .lesson-tab-dot { background: var(--accent-bright); }
+.lesson-tab-questions[aria-selected='true'] .lesson-tab-dot { background: var(--green); }

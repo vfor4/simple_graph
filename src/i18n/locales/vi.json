@@ -11,6 +11,12 @@
     "en": "English",
     "vi": "Tiếng Việt"
   },
+  "theme": {
+    "switchTo": {
+      "light": "Chuyển sang giao diện sáng",
+      "dark": "Chuyển sang giao diện tối"
+    }
+  },
   "tree": {
     "heading": "Chủ đề",
     "instruction": "Nhấn vào một chủ đề để mở bài học",
@@ -22,7 +28,6 @@
     "subtopics_one": "{{count}} chủ đề con",
     "subtopics_other": "{{count}} chủ đề con",
     "leaf": "Chủ đề",
-    "leafNote": "Không còn chủ đề con. Dùng lộ trình để quay lại.",
     "backTo": "Quay lại {{topic}}",
     "hintFocus": "Nhấn vào chủ đề để mở bài học",
     "hintBack": "Nhấn vào lộ trình hoặc Esc để quay lại"

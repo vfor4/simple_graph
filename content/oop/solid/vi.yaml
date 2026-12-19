@@ -1,0 +1,112 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: Nguyên lý SOLID
+description: Năm nguyên lý thiết kế giúp lớp dễ thay đổi.
+reminder: "SOLID là năm nguyên lý thiết kế hướng đối tượng: Single responsibility (chỉ một lý do để thay đổi), Open/closed (thêm hành vi mà không sửa code đang chạy), Liskov substitution (kiểu con giữ đúng hợp đồng của kiểu cha), Interface segregation (interface nhỏ, theo nhu cầu của client) và Dependency inversion (logic nghiệp vụ phụ thuộc vào abstraction, không phụ thuộc vào chi tiết)."
+explanation:
+  intro: "Robert C. Martin phổ biến các nguyên lý này vào đầu những năm 2000, trong bài \"Design Principles and Design Patterns\" (2000) và cuốn \"Agile Software Development: Principles, Patterns, and Practices\" (2002). Sau đó Michael Feathers sắp xếp chúng thành từ viết tắt SOLID. Đây là các hướng dẫn quản lý phụ thuộc, để một thay đổi không lan ra toàn bộ code base."
+  details:
+    - "Single responsibility (SRP): \"Một lớp chỉ nên có một, và chỉ một, lý do để thay đổi.\" Trong \"Clean Architecture\" (2017) Martin nói rõ hơn: lý do thay đổi là một actor, tức một nhóm người yêu cầu thay đổi, nên \"một module chỉ nên chịu trách nhiệm với một, và chỉ một, actor.\" Quy tắc thuế (bộ phận tài chính), bố cục PDF (bộ phận thiết kế) và SQL (đội database) thay đổi vì những người khác nhau, nên thuộc về các lớp khác nhau."
+    - "Open/closed (OCP): từ cuốn \"Object-Oriented Software Construction\" (1988) của Bertrand Meyer: thực thể phần mềm nên mở để mở rộng nhưng đóng để sửa đổi. Trong Java, điều này thường có nghĩa là phụ thuộc vào một interface, để hành vi mới là một lớp mới thay vì thêm một `case` vào `switch` có sẵn."
+    - "Liskov substitution (LSP): từ bài keynote \"Data Abstraction and Hierarchy\" năm 1987 của Barbara Liskov, được Liskov và Wing hình thức hóa năm 1994. Nếu `S` là kiểu con của `T`, code viết cho `T` phải tiếp tục chạy đúng khi nhận một `S`. Kiểu con không được làm điều kiện trước (precondition) chặt hơn, điều kiện sau (postcondition) lỏng hơn, hay phá vỡ bất biến của kiểu cha."
+    - "Interface segregation (ISP): \"Client không nên bị buộc phụ thuộc vào những interface mà nó không dùng.\" Một interface quá lớn buộc lớp cài đặt phải viết tạm các phương thức nó không hỗ trợ, và gắn mọi client với những phương thức nó không bao giờ gọi."
+    - "Dependency inversion (DIP): \"Module cấp cao không nên phụ thuộc vào module cấp thấp. Cả hai nên phụ thuộc vào abstraction.\" và \"Abstraction không nên phụ thuộc vào chi tiết.\" Service đặt hàng sở hữu interface `OrderRepository` và lớp JDBC cài đặt nó, nên phụ thuộc trong mã nguồn đi từ chi tiết tới logic nghiệp vụ, ngược chiều luồng điều khiển."
+  rules:
+    - "SRP nói về lý do thay đổi, không phải về việc lớp chỉ làm một việc nhỏ: mười phương thức cùng phục vụ một actor có thể ở cùng nhau. \"Chỉ làm một việc\" là quy tắc cho hàm."
+    - "OCP đạt được nhờ đa hình: interface, lớp abstract, hoặc truyền hành vi vào (strategy, lambda)."
+    - "LSP là về hành vi: trình biên dịch kiểm tra chữ ký, nhưng chỉ code và test mới giữ được hợp đồng (đầu vào chấp nhận, kết quả, exception, tác dụng phụ)."
+    - "DIP là một nguyên lý; dependency injection là một kỹ thuật để áp dụng nó, và DI container như Spring là một công cụ cho kỹ thuật đó."
+  takeaways:
+    - "Áp dụng các nguyên lý ở nơi thật sự có thay đổi; một interface chỉ có một cài đặt không bao giờ đổi chỉ thêm bước gián tiếp."
+    - "Inject interface qua constructor cho bạn cả OCP và DIP, và giúp lớp dễ test với đối tượng giả."
+    - "Ưu tiên nhiều interface nhỏ theo vai trò hơn một interface lớn."
+  note: "JDK ghi rõ một số ngoại lệ có chủ ý. `java.sql.Timestamp` kế thừa `java.util.Date`, nhưng Javadoc của nó nói quan hệ này \"thực ra là kế thừa cài đặt, không phải kế thừa kiểu\" và khuyên không nên coi một `Timestamp` là một `Date`."
+examples:
+  - title: Single responsibility
+    description: Một lớp phục vụ ba nhóm người; giờ mỗi lớp chỉ có một lý do để thay đổi.
+    code: srp
+  - title: Open/closed
+    description: "`switch` theo mã loại được thay bằng interface, nên loại mới không cần sửa code cũ."
+    code: ocp
+  - title: Vi phạm Liskov substitution
+    description: "Một `Square` giữ các cạnh bằng nhau làm hỏng code viết cho `Rectangle`."
+    code: lsp
+  - title: Interface segregation
+    description: Interface thiết bị quá lớn được tách thành các interface theo vai trò.
+    code: isp
+  - title: Dependency inversion
+    description: Service sở hữu abstraction của repository và nhận cài đặt từ bên ngoài.
+    code: dip
+pitfalls:
+  - title: Tách lớp tới mức không còn gắn kết
+    why: "Đọc một tính năng phải mở hàng chục lớp chỉ có một phương thức, và mỗi thay đổi vẫn chạm vào tất cả. SRP không yêu cầu điều đó: nó nhóm code theo người yêu cầu thay đổi, không theo số phương thức."
+    fix: Giữ cùng nhau code thay đổi vì cùng một lý do; chỉ tách khi thay đổi của hai actor khác nhau bắt đầu va chạm trong một lớp.
+  - title: Interface cho mọi thứ
+    why: "Một interface chỉ có một cài đặt không bao giờ đổi làm mỗi lần sửa thành hai (interface và lớp), và che code thật sau một bước nhảy."
+    fix: "Chỉ thêm abstraction khi thật sự cần một cài đặt thứ hai hoặc một điểm thay thế cho test. Trong cùng code base, tách interface sau là một bước refactor rẻ; API đã công bố là ngoại lệ."
+  - title: Nghĩ rằng dùng DI framework là dependency inversion
+    why: "Inject một `JdbcOrderDao` cụ thể bằng `@Autowired` vẫn khiến service nghiệp vụ phụ thuộc vào chi tiết lưu trữ. Ngược lại, DIP hoàn toàn áp dụng được mà không cần framework nào."
+    fix: Để module cấp cao sở hữu một interface theo ngôn ngữ của nó, và truyền cài đặt vào qua constructor, có hay không có container.
+  - title: Kiểu con ném UnsupportedOperationException
+    why: Code viết cho kiểu cha gọi một phương thức mà kiểu con từ chối, nên kiểu con không thay thế được (LSP), thường vì interface quá rộng (ISP).
+    fix: Tách interface theo vai trò, để mỗi lớp chỉ cài đặt những gì nó thật sự làm được.
+    code: isp
+useCases:
+  - title: Thay hạ tầng trong test
+    scenario: Service đăng ký gửi email chào mừng qua SMTP, và test không được gửi email thật.
+    why: "Với DIP, service phụ thuộc vào interface `Mailer`; production truyền cài đặt SMTP, còn test truyền một bản giả trong bộ nhớ."
+    code: dip
+  - title: Thêm biến thể mới
+    scenario: Cửa hàng thêm phương thức thanh toán mới vài tháng một lần.
+    why: "Với OCP, mỗi phương thức là một lớp `PaymentMethod` mới; code checkout và test của nó không bị đụng tới."
+    code: ocp
+  - title: Client chỉ đọc
+    scenario: Module báo cáo cần đọc đơn hàng nhưng không bao giờ được sửa chúng.
+    why: "Với ISP, nó nhận interface `OrderReader` chỉ có các phương thức truy vấn, nên không thể gọi `save` dù vô tình."
+questions:
+  common:
+    - question: Mỗi chữ cái trong SOLID nghĩa là gì? Cho một ví dụ cho mỗi chữ.
+      answer:
+        - "S, single responsibility: tách tính tiền hóa đơn (quy tắc của tài chính) khỏi việc tạo PDF (quy tắc của thiết kế)."
+        - "O, open/closed: loại thanh toán mới là một lớp `PaymentMethod` mới; checkout không bị sửa."
+        - "L, Liskov substitution: mọi cài đặt `List` đều dùng được ở nơi cần `List`; `Square extends Rectangle` có setter là ví dụ vi phạm kinh điển."
+        - "I, interface segregation: `Printer` và `DocumentScanner` thay vì một `MultiFunctionDevice`."
+        - "D, dependency inversion: `OrderService` phụ thuộc vào interface `OrderRepository`, và cài đặt JDBC được truyền vào."
+    - question: Dependency inversion, dependency injection và inversion of control khác nhau thế nào?
+      answer:
+        - "Dependency inversion là nguyên lý thiết kế về chiều của phụ thuộc trong mã nguồn: logic nghiệp vụ và chi tiết đều phụ thuộc vào abstraction, và abstraction thuộc về phía logic nghiệp vụ."
+        - "Dependency injection là một kỹ thuật: đối tượng nhận các cộng tác viên từ bên ngoài (qua constructor hoặc setter) thay vì tự tạo. Martin Fowler đặt tên cho nó năm 2004."
+        - "Inversion of control là ý tưởng rộng hơn: framework gọi code của bạn thay vì code của bạn gọi nó (\"đừng gọi chúng tôi, chúng tôi sẽ gọi bạn\"); DI container là một dạng của nó."
+        - "Chúng độc lập với nhau: inject thủ công qua constructor vẫn áp dụng DIP mà không cần container, còn container inject các lớp cụ thể thì không áp dụng DIP."
+    - question: Nguyên lý open/closed liên quan thế nào tới đa hình?
+      answer:
+        - "Code \"đóng\" gọi một abstraction; hành vi mới đến dưới dạng một cài đặt mới, được chọn lúc chạy nhờ dynamic dispatch."
+        - "Một `switch` theo mã loại phải sửa mỗi khi có loại mới, vi phạm OCP. Thay nó bằng interface (hoặc một map các strategy) sẽ khắc phục."
+        - "Từ Java 21, `switch` pattern matching trên sealed interface là một lựa chọn có chủ ý: trình biên dịch báo mọi `switch` thiếu kiểu con mới. Nó hợp với cây kiểu đóng, nơi thao tác mới được thêm thường xuyên hơn kiểu mới."
+      code: ocp
+    - question: "\"Lý do để thay đổi\" trong nguyên lý single responsibility nghĩa là gì?"
+      answer:
+        - "Định nghĩa sau này của Martin: lý do thay đổi là một actor, một nhóm người dùng hoặc bên liên quan yêu cầu thay đổi."
+        - "Ví dụ của ông trong \"Clean Architecture\": lớp `Employee` có `calculatePay` (do kế toán quy định), `reportHours` (do nhân sự) và `save` (do đội quản trị database). Một hàm phụ dùng chung bởi hai phương thức đầu, khi sửa cho kế toán, sẽ âm thầm làm sai báo cáo của nhân sự."
+        - "Vì vậy SRP không có nghĩa là \"một lớp chỉ làm một việc\"; đó là quy tắc cho hàm."
+  deep:
+    - question: Vì sao `Square extends Rectangle` vi phạm LSP, dù trong toán học hình vuông là hình chữ nhật?
+      answer:
+        - "LSP nói về hành vi mà lớp cam kết, không phải phân loại ngoài đời thực. Một `Rectangle` có thể thay đổi cam kết rằng `setHeight` không làm đổi chiều rộng."
+        - "`Square` phải override cả hai setter để giữ các cạnh bằng nhau, phá vỡ cam kết đó: code đặt chiều rộng 5 và chiều cao 4 mong đợi diện tích 20 nhưng nhận 16."
+        - "Cách sửa: làm các hình bất biến (không có setter thì hình vuông là hình chữ nhật hợp lệ), hoặc cho cả hai cùng cài đặt interface `Shape` mà không kế thừa nhau."
+      code: lsp
+    - question: Chính JDK nới lỏng LSP hoặc ISP ở đâu?
+      answer:
+        - "`List` ghi rõ `add`, `remove` và `set` là thao tác tùy chọn: list từ `List.of` hoặc `Collections.unmodifiableList` ném `UnsupportedOperationException`."
+        - "Collections API Design FAQ gọi đây là \"quyết định thiết kế gây tranh cãi nhất trong toàn bộ API\": interface riêng cho từng khả năng sẽ gây \"bùng nổ kích thước cây interface\"."
+        - "`java.sql.Timestamp extends java.util.Date`, nhưng `equals` của nó không bao giờ trả về true với một `Date` thường, nên không đối xứng với `Date.equals`, và Javadoc của nó khuyên không coi `Timestamp` là `Date`."
+    - question: Tuân theo SOLID có thể làm code tệ hơn không?
+      answer:
+        - "Có, khi áp dụng trước khi có nhu cầu: interface chỉ có một cài đặt, factory cho mọi thứ và các lớp tí hon làm code khó theo dõi hơn."
+        - "Các nguyên lý là công cụ quản lý thay đổi. Ở nơi code nhỏ hoặc ổn định, sự đơn giản (\"you aren't gonna need it\") thắng."
+        - "Dấu hiệu thực tế: áp dụng khi bạn thấy vướng, như khi cần cài đặt thứ hai, test cần điểm thay thế, hoặc hai đội cùng sửa một lớp."
+    - question: Các quy tắc của Liskov tương ứng thế nào với quy tắc override của Java?
+      answer:
+        - "Java bắt buộc phần ở mức chữ ký: cho phép kiểu trả về covariant (kết quả là kiểu con vẫn là kết quả hợp lệ), checked exception chỉ được hẹp hơn hoặc bỏ đi, và không được giảm quyền truy cập."
+        - "Java không có tham số contravariant: phương thức ở lớp con có kiểu tham số rộng hơn là overload, không phải override."
+        - "Phần hành vi không được trình biên dịch kiểm tra: chấp nhận cùng đầu vào (precondition không chặt hơn), đảm bảo cùng kết quả (postcondition không lỏng hơn), giữ bất biến và không ném unchecked exception mới. Những điều đó nằm trong hợp đồng Javadoc và test."

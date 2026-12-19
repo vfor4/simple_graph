@@ -1,0 +1,106 @@
+# English text. Format: content/schema/lesson.schema.json
+title: AOP and Proxies
+description: "How Spring adds behavior such as transactions, caching and timing around your methods."
+reminder: "Spring AOP wraps a bean in a proxy, and the proxy runs advice (extra code) before, after or around matching method calls. A JDK dynamic proxy is used when the bean implements an interface, otherwise a CGLIB subclass; Spring Boot uses CGLIB by default. Only calls that go through the proxy are advised: calls on `this`, and `private` or `final` methods, are not."
+explanation:
+  intro: "Aspect-oriented programming separates cross-cutting concerns, such as transactions, security checks, caching, logging and metrics, from business code. `@Transactional`, `@Cacheable`, `@Async` and method security are all built on Spring AOP."
+  details:
+    - "Terms: an aspect is a module of cross-cutting behavior (`@Aspect` class); advice is the code it runs; a pointcut selects where it runs, for example `@annotation(com.shop.Timed)` or `execution(* com.shop.service.*.*(..))`; a join point is a point in execution where advice can run. In Spring AOP, a join point is always a method execution."
+    - "Advice types: `@Before`, `@AfterReturning` (after a normal return), `@AfterThrowing` (after an exception), `@After` (in all cases, like `finally`) and `@Around`, which wraps the call and decides whether and how to call `proceed()`."
+    - "Spring AOP works with runtime proxies. If the target implements at least one interface, Spring Framework creates a JDK dynamic proxy that implements those interfaces; otherwise it creates a CGLIB subclass. Spring Boot sets `spring.aop.proxy-target-class=true`, so it uses CGLIB even for beans with interfaces."
+    - "Because a CGLIB proxy is a subclass, `final` methods cannot be advised (they cannot be overridden), and neither can `private` ones. A `final` method called on the proxy runs on the proxy object itself, whose fields were never initialized."
+    - "The proxy only sees calls that come from outside. When a method calls another method of the same object (`this.audit()`), the call goes straight to the target, and the advice of the second method does not run. This is called self-invocation."
+  rules:
+    - "Only calls through the proxy (from another bean) are advised; self-invocation bypasses advice."
+    - "Do not put advice-based annotations on `private` or `final` methods; with Spring Boot's CGLIB proxies they are silently ignored."
+    - "With a JDK proxy, inject the interface type: the proxy is not an instance of the implementation class."
+    - "Set the order of several aspects with `@Order`; a lower value runs first (outermost)."
+  takeaways:
+    - "Use AOP for concerns that apply to many beans; keep business decisions in ordinary code."
+    - "Prefer annotation-based pointcuts (`@annotation(...)`) over broad `execution(...)` patterns, so it is visible in the code where advice applies."
+    - "When advice \"does not work\", first check how the method is called: through a proxy or through `this`."
+  note: "AspectJ, the full AOP framework, changes the bytecode (at compile or load time) instead of using proxies, so it can advise self-invocation, field access, constructors and `private` methods. Spring uses AspectJ's annotations and pointcut language, but by default weaves with proxies."
+examples:
+  - title: A timing aspect
+    description: "An `@Around` advice that measures every method annotated with `@Timed`."
+    code: timingAspect
+  - title: JDK proxy versus CGLIB proxy
+    description: Which proxy Spring creates, and what that means for injecting the implementation class.
+    code: proxyTypes
+  - title: Self-invocation
+    description: A call through `this` skips the proxy, and with it the advice.
+    code: selfInvocation
+  - title: Final and private methods
+    description: CGLIB cannot override them, so the advice is skipped, and a final method sees uninitialized fields.
+    code: finalMethod
+pitfalls:
+  - title: Self-invocation
+    why: "Calling an advised method from another method of the same bean uses `this`, not the proxy, so the annotation on the called method has no effect. This is the most common reason `@Transactional`, `@Cacheable` or `@Async` \"does not work\"."
+    fix: "Move the method to another bean and call it through that bean; or inject the bean into itself with `@Lazy`; or, as a last resort, use `AopContext.currentProxy()`."
+    code: selfInvocation
+  - title: Advice on final or private methods
+    why: "A CGLIB proxy cannot override them, so no error is raised and the advice never runs. Worse, a `final` method executes on the proxy instance, where fields such as injected dependencies are `null`."
+    fix: "Make advised methods non-`final` and at least package-visible; Kotlin classes need the `kotlin-spring` (all-open) plugin for the same reason."
+    code: finalMethod
+  - title: Injecting the implementation class behind a JDK proxy
+    why: "A JDK proxy only implements the bean's interfaces, so asking for `GreeterImpl` fails with `NoSuchBeanDefinitionException` (or `BeanNotOfRequiredTypeException`)."
+    fix: "Inject the interface. Spring Boot's default CGLIB proxies avoid the problem, but depending on interfaces is still the better design."
+    code: proxyTypes
+useCases:
+  - title: Method timing and metrics
+    scenario: Measure the duration of selected service methods without editing each one.
+    why: "An `@Around` advice on a `@Timed` annotation adds measurement in one place."
+    code: timingAspect
+  - title: Declarative transactions, caching and security
+    scenario: "Service methods need transactions, cached results, or role checks."
+    why: "`@Transactional`, `@Cacheable` and `@PreAuthorize` are implemented as advice; the proxy starts the transaction, checks the cache or verifies permissions before calling your method."
+  - title: Auditing
+    scenario: Every change to customer data must be recorded with who made it.
+    why: "An `@AfterReturning` advice on the update methods writes the audit entry only when the change succeeded."
+questions:
+  common:
+    - question: What is AOP, and what is it used for in Spring?
+      answer:
+        - "Aspect-oriented programming moves cross-cutting concerns (transactions, security, caching, logging, metrics) out of business code into aspects."
+        - "An aspect combines a pointcut (which methods) with advice (what to run and when)."
+        - "Spring uses it for `@Transactional`, `@Cacheable`, `@Async`, method security and retry, and you can write your own aspects with `@Aspect`."
+      code: timingAspect
+    - question: What is the difference between a JDK dynamic proxy and a CGLIB proxy?
+      answer:
+        - "A JDK dynamic proxy implements the target's interfaces and delegates to the target; it can only intercept interface methods."
+        - "A CGLIB proxy is a generated subclass of the target class that overrides its methods; it works without interfaces but cannot intercept `final` or `private` methods, and the class must not be `final`."
+        - "Spring Framework uses JDK proxies when the bean has interfaces, CGLIB otherwise; Spring Boot uses CGLIB by default (`spring.aop.proxy-target-class=true`)."
+      code: proxyTypes
+    - question: What types of advice are there?
+      answer:
+        - "`@Before`: runs before the method. `@AfterReturning`: after a normal return, with access to the result."
+        - "`@AfterThrowing`: after an exception. `@After`: after the method in all cases, like `finally`."
+        - "`@Around`: wraps the call, can change arguments or the result, skip the call or retry it; it must call `proceed()` to run the method."
+    - question: Why does an aspect not run when a method calls another method of the same class?
+      answer:
+        - "Advice lives in the proxy. The caller holds the proxy, but inside the bean `this` is the target object."
+        - "So `this.audit()` from `place()` goes directly to the target, and only `place()` is advised."
+        - "Fixes: move the method to another bean, inject the proxy into itself (`@Lazy` self-injection), use `AopContext.currentProxy()`, or switch to AspectJ weaving."
+      code: selfInvocation
+  deep:
+    - question: How does Spring create proxies for beans?
+      answer:
+        - "`@EnableAspectJAutoProxy` (automatic in Spring Boot) registers an auto-proxy creator, which is a `BeanPostProcessor`."
+        - "In `postProcessAfterInitialization`, it checks whether any advisor's pointcut matches the bean's methods. If so, it returns a proxy that holds the target and the matching advice chain, and the container uses the proxy instead of the bean."
+        - "Each call to the proxy runs the chain of interceptors and then the target method."
+    - question: What is the difference between Spring AOP and AspectJ?
+      answer:
+        - "Spring AOP uses runtime proxies, supports only method-execution join points on Spring beans, and cannot advise self-invocation, `private` or `final` methods."
+        - "AspectJ weaves bytecode at compile time or load time, so it can advise any object, constructors, field access and self-invocation, at the cost of a special compiler or agent."
+        - "Spring borrows AspectJ's `@Aspect` annotations and pointcut expressions, which is why `@Aspect` classes need the `aspectjweaver` jar on the classpath even though Spring weaves them with proxies."
+    - question: Why can a final method on a CGLIB proxy return null or throw NullPointerException?
+      answer:
+        - "CGLIB creates the proxy as a subclass instance, normally without calling the target's constructor, so the proxy's own fields stay uninitialized."
+        - "Ordinary methods are overridden and delegate to the real target. A `final` method cannot be overridden, so it runs on the proxy instance and reads its empty fields."
+        - "In our test, a `final` method that returned an injected field returned `null` instead of the value; a method that uses an injected dependency throws `NullPointerException`."
+      code: finalMethod
+    - question: In which order do several aspects run on the same method?
+      answer:
+        - "By precedence: the aspect with the lower `@Order` value (or `Ordered.getOrder()`) has higher precedence and runs first on the way in."
+        - "On the way out the order is reversed, like nested `try` blocks: the highest-precedence aspect is the outermost."
+        - "Without an explicit order, the order between aspects is undefined, so set it whenever it matters, for example retry outside a transaction."

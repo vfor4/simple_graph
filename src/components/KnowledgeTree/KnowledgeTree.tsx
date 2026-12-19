@@ -25,7 +25,7 @@ interface Props {
 export function KnowledgeTree({ root, focusId, onSelect, compact = false }: Props) {
   const { t } = useTranslation()
   const topic = useTopicText()
-  const { nodes, focus, width, height, centerY, labelY, columnX, size } = useMemo(
+  const { nodes, focus, width, height, labelY, columnX } = useMemo(
     () => layoutFocus(root, focusId, compact),
     [root, focusId, compact],
   )
@@ -35,26 +35,24 @@ export function KnowledgeTree({ root, focusId, onSelect, compact = false }: Prop
     <section className={`tree-shell${compact ? ' is-compact' : ''}`} aria-label={t('tree.ariaLabel', { topic: topic.title(root.id) })}>
       <div className="tree-scroll">
         <motion.div className="tree-canvas" initial={false} animate={{ width, height }} transition={spring}>
-          {COLUMNS.map(({ role, label }) => (
-            <motion.span key={role} className="column-label" initial={false} animate={{ x: columnX[role], y: labelY }} transition={spring}>
-              {t(`tree.columns.${label}`)}
-            </motion.span>
-          ))}
-          <TreeConnections nodes={nodes} width={width} height={height} />
-          <AnimatePresence>
-            {nodes.map((item) => <NodeCard key={item.node.id} item={item} onSelect={onSelect} panelOpen={compact} />)}
-            {isLeaf && (
-              <motion.div
-                key="leaf-note"
-                className="leaf-note"
-                initial={{ opacity: 0, x: columnX.child - 12, y: centerY - 22, width: size.child.width }}
-                animate={{ opacity: 1, x: columnX.child, y: centerY - 22, width: size.child.width }}
+          {/* A leaf has no subtopics column: its label unmounts so it doesn't widen the scroll area. */}
+          <AnimatePresence initial={false}>
+            {COLUMNS.filter(({ role }) => !(isLeaf && role === 'child')).map(({ role, label }) => (
+              <motion.span
+                key={role}
+                className="column-label"
+                initial={{ opacity: 0, x: columnX[role], y: labelY }}
+                animate={{ opacity: 1, x: columnX[role], y: labelY }}
                 exit={{ opacity: 0 }}
                 transition={spring}
               >
-                {t('tree.leafNote')}
-              </motion.div>
-            )}
+                {t(`tree.columns.${label}`)}
+              </motion.span>
+            ))}
+          </AnimatePresence>
+          <TreeConnections nodes={nodes} width={width} height={height} />
+          <AnimatePresence>
+            {nodes.map((item) => <NodeCard key={item.node.id} item={item} onSelect={onSelect} panelOpen={compact} />)}
           </AnimatePresence>
         </motion.div>
       </div>

@@ -1,0 +1,107 @@
+# English text. Format: content/schema/lesson.schema.json
+title: Access Modifiers
+description: "Controlling who can use a class or member: the basis of encapsulation."
+reminder: "Java has four access levels: `private` (the top-level class only), no modifier (the package), `protected` (the package plus subclasses) and `public` (everyone). Use the most restrictive level that works: anything you hide, you can change later without breaking callers."
+explanation:
+  intro: "Access modifiers decide which code may use a class, field, method or constructor. They are how Java enforces encapsulation: callers can depend only on what you expose."
+  details:
+    - "`private`: accessible only within the body of the top-level class that encloses the declaration (JLS 6.6.1). So nested classes of the same top-level class can use each other's private members."
+    - "No modifier (package-private): accessible from any code in the same package. `protected`: the same, plus subclasses in other packages, under one restriction: a subclass `S` in another package can use an inherited instance member only through an expression whose type is `S` or a subclass of `S` (JLS 6.6.2.1). It can use `this.age` or `otherDog.age`, but not `someAnimal.age`, so it cannot tamper with sibling subclasses."
+    - "A top-level class or interface can only be `public` or package-private: `private`, `protected` and `static` there are compile-time errors (JLS 7.6). Member classes can use all four levels. In an interface, methods are implicitly `public` unless declared `private` (Java 9+), and fields are implicitly `public static final`."
+    - "Modules (Java 9+) add a layer above packages: a `public` type is accessible from other modules only if its package is exported in `module-info.java`, and deep reflection on non-public members needs the package to be opened (`opens`)."
+  rules:
+    - "Use the most restrictive access level that makes sense; use `private` unless you have a good reason not to (Oracle's Java Tutorials)."
+    - "Avoid `public` fields except for constants; public classes should expose methods, not fields (Effective Java, Item 16)."
+    - "An overriding method cannot reduce access: `public` stays `public`, `protected` becomes `protected` or `public`, and package access cannot become `private` (JLS 8.4.8.3)."
+    - "A `protected` member is part of the exported API for subclasses in other packages, so it must be supported as long as a `public` one."
+  takeaways:
+    - "Default to `private` fields and package-private classes; make `public` only the API you intend to support."
+    - "Getters and setters for every field are not encapsulation: expose operations that keep the object's rules."
+    - "For tests, raising `private` to package-private is acceptable; raising it any higher is not (Effective Java, Item 15)."
+  note: "Effective Java, Item 15: once a class or member is `public` or `protected`, clients depend on it, and you must support it forever to stay compatible."
+examples:
+  - title: The four access levels
+    description: One field per level, with the visibility table from Oracle's tutorial.
+    code: accessTable
+  - title: The protected rule across packages
+    description: "A subclass in another package can use `protected` members through its own type, not through the parent type."
+    code: protectedTrap
+  - title: Getters that leak state
+    description: Returning the internal list lets callers bypass every rule; exposing operations does not.
+    code: getterLeak
+  - title: Public static final arrays
+    description: "`final` does not protect an array's elements; expose an unmodifiable list or a copy."
+    code: publicArray
+pitfalls:
+  - title: Thinking protected means "subclasses only"
+    why: "`protected` members are also accessible to every class in the same package, so in a large package they are almost as exposed as package-private members, plus subclasses."
+    fix: "There is no subclass-only modifier in Java. Keep fields `private`, and give subclasses `protected` methods designed as extension points."
+    code: protectedTrap
+  - title: Public mutable fields and public static final arrays
+    why: "A `public` field can be changed by any code, and `final` on an array only freezes the reference: `Codes.VALUES[0] = \"hacked\"` still works."
+    fix: "Make the field private and expose a method, an unmodifiable list (`List.of(array)`) or a copy (`array.clone()`)."
+    code: publicArray
+  - title: Exposing internal state through getters
+    why: "A getter that returns an internal mutable list, array or date lets callers change the object without going through its methods, so its rules are never checked."
+    fix: Return an unmodifiable view or a copy, and add operations (`addMember`) that enforce the rules.
+    code: getterLeak
+  - title: Making members public for tests
+    why: "Once something is `public`, production code starts to depend on it too, and it becomes part of the API."
+    fix: "Make it package-private and put the test in the same package (in the test source folder)."
+useCases:
+  - title: Hiding implementation classes
+    scenario: A payments library offers one gateway interface and several provider implementations.
+    why: "The interface and a factory are `public`; the implementations are package-private, so they can change or be replaced without breaking users."
+  - title: Library modules
+    scenario: A library has an `api` package and an `internal` package, both containing `public` classes.
+    why: "`module-info.java` exports only the `api` package, so other modules cannot use the internal classes even though they are `public`."
+  - title: Extension points for subclasses
+    scenario: An abstract base class runs a fixed workflow with steps that subclasses customize.
+    why: "The workflow method is `public final`, and the steps are `protected abstract` hooks, visible to subclasses but not part of the API for ordinary callers."
+questions:
+  common:
+    - question: What are the four access levels in Java, and who can access each?
+      answer:
+        - "`public`: all code (and, with modules, only from modules that can read the exported package)."
+        - "`protected`: the same package, plus subclasses in other packages."
+        - "No modifier (package-private): the same package only."
+        - "`private`: only within the top-level class that contains the declaration, including its nested classes."
+      code: accessTable
+    - question: What is the difference between protected and package-private?
+      answer:
+        - "Both are visible to all code in the same package."
+        - "`protected` is also visible to subclasses in other packages; package-private is not."
+        - "So `protected` is the wider of the two, not a narrower \"subclasses only\" level."
+    - question: Can a top-level class be private or protected?
+      answer:
+        - "No. A top-level class or interface can only be `public` or package-private; `private`, `protected` or `static` on it is a compile-time error (JLS 7.6)."
+        - "Member (nested) classes can use all four levels. A private nested class is common for implementation details, such as `LinkedList.Node`."
+        - "`javac` also requires a `public` top-level class to be in a file with the same name."
+    - question: Why is a public static final array a security hole?
+      answer:
+        - "`final` makes the field always refer to the same array, but the array's elements can still be changed by any code."
+        - "Clients can therefore replace values the class relies on, such as a list of allowed codes. The same problem exists with a getter that returns the private array itself."
+        - "Fix (Effective Java, Item 15): keep the array private and expose an unmodifiable list, or a method that returns a copy."
+      code: publicArray
+  deep:
+    - question: Why does `someAnimal.age` fail to compile in a subclass in another package, while `this.age` works?
+      answer:
+        - "JLS 6.6.2.1: outside its package, a protected instance member is accessible in a subclass `S` only through an expression whose type is `S` or a subclass of `S`."
+        - "`this.age` and `otherDog.age` qualify; `someAnimal.age`, with type `Animal`, does not, because that object might be a `Cat`, and a `Dog` must not change a `Cat`'s state."
+        - "Protected constructors follow a similar rule (JLS 6.6.2.2): from another package, `new Animal()` is not allowed, but `super()` and an anonymous subclass `new Animal() { }` are."
+      code: protectedTrap
+    - question: Can an overriding method reduce visibility? Can it increase it?
+      answer:
+        - "It cannot reduce it (JLS 8.4.8.3): a `public` method must stay `public`, a `protected` one must be `protected` or `public`, and a package-private one cannot become `private`."
+        - "The reason is substitution: code holding a parent reference must be able to call the method on any subclass."
+        - "It can increase it: overriding `Object.clone()`, which is `protected`, as a `public` method is the standard example."
+    - question: How do modules change what public means?
+      answer:
+        - "Before Java 9, `public` meant accessible to all code on the class path. In a named module, a `public` type is accessible to other modules only if its package is exported, and the other module `requires` this one."
+        - "A qualified export (`exports com.x.spi to com.y;`) makes the package accessible only to the listed modules."
+        - "Deep reflection on non-public members needs the package to be opened (`opens`). Code on the class path belongs to the unnamed module, which exports and opens all of its packages."
+    - question: Does private access stop reflection?
+      answer:
+        - "Not by itself: `Field.setAccessible(true)` lets code read or write a private field of a class in the same module or on the class path."
+        - "Since Java 9, `setAccessible` throws `InaccessibleObjectException` when the member's package is not open to the caller's module. JDK internals are strongly encapsulated by default since JDK 16 (JEP 396), and JDK 17 removed the `--illegal-access` escape hatch (JEP 403)."
+        - "So `private` is a design tool for encapsulation, not a security boundary against code running in the same module."

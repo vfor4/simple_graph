@@ -1,0 +1,112 @@
+# English text. Format: content/schema/lesson.schema.json
+title: SOLID Principles
+description: Five design principles for classes that are easy to change.
+reminder: "SOLID is five object-oriented design principles: Single responsibility (one reason to change), Open/closed (add behavior without editing working code), Liskov substitution (a subtype keeps its parent's contract), Interface segregation (small interfaces shaped by their clients) and Dependency inversion (business policy depends on abstractions, not on details)."
+explanation:
+  intro: "Robert C. Martin popularized these principles in the early 2000s, in his paper \"Design Principles and Design Patterns\" (2000) and his book \"Agile Software Development: Principles, Patterns, and Practices\" (2002). Michael Feathers later arranged them into the SOLID acronym. They are guidelines for managing dependencies, so that one change does not ripple through the whole code base."
+  details:
+    - "Single responsibility (SRP): \"A class should have one, and only one, reason to change.\" In \"Clean Architecture\" (2017) Martin made this precise: a reason to change is an actor, a group of people who request changes, so \"a module should be responsible to one, and only one, actor.\" Tax rules (finance), PDF layout (design) and SQL (database team) change for different people, so they belong in different classes."
+    - "Open/closed (OCP): from Bertrand Meyer's \"Object-Oriented Software Construction\" (1988): software entities should be open for extension but closed for modification. In Java this usually means depending on an interface, so a new behavior is a new class instead of another `case` in an existing `switch`."
+    - "Liskov substitution (LSP): from Barbara Liskov's 1987 keynote \"Data Abstraction and Hierarchy\", formalized by Liskov and Wing in 1994. If `S` is a subtype of `T`, code written against `T` must keep working when it receives an `S`. A subtype may not strengthen preconditions, weaken postconditions or break the parent's invariants."
+    - "Interface segregation (ISP): \"Clients should not be forced to depend upon interfaces that they do not use.\" A fat interface forces implementers to stub out methods they cannot support, and couples every client to methods it never calls."
+    - "Dependency inversion (DIP): \"High level modules should not depend upon low level modules. Both should depend upon abstractions.\" and \"Abstractions should not depend upon details.\" The order service owns an `OrderRepository` interface and the JDBC class implements it, so the source-code dependency points from the detail to the policy, against the flow of control."
+  rules:
+    - "SRP is about reasons to change, not about a class doing one tiny thing: ten methods that all serve the same actor can stay together. \"Do one thing\" is a rule for functions."
+    - "OCP is achieved with polymorphism: interfaces, abstract classes, or behavior passed in (strategies, lambdas)."
+    - "LSP is behavioral: the compiler checks signatures, but only the code and its tests keep the contract (accepted inputs, results, exceptions, side effects)."
+    - "DIP is a principle; dependency injection is one technique for applying it, and a DI container such as Spring is one tool for that technique."
+  takeaways:
+    - "Apply the principles where change actually happens; an interface with one implementation that never varies only adds indirection."
+    - "Constructor injection of interfaces gives you OCP and DIP and makes classes easy to test with fakes."
+    - "Prefer several small, role-based interfaces over one large one."
+  note: "The JDK documents some deliberate exceptions. `java.sql.Timestamp` extends `java.util.Date`, but its Javadoc says the relationship \"really denotes implementation inheritance, and not type inheritance\" and recommends not treating a `Timestamp` as a `Date`."
+examples:
+  - title: Single responsibility
+    description: One class served three groups of people; now each class has one reason to change.
+    code: srp
+  - title: Open/closed
+    description: A `switch` on a type code replaced by an interface, so new types need no edits.
+    code: ocp
+  - title: Liskov substitution violated
+    description: A `Square` that keeps its sides equal breaks code written for `Rectangle`.
+    code: lsp
+  - title: Interface segregation
+    description: A fat device interface split into role interfaces.
+    code: isp
+  - title: Dependency inversion
+    description: The service owns the repository abstraction and receives the implementation.
+    code: dip
+pitfalls:
+  - title: Splitting classes until nothing is cohesive
+    why: "Reading one feature means opening a dozen one-method classes, and every change still touches all of them. SRP never asked for that: it groups code by who requests changes, not by method count."
+    fix: Keep together code that changes for the same reason; split when two different actors' changes start colliding in one class.
+  - title: An interface for everything
+    why: "An interface with a single implementation that never varies doubles every edit (interface and class) and hides the real code behind a jump."
+    fix: "Introduce an abstraction when a second implementation or a test seam actually needs it. Inside one code base, extracting an interface later is a cheap refactoring; published APIs are the exception."
+  - title: Thinking a DI framework is dependency inversion
+    why: "Injecting a concrete `JdbcOrderDao` with `@Autowired` still makes the business service depend on a storage detail. Meanwhile DIP works perfectly well with no framework at all."
+    fix: Let the high-level module own an interface in its own terms, and pass implementations in through the constructor, with or without a container.
+  - title: Subtypes that throw UnsupportedOperationException
+    why: Code written against the parent type calls a method the subtype refuses, so the subtype is not substitutable (LSP), usually because the interface is too wide (ISP).
+    fix: Split the interface into roles, so a class only implements what it can actually do.
+    code: isp
+useCases:
+  - title: Swapping infrastructure in tests
+    scenario: A signup service sends a welcome email through SMTP, and tests must not send real email.
+    why: "With DIP the service depends on a `Mailer` interface; production passes the SMTP implementation and tests pass an in-memory fake."
+    code: dip
+  - title: Adding a new variant
+    scenario: The shop adds a new payment method every few months.
+    why: "With OCP each method is a new `PaymentMethod` class; checkout code and its tests stay untouched."
+    code: ocp
+  - title: Read-only clients
+    scenario: A reporting module needs to read orders but must never modify them.
+    why: "With ISP it receives an `OrderReader` interface that only has query methods, so it cannot call `save` even by mistake."
+questions:
+  common:
+    - question: What does each letter of SOLID stand for? Give one example of each.
+      answer:
+        - "S, single responsibility: separate invoice calculation (finance's rules) from PDF rendering (design's rules)."
+        - "O, open/closed: a new payment type is a new `PaymentMethod` class; checkout is not edited."
+        - "L, Liskov substitution: any `List` implementation works where a `List` is expected; `Square extends Rectangle` with setters is the classic violation."
+        - "I, interface segregation: `Printer` and `DocumentScanner` instead of one `MultiFunctionDevice`."
+        - "D, dependency inversion: `OrderService` depends on an `OrderRepository` interface, and the JDBC implementation is passed in."
+    - question: What is the difference between dependency inversion, dependency injection and inversion of control?
+      answer:
+        - "Dependency inversion is a design principle about the direction of source dependencies: policy and details both depend on abstractions, and the abstraction belongs to the policy."
+        - "Dependency injection is a technique: an object receives its collaborators from outside (constructor or setter) instead of creating them. Martin Fowler named it in 2004."
+        - "Inversion of control is the broader idea that a framework calls your code instead of your code calling it (\"don't call us, we'll call you\"); a DI container is one form of it."
+        - "They are independent: manual constructor injection applies DIP without any container, and a container that injects concrete classes does not apply DIP."
+    - question: How does the open/closed principle relate to polymorphism?
+      answer:
+        - "The closed code calls an abstraction; new behavior arrives as a new implementation, chosen at runtime by dynamic dispatch."
+        - "A `switch` on a type code must be edited for every new type, which violates OCP. Replacing it with an interface (or a map of strategies) fixes that."
+        - "Since Java 21, a pattern-matching `switch` over a sealed interface is a deliberate alternative: the compiler reports every `switch` that misses a new subtype. It suits closed hierarchies where new operations are added more often than new types."
+      code: ocp
+    - question: What does "a reason to change" mean in the single responsibility principle?
+      answer:
+        - "Martin's later definition: a reason to change is an actor, a group of users or stakeholders who request changes."
+        - "His example in \"Clean Architecture\": an `Employee` class with `calculatePay` (specified by accounting), `reportHours` (by HR) and `save` (by the database administrators). A helper shared by the first two, changed for accounting, silently breaks HR's report."
+        - "So SRP does not mean \"a class does one thing\"; that is a rule for functions."
+  deep:
+    - question: Why is `Square extends Rectangle` an LSP violation, even though a square is a rectangle in mathematics?
+      answer:
+        - "LSP is about the behavior promised by the class, not about real-world taxonomy. A mutable `Rectangle` promises that `setHeight` does not change the width."
+        - "A `Square` must override both setters to keep its sides equal, which breaks that promise: code that sets width 5 and height 4 expects area 20 and gets 16."
+        - "Fixes: make the shapes immutable (with no setters, a square is a valid rectangle), or give both a common `Shape` interface without an inheritance relationship between them."
+      code: lsp
+    - question: Where does the JDK itself bend LSP or ISP?
+      answer:
+        - "`List` documents `add`, `remove` and `set` as optional operations: lists from `List.of` or `Collections.unmodifiableList` throw `UnsupportedOperationException`."
+        - "The Collections API Design FAQ calls this \"the most controversial design decision in the whole API\": separate interfaces for every capability would cause \"an explosion in the size of the interface hierarchy\"."
+        - "`java.sql.Timestamp extends java.util.Date`, yet its `equals` never returns true for a plain `Date`, so it is not symmetric with `Date.equals`, and its Javadoc says not to treat a `Timestamp` as a `Date`."
+    - question: Can following SOLID make code worse?
+      answer:
+        - "Yes, when applied before there is a need: interfaces with one implementation, factories for everything and tiny classes make the code harder to follow."
+        - "The principles are tools for managing change. Where code is small or stable, simplicity (\"you aren't gonna need it\") wins."
+        - "A practical trigger: apply them when you feel the pain, such as a second implementation, a test that needs a seam, or two teams editing the same class."
+    - question: How do Liskov's rules map onto Java's overriding rules?
+      answer:
+        - "Java enforces the signature-level part: a covariant return type is allowed (a subtype result is still a valid result), checked exceptions may only be narrower or removed, and access cannot be reduced."
+        - "Java has no contravariant parameters: a method with a wider parameter type in the subclass is an overload, not an override."
+        - "The behavioral part is not checked by the compiler: accepting the same inputs (no stronger preconditions), guaranteeing the same results (no weaker postconditions), keeping invariants and not throwing new unchecked exceptions. Those live in Javadoc contracts and tests."

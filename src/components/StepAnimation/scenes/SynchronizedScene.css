@@ -7,7 +7,7 @@
   font-weight: 700;
   letter-spacing: 1.1px;
   text-transform: uppercase;
-  color: #bdb9d2;
+  color: var(--text-faint);
   transform: translateX(-50%);
 }
 
@@ -25,20 +25,23 @@
   align-items: center;
   gap: 2px;
   padding-top: 9px;
-  border: 1.5px dashed #e4e0f3;
+  border: 1.5px dashed var(--border-strong);
   border-radius: 16px;
-  background: #faf8ff;
+  background: var(--accent-faint);
+  transition: border-color .3s;
 }
 
+.sync-monitor.is-locked { border-color: var(--accent-pale); }
+
 .sync-monitor-header { display: flex; align-items: center; gap: 5px; }
-.sync-monitor-name { font: 600 11px Manrope, sans-serif; color: #4a4966; }
+.sync-monitor-name { font: 600 11px Manrope, sans-serif; color: var(--text); }
 
-.sync-lock { width: 14px; height: 14px; fill: none; stroke: #a7a3bf; stroke-width: 1.5; stroke-linecap: round; transition: stroke .25s; }
-.sync-lock rect { fill: #fff; }
-.sync-lock.is-locked { stroke: #7a5ee0; }
+.sync-lock { width: 14px; height: 14px; fill: none; stroke: var(--text-subtle); stroke-width: 1.5; stroke-linecap: round; transition: stroke .25s; }
+.sync-lock rect { fill: var(--surface); }
+.sync-lock.is-locked { stroke: var(--accent); }
 
-.sync-owner { font-size: 10px; color: #a7a3bf; }
-.sync-owner.is-held { color: #7a5ee0; }
+.sync-owner { font-size: 10px; color: var(--text-subtle); }
+.sync-owner.is-held { color: var(--accent); }
 
 /* Positioned by motion (left/top); centered on that point. */
 .sync-thread-position { position: absolute; transform: translate(-50%, -50%); }
@@ -50,15 +53,15 @@
   gap: 3px;
   width: 78px;
   padding: 6px 0 5px;
-  border: 1px solid #ebe8f5;
+  border: 1px solid var(--border);
   border-radius: 12px;
-  background: #fff;
-  box-shadow: 0 3px 10px #3730610d;
+  background: var(--surface);
+  box-shadow: 0 3px 10px var(--shadow-soft);
   transition: border-color .25s, box-shadow .25s, background .25s;
 }
 
-.sync-thread-name { font: 600 11px Manrope, sans-serif; color: #2f2e4c; }
-.sync-thread-state { font-size: 8.5px; font-weight: 700; letter-spacing: .6px; color: #6faa7c; transition: color .25s; }
+.sync-thread-name { font: 600 11px Manrope, sans-serif; color: var(--text-strong); }
+.sync-thread-state { font-size: 8.5px; font-weight: 700; letter-spacing: .6px; color: var(--green-label); transition: color .25s; }
 
 .thread-a .sync-thread-name::before,
 .thread-b .sync-thread-name::before {
@@ -71,9 +74,9 @@
   vertical-align: 1px;
 }
 
-.thread-a .sync-thread-name::before { background: #8b70ec; }
-.thread-b .sync-thread-name::before { background: #e0a15e; }
+.thread-a .sync-thread-name::before { background: var(--accent-mid); }
+.thread-b .sync-thread-name::before { background: var(--orange); }
 
-.sync-thread.is-active { border-color: #c9bbff; box-shadow: 0 0 0 3px #f0ecff, 0 4px 12px #6553a51a; }
-.sync-thread.is-blocked { border-color: #f1c9c0; background: #fff8f6; box-shadow: 0 0 0 3px #fdeeea; }
-.sync-thread.is-blocked .sync-thread-state { color: #d0705a; }
+.sync-thread.is-active { border-color: var(--accent-pale); box-shadow: 0 0 0 3px var(--accent-soft), 0 4px 12px var(--shadow); }
+.sync-thread.is-blocked { border-color: var(--red-border); background: var(--red-faint); box-shadow: 0 0 0 3px var(--red-soft); }
+.sync-thread.is-blocked .sync-thread-state { color: var(--red); }

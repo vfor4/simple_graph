@@ -1,0 +1,114 @@
+# English text. Format: content/schema/lesson.schema.json
+title: Nested and Inner Classes
+description: "Static nested, inner, local and anonymous classes, and the hidden reference to the outer object."
+reminder: "A nested class is declared inside another class. A static nested class stands alone; an inner class (non-static member, local or anonymous) belongs to an instance of the enclosing class and can keep it alive. Make member classes static unless they need that instance."
+explanation:
+  intro: "Java has four kinds of nested classes. Oracle's tutorial names them by one distinction: nested classes declared `static` are static nested classes, and non-static ones are inner classes. Local and anonymous classes are inner classes declared inside a block."
+  details:
+    - "Static nested class: like a top-level class placed inside another for packaging. It has no enclosing instance; it can use the enclosing class's static members, including private ones, and reaches instance members only through a reference. Create it with `new Outer.Nested()`."
+    - "Inner class: every instance is bound to an instance of the enclosing class, available as `Outer.this`, and can use all of its members, including private ones. Create it with `outer.new Inner()`, or with `new Inner()` inside an instance method of `Outer`. Since Java 16, inner classes may also declare `static` members (JLS 8.1.3); before that, only constant variables."
+    - "Local and anonymous classes are declared inside a method or block. They can use the block's local variables and parameters only if those are `final` or effectively final (JLS 8.1.3). An anonymous class extends one class or implements one interface, has no name and no constructor, and is declared and instantiated in one expression."
+    - "Under the hood, each nested class is a separate class file (`Outer$Inner.class`, `Outer$1.class`). The enclosing instance is passed to the constructor and stored in a synthetic field named `this$0`, and captured local variables are copied into fields. Since Java 11, nestmates (JEP 181) let nested classes access each other's private members directly; before that, `javac` generated synthetic accessor methods such as `access$000`."
+  rules:
+    - "If a member class does not need the enclosing instance, declare it `static` (Effective Java, Item 24)."
+    - "Captured local variables must be `final` or effectively final."
+    - "Inside an anonymous class, `this` is the anonymous object; use `Outer.this` for the enclosing one. Inside a lambda, `this` is the enclosing instance."
+    - "Serialization of inner classes, including local and anonymous classes, is strongly discouraged (Oracle's Java Tutorials)."
+  takeaways:
+    - "Use static nested classes for helpers that belong to one class: builders, nodes, entries."
+    - "Use an inner class when each object really needs its owner, such as an iterator over its collection's state."
+    - "Use lambdas instead of anonymous classes for functional interfaces; keep anonymous classes for when you need fields, several methods or to extend a class."
+  note: "Both kinds appear in the JDK: `LinkedList.Node` is a private static nested class, while `ArrayList.Itr` is an inner class, because each iterator reads its own list's elements."
+examples:
+  - title: The four kinds
+    description: Static nested, inner, local and anonymous classes, and how to create them from outside.
+    code: fourKinds
+  - title: Effectively final captures
+    description: "Lambdas and inner classes receive a copy of a local variable, so it must not change."
+    code: capture
+  - title: "`this` in anonymous classes and lambdas"
+    description: "An anonymous class introduces a new `this`; a lambda does not."
+    code: anonVsLambda
+  - title: A static nested builder
+    description: "The builder needs no `Pizza` instance, so it is `static`."
+    code: builder
+  - title: What the compiler generates
+    description: "Accessor methods before Java 11, nestmates after, and the hidden `this$0` field."
+    code: accessors
+pitfalls:
+  - title: An inner class keeps its outer object alive
+    why: "Each inner class instance references its enclosing object. Storing a small inner object in a long-lived list or cache also keeps the large outer object reachable, so it is never garbage collected."
+    fix: Make the class static and pass it only the data it needs.
+    code: innerLeak
+  - title: Confusing this in an anonymous class
+    why: "Inside an anonymous class, `this` and unqualified names refer to the anonymous object and its members first, which can shadow the enclosing class's fields."
+    fix: "Write `Outer.this.field` explicitly, or use a lambda, which does not introduce a new scope."
+    code: anonVsLambda
+  - title: Trying to modify a captured variable
+    why: "Lambdas and inner classes get a copy of a local variable and may run after the method returns, so Java forbids changing the variable. Workarounds such as a one-element array hide shared mutable state and are not thread-safe."
+    fix: "Compute the result instead of mutating a capture, for example `numbers.stream().mapToInt(Integer::intValue).sum()`."
+    code: capture
+  - title: Serializing inner classes
+    why: "The synthetic fields and class names (`this$0`, `Outer$1`) depend on the compiler, so a serialized inner object may not deserialize with a different implementation. Serializing it also serializes the enclosing object, which must then be serializable too."
+    fix: Make serializable types static nested or top-level classes.
+useCases:
+  - title: Builders
+    scenario: An object with many optional parameters should be created in a readable way and be immutable afterwards.
+    why: "A static nested `Builder` sits next to the class it builds: the builder can call the class's private constructor, and the constructor can read the builder's private fields."
+    code: builder
+  - title: Iterators
+    scenario: A collection class returns iterators over its internal array.
+    why: "An inner class can read the collection's private fields directly through its enclosing instance, as `ArrayList.Itr` does."
+  - title: Private helper types
+    scenario: A linked list needs a node type that no caller should see.
+    why: "A `private static` nested class keeps the type hidden and adds no reference to the list, as `LinkedList.Node` does."
+questions:
+  common:
+    - question: What is the difference between a static nested class and an inner class?
+      answer:
+        - "A static nested class has no enclosing instance: it is created with `new Outer.Nested()` and can only use the outer class's static members directly."
+        - "An inner class instance is tied to an outer instance (`Outer.this`), created with `outer.new Inner()`, and can use the outer object's fields and methods, including private ones."
+        - "The inner class's hidden reference to the outer object costs memory and can keep that object alive, which is why `static` is the default choice."
+      code: fourKinds
+    - question: Why must local variables captured by a lambda or an inner class be effectively final?
+      answer:
+        - "The lambda or class receives a copy of the variable's value, stored in a field, and may run after the method that declared the variable has returned."
+        - "If the variable could still change, the copy and the variable would silently disagree, so the language requires it never to change after initialization (JLS 8.1.3)."
+        - "Fields are different: an inner class or lambda reads them through the enclosing instance, so it can modify them."
+      code: capture
+    - question: When do you use an anonymous class instead of a lambda?
+      answer:
+        - "A lambda can only implement a functional interface (one abstract method). An anonymous class can extend a class, including an abstract class, implement several methods and have its own fields."
+        - "`this` inside a lambda is the enclosing instance; inside an anonymous class it is the anonymous object."
+        - "A lambda in an instance method captures `this` only if it uses instance members, while an anonymous class declared there is always constructed with the enclosing instance, so a lambda is usually the lighter choice."
+      code: anonVsLambda
+    - question: How do you create an instance of an inner class from outside its enclosing class?
+      answer:
+        - "First create the outer object, then qualify `new` with it: `Outer.Inner inner = outer.new Inner();`."
+        - "Inside an instance method of `Outer`, plain `new Inner()` works, because `this` is the enclosing instance. In a static method of `Outer`, you still need an instance."
+        - "A static nested class needs no outer instance: `new Outer.Nested()`."
+      code: fourKinds
+  deep:
+    - question: How can an inner class cause a memory leak?
+      answer:
+        - "Every inner class instance holds a reference to its enclosing object. If the inner object lives longer than the outer one should (a listener, a callback, a cached summary), the outer object, with everything it references, stays reachable."
+        - "Example: a small `Summary` inner object kept in a static list keeps its 50 MB `Report` alive. In a heap dump, the path to the garbage collection root goes through the `this$0` field."
+        - "Fix: make the class static and copy only the data it needs; also unregister listeners when their owner is done."
+      code: innerLeak
+    - question: How do `this` and names differ inside an anonymous class and inside a lambda?
+      answer:
+        - "An anonymous class is a new class: `this` is the anonymous object, and its own fields and inherited members shadow the enclosing class's names. `Outer.this` reaches the enclosing instance."
+        - "A lambda is lexically scoped: it does not inherit names from a supertype or introduce a new level of scope (Oracle's Java Tutorials). `this` is the enclosing instance."
+        - "Consequently a lambda parameter or local cannot reuse the name of a local variable of the enclosing method, while an anonymous class's method can."
+      code: anonVsLambda
+    - question: How did inner classes access private members of their outer class before Java 11, and what changed?
+      answer:
+        - "In the class file, a nested class is a separate class, and the JVM used to forbid private access between classes. `javac` worked around it by generating package-private synthetic methods, such as `static int access$000(Outer)`, which showed up in stack traces."
+        - "Java 11 added nestmates (JEP 181): the outer class's class file lists its `NestMembers`, and the JVM allows private access within a nest, so the accessors are gone. `Class.getNestHost()`, `getNestMembers()` and `isNestmateOf()` expose this through reflection."
+        - "Separately, the hidden `this$0` field: `javac` 17 always generates it, while `javac` 25 omits it when the class never uses the outer instance (the constructor still receives it, and `Serializable` classes keep the field)."
+      code: accessors
+    - question: Why is serializing inner classes discouraged?
+      answer:
+        - "Oracle's tutorial: serialization of inner classes, including local and anonymous classes, is strongly discouraged, because the synthetic constructs the compiler adds vary between implementations, so deserializing with a different JRE implementation can fail."
+        - "Anonymous classes are named by position (`Outer$1`, `Outer$2`), so reordering the source code can change which class a serialized object maps to."
+        - "Serializing an inner object also serializes its enclosing object through `this$0`, which fails with `NotSerializableException` if the outer class is not serializable."

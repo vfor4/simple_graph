@@ -1,0 +1,112 @@
+# English text. Format: content/schema/lesson.schema.json
+title: Immutable Objects
+description: Objects whose state cannot change after construction.
+reminder: "An immutable object's state is fixed when its constructor finishes. Make the class final, its fields private and final, provide no setters, and copy mutable objects on the way in and out. Immutable objects are thread-safe without locks, can be shared freely, and are safe as `HashMap` keys."
+explanation:
+  intro: "An immutable object has exactly one state for its whole life. In the JDK, `String`, `Integer`, `BigDecimal`, `LocalDate` and `Instant` are immutable, and `List.of(...)` returns an unmodifiable list."
+  details:
+    - "Oracle's tutorial \"A Strategy for Defining Immutable Objects\" gives the rules: don't provide setters; make all fields `final` and `private`; don't allow subclasses to override methods (declare the class `final`, or make the constructor `private` and use factory methods); and if fields refer to mutable objects, don't change them and don't share them: copy objects passed to the constructor, and copy internal objects instead of returning them."
+    - "Why it pays off (Effective Java, Item 17): an immutable object is simple, because it has one state; it is thread-safe with no synchronization; it can be shared and cached freely, like `Integer.valueOf`, which caches -128 to 127; and its `hashCode` never changes, so it is a safe map key or set element."
+    - "`final` fields get a special guarantee in the Java memory model (JLS 17.5): a thread that only sees a reference to an object after its constructor has finished is guaranteed to see the correctly initialized values of its `final` fields, even without synchronization. The guarantee is lost if the constructor lets `this` escape."
+    - "Unmodifiable is not the same as immutable. `Collections.unmodifiableList` returns a read-only view of a list that can still change underneath. `List.of` and `List.copyOf` return lists whose elements cannot be added, removed or replaced, but if the elements themselves are mutable, the contents can still appear to change. An object is truly immutable only if everything reachable from it is too."
+  rules:
+    - "No setters; all fields `private final`; class `final` (or private constructors with static factories); defensive copies of mutable inputs and outputs."
+    - "Copy constructor parameters before validating them, and validate the copies (Effective Java, Item 50), so another thread cannot change them between the check and the copy."
+    - "`final` freezes the reference, not the object it points to."
+    - "Records are shallowly immutable: their fields are final, but a mutable component such as a `List` can still change."
+  takeaways:
+    - "\"Classes should be immutable unless there's a very good reason to make them mutable\" (Effective Java, Item 17). If a class must be mutable, limit its mutability as much as possible."
+    - "Prefer `java.time` types over `Date`, and `List.copyOf` for defensive copies of collections."
+    - "A record is the shortest way to write an immutable value class, as long as its components are immutable."
+  note: "`BigInteger` and `BigDecimal` are immutable but not `final`, which Effective Java calls a mistake made before the rules were understood. If such a value may come from untrusted code, check that its class is exactly `BigInteger` and copy it otherwise."
+examples:
+  - title: An immutable value class
+    description: "Every rule applied: `final` class, `private final` fields, operations that return new objects."
+    code: immutableClass
+  - title: Defensive copies
+    description: "`Period` holds mutable `Date` objects, so it copies them in the constructor and the getters."
+    code: defensiveCopy
+  - title: View versus copy
+    description: "An unmodifiable view shows later changes to its source; `List.copyOf` does not."
+    code: unmodifiableView
+  - title: Records are shallowly immutable
+    description: A record with a `List` component changes when the caller's list changes, until the compact constructor copies it.
+    code: recordShallow
+pitfalls:
+  - title: A final field holding a mutable collection
+    why: "`final` only means the field is assigned once. The `ArrayList` it points to can still be changed by anyone who gets a reference to it."
+    fix: "Store an unmodifiable copy (`List.copyOf`), or keep the list private and expose only read-only views and operations."
+    code: finalField
+  - title: Treating an unmodifiable view as a snapshot
+    why: "`Collections.unmodifiableList` blocks writes through the view, but reads go through to the original list, so changes made through the original show up."
+    fix: "Use `List.copyOf` (Java 10+) when you need a snapshot that cannot change."
+    code: unmodifiableView
+  - title: Returning internal arrays or mutable objects
+    why: "A getter that returns the internal `Date`, array or list lets callers change the object's state without going through any of its methods."
+    fix: "Return a copy, an unmodifiable view, or an immutable type such as `Instant` or `List.copyOf(...)`."
+    code: defensiveCopy
+  - title: Letting this escape from the constructor
+    why: "If the constructor registers `this` with a listener list, starts a thread with it or stores it in a static field, another thread can use the object before its `final` fields are assigned, and the JLS 17.5 guarantee no longer applies."
+    fix: Finish construction first, then publish the object, for example from a static factory method.
+    code: thisEscape
+useCases:
+  - title: Value objects
+    scenario: "Money amounts, date ranges and coordinates are passed around the whole application."
+    why: "Because they cannot change, they can be shared, cached and compared by value without anyone worrying that a callee modifies them."
+    code: immutableClass
+  - title: Configuration shared across threads
+    scenario: Many request threads read settings that an admin can reload at runtime.
+    why: "Each reload builds a new immutable `Config` and swaps one `volatile` (or `AtomicReference`) field; readers always see a complete, consistent snapshot without locks."
+  - title: Map and cache keys
+    scenario: A cache is keyed by a composite of customer id and region.
+    why: "An immutable key's `hashCode` never changes, so an entry cannot get lost in the wrong bucket after insertion."
+questions:
+  common:
+    - question: How do you make a class immutable?
+      answer:
+        - "Provide no methods that change state; operations return new objects."
+        - "Make all fields `private` and `final`."
+        - "Prevent subclassing: make the class `final`, or make constructors private and offer static factories."
+        - "For fields that refer to mutable objects: copy them in the constructor, never return them directly, and never modify them."
+      code: immutableClass
+    - question: Why is String immutable?
+      answer:
+        - "Sharing: string literals are interned in the string pool, so many variables may point to one `String`. If it could change, all of them would see the change."
+        - "Security and correctness: strings hold class names, file paths, URLs and keys. A value that was checked could not be changed before it is used."
+        - "Hash caching: `String` caches its `hashCode`, which is only safe because its content never changes, so strings make cheap `HashMap` keys."
+        - "Thread safety: strings can be passed between threads with no synchronization."
+    - question: Is a final field the same as an immutable object?
+      answer:
+        - "No. `final` means the field is assigned exactly once; it says nothing about the object it refers to."
+        - "A `final List<String>` field can still point to an `ArrayList` that anyone with a reference can change."
+        - "Immutability is a property of the whole reachable state, so fields of mutable types also need unmodifiable copies or defensive copying."
+      code: finalField
+    - question: What is the difference between an unmodifiable view and an immutable copy?
+      answer:
+        - "`Collections.unmodifiableList(list)` returns a view: writes through it throw `UnsupportedOperationException`, but reads go through to the original list, so its later changes are visible."
+        - "`List.copyOf(list)` (Java 10+) returns an unmodifiable list with the elements at the time of the call; later changes to the source do not affect it. It rejects `null` elements, and returns its argument as is if that is already an unmodifiable list from `List.of` or `List.copyOf`."
+        - "Both are shallow: if the elements are mutable, they can still change."
+      code: unmodifiableView
+  deep:
+    - question: Why must an immutable class prevent subclassing?
+      answer:
+        - "A subclass could add mutable fields or override accessors to return changing values. Code that relies on the type being immutable, for example as a map key or shared between threads, would break when handed such a subclass."
+        - "Options: declare the class `final`, or make all constructors private (or package-private) and provide static factories, which can also cache instances."
+        - "`BigInteger` and `BigDecimal` are not final, so Effective Java advises copying them if they may come from untrusted code: `if (value.getClass() != BigInteger.class) value = new BigInteger(value.toByteArray());`"
+    - question: What does the Java memory model guarantee for final fields, and how can a constructor break it?
+      answer:
+        - "JLS 17.5: a thread that sees a reference to an object only after its constructor has finished sees the correctly initialized values of its `final` fields, and objects or arrays they refer to are at least as up to date, even if the reference was shared through a data race."
+        - "Non-final fields have no such guarantee: another thread may see their default values (`0`, `null`)."
+        - "The guarantee depends on not publishing `this` before the constructor finishes. Registering a listener, starting a thread or storing `this` in a static field from the constructor breaks it."
+      code: thisEscape
+    - question: Are records immutable?
+      answer:
+        - "The `Record` Javadoc calls a record \"a shallowly immutable, transparent carrier for a fixed set of values\": the components are `private final` fields, there are no setters, and the class is implicitly `final`."
+        - "If a component has a mutable type (a `List`, an array, a `Date`), the record's contents can still change through it, because the accessor returns the same reference."
+        - "Fix: copy in a compact constructor (`members = List.copyOf(members)`); for arrays, also copy in the accessor. Note that `equals` compares components with `Objects.equals`, which for arrays means reference identity."
+      code: recordShallow
+    - question: What does immutability cost, and how do you reduce the cost?
+      answer:
+        - "Every distinct value needs its own object, and multi-step operations create intermediate objects; `s = s + x` in a loop creates a new `String` on every iteration."
+        - "Mutable companions solve this: `StringBuilder` for `String`, or a builder for an object with many fields. Caching common instances helps too, as `Integer.valueOf` does."
+        - "Short-lived objects are cheap for modern generational garbage collectors, so measure before trading safety for speed."
