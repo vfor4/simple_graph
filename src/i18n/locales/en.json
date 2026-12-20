@@ -16,7 +16,8 @@
       "light": "Light",
       "sepia": "Sepia (paper)",
       "dark": "Dark",
-      "claude": "Claude"
+      "claude": "Claude",
+      "academic": "Academic"
     }
   },
   "tree": {

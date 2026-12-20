@@ -3,7 +3,7 @@
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: 14px;
-  background: var(--surface-subtle);
+  background: var(--code-bg);
 }
 
 .code-header {
@@ -17,7 +17,7 @@
 }
 
 .code-heading { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.code-title { font: 600 15px 'Be Vietnam Pro', sans-serif; color: var(--text-strong); }
+.code-title { font: 600 15px var(--font-sans); color: var(--text-strong); }
 .code-description { font-size: 13.5px; line-height: 1.5; color: var(--text-muted); }
 .code-actions { display: flex; align-items: center; gap: 8px; flex: none; }
 .code-language { font-size: 11px; font-weight: 600; letter-spacing: .6px; text-transform: uppercase; color: var(--text-faint); }
@@ -27,7 +27,7 @@
   border: 1px solid var(--border-strong);
   border-radius: 8px;
   background: var(--surface);
-  font: 500 12px 'Be Vietnam Pro', sans-serif;
+  font: 500 12px var(--font-sans);
   color: var(--text-soft);
   cursor: pointer;
   transition: background .18s, color .18s, border-color .18s;
@@ -46,8 +46,8 @@
   margin: 0;
   padding: 12px 0;
   overflow-x: auto;
-  font: 13.5px/22px 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  color: var(--text-body);
+  font: 13.5px/22px var(--font-mono);
+  color: var(--code-text);
   tab-size: 4;
   scrollbar-width: thin;
 }
@@ -59,7 +59,7 @@
   left: 0;
   height: 22px;
   border-left: 2px solid var(--accent-bright);
-  background: var(--accent-soft);
+  background: var(--code-line-bg);
 }
 
 .code-line { display: block; padding-right: 16px; }
@@ -68,7 +68,7 @@
   width: 38px;
   padding-right: 14px;
   text-align: right;
-  color: var(--line-faint);
+  color: var(--code-gutter);
   user-select: none;
   transition: color .2s;
 }

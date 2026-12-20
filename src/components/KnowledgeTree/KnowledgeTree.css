@@ -75,7 +75,7 @@
   border-radius: 11px;
   background: var(--surface);
   color: var(--text-muted);
-  font: 700 11px 'Be Vietnam Pro', sans-serif;
+  font: 700 11px var(--font-sans);
   cursor: pointer;
   transition: border-color .2s, color .2s, background .2s;
 }
@@ -108,7 +108,7 @@
   border-radius: 10px;
   background: none;
   color: var(--text-muted);
-  font: 600 12px 'Be Vietnam Pro', sans-serif;
+  font: 600 12px var(--font-sans);
   cursor: pointer;
   transition: background .2s, color .2s;
 }

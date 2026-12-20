@@ -25,7 +25,7 @@ Don't remove `root: realpathSync.native(process.cwd())` in `vite.config.ts` (low
 ## Rules
 
 - No `style` props in TSX, no CSS in `index.html`. CSS lives beside each component (`components/<Name>/`). Runtime geometry goes through motion `initial`/`animate`.
-- Colors are `var(--…)` tokens from `styles/global.css` (light on `:root`, dark on `:root[data-theme='dark']`; add new tokens to both). No hex literals in CSS or TSX, including motion `animate`: toggle a class.
+- Colors are `var(--…)` tokens from `styles/global.css` (light on `:root`; themes `sepia`, `dark`, `claude`, `academic` override them on `:root[data-theme='…']`; add new tokens to every theme, or default them to an existing token as `--code-bg` does). No hex literals in CSS or TSX, including motion `animate`: toggle a class. Fonts are `var(--font-sans)` / `var(--font-mono)`, never font names.
 - All UI text (incl. aria-labels, titles) via `t()`; uppercase via CSS. `en.json` is the source of truth (`vi satisfies typeof en`). Plurals `_one`/`_other`.
 - Topic text never goes in locales or TSX; read it with `useTopicText()` / `useTopicContent()`.
 - New language: locale JSON + `resources`/`LANGUAGES` + `language.<code>` label + `<code>.yaml` in every topic + `TopicAnimation.text` + `.vscode/settings.json` glob.

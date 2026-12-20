@@ -2,7 +2,7 @@
 
 /*
  * Theme tokens. Every color in the app's CSS is one of these variables.
- * Light is the default; `data-theme="sepia"`, `"dark"` or `"claude"` on <html> (set by lib/theme.ts) swaps the palette.
+ * Light is the default; `data-theme="sepia"`, `"dark"`, `"claude"` or `"academic"` on <html> (set by lib/theme.ts) swaps the palette.
  */
 :root {
   color-scheme: light;
@@ -68,6 +68,16 @@
   --shadow-soft: #5145980d;
   --shadow: #6553a51a;
 
+  /* Defaults that follow the palette; a theme can override them (Academic does). */
+  --font-sans: 'Be Vietnam Pro', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --code-bg: var(--surface-subtle);
+  --code-text: var(--text-body);
+  --code-gutter: var(--line-faint);
+  --code-line-bg: var(--accent-soft);
+  --inline-code-bg: var(--accent-soft);
+  --inline-code-text: var(--accent-strong);
+
   /* Theme-menu previews: each theme's own page and accent colors, the same in every theme. */
   --swatch-light-bg: #f5f4fc;
   --swatch-light-accent: #7a5ee0;
@@ -77,8 +87,10 @@
   --swatch-dark-accent: #ae9bff;
   --swatch-claude-bg: #191919;
   --swatch-claude-accent: #d97757;
+  --swatch-academic-bg: #ffffff;
+  --swatch-academic-accent: #0000ee;
 
-  font-family: 'Be Vietnam Pro', sans-serif;
+  font-family: var(--font-sans);
   font-weight: 400;
   color: var(--text-strong);
   background: var(--bg);
@@ -284,6 +296,82 @@
 
   --shadow-soft: #00000040;
   --shadow: #00000066;
+}
+
+/* Academic: a plain course-handout page. White, black Arial text, classic link blue,
+   Solarized code (dark blocks, light inline), no shadows. */
+:root[data-theme='academic'] {
+  color-scheme: light;
+
+  --bg: #ffffff;
+  --bg-glow: #ffffff;
+  --surface: #ffffff;
+  --surface-subtle: #fafafa;
+  --glass: #ffffffd9;
+  --glass-strong: #fffffff2;
+
+  --border: #d0d0d0;
+  --border-strong: #a0a0a0;
+  --border-accent-soft: #c8c8f0;
+  --border-accent: #0000ee;
+
+  --text-strong: #000000;
+  --text-body: #000000;
+  --text: #1a1a1a;
+  --text-soft: #333333;
+  --text-muted: #555555;
+  --text-subtle: #6e6e6e;
+  --text-faint: #8a8a8a;
+  --line-faint: #b0b0b0;
+
+  --accent-strong: #0000cc;
+  --accent: #0000ee;
+  --accent-mid: #3344dd;
+  --accent-muted: #7a86d8;
+  --accent-bright: #0000ee;
+  --accent-pale: #a8b0e8;
+  --accent-soft: #eeeeff;
+  --accent-faint: #f6f6ff;
+
+  --green: #50a02d;
+  --green-label: #50a02d;
+  --green-text: #3d7d22;
+  --green-soft: #eef6ea;
+  --green-faint: #f8fbf6;
+  --green-border: #b5d8a5;
+
+  --red: #b22222;
+  --red-soft: #fbecec;
+  --red-faint: #fff7f7;
+  --red-border: #e0a0a0;
+
+  --orange: #8b4513;
+  --orange-soft: #f6ece4;
+
+  --amber: #b58900;
+  --amber-text: #7a5c00;
+  --amber-soft: #fdf6e3;
+  --amber-border: #d9b54a;
+
+  --code-comment: #586e75;
+  --code-string: #2aa198;
+  --code-annotation: #cb4b16;
+  --code-number: #d33682;
+  --code-keyword: #859900;
+  --code-type: #b58900;
+  --code-method: #268bd2;
+
+  --shadow-soft: #00000000;
+  --shadow: #0000001a;
+
+  --font-sans: Arial, 'Liberation Sans', Helvetica, sans-serif;
+  --font-mono: 'Liberation Mono', 'DejaVu Sans Mono', Menlo, Consolas, monospace;
+  --code-bg: #002b36;
+  --code-text: #839496;
+  --code-gutter: #586e75;
+  --code-line-bg: #073642;
+  --inline-code-bg: #fdf6e3;
+  --inline-code-text: #657b83;
 }
 
 * { box-sizing: border-box; }

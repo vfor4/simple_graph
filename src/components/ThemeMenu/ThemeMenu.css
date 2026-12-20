@@ -47,7 +47,7 @@
   border: 0;
   border-radius: 8px;
   background: none;
-  font: 500 13px 'Be Vietnam Pro', sans-serif;
+  font: 500 13px var(--font-sans);
   color: var(--text);
   text-align: left;
   cursor: pointer;
@@ -83,3 +83,5 @@
 .theme-swatch--dark .theme-swatch-dot { background: var(--swatch-dark-accent); }
 .theme-swatch--claude { background: var(--swatch-claude-bg); }
 .theme-swatch--claude .theme-swatch-dot { background: var(--swatch-claude-accent); }
+.theme-swatch--academic { background: var(--swatch-academic-bg); }
+.theme-swatch--academic .theme-swatch-dot { background: var(--swatch-academic-accent); }
