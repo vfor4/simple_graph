@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "i18next": "^27.2.13",
+    "minisearch": "^7.2.0",
     "motion": "^12.23.24",
     "react": "^19.1.1",
     "react-dom": "^19.1.1",

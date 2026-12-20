@@ -1,9 +1,10 @@
 import { useTranslation } from 'react-i18next'
+import { SearchButton } from '../SearchPalette/SearchButton'
 import { LanguageSwitcher } from '../LanguageSwitcher/LanguageSwitcher'
 import { ThemeMenu } from '../ThemeMenu/ThemeMenu'
 import './AppHeader.css'
 
-export function AppHeader() {
+export function AppHeader({ onSearch }: { onSearch: () => void }) {
   const { t } = useTranslation()
   return (
     <header className="topbar">
@@ -12,6 +13,7 @@ export function AppHeader() {
         <span>{t('app.name')}</span>
       </a>
       <div className="topbar-right">
+        <SearchButton onClick={onSearch} />
         <LanguageSwitcher />
         <ThemeMenu />
       </div>

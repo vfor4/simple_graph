@@ -1,7 +1,7 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { isPlainKey } from '../../lib/keyboard'
+import { isPlainKey, SEARCH_SHORTCUT } from '../../lib/keyboard'
 import './ShortcutHint.css'
 
 const STORAGE_KEY = 'knowledge-garden.shortcutHint'
@@ -12,6 +12,7 @@ const SHORTCUTS = [
   { keys: ['↑', '↓'], action: 'scroll' },
   { keys: ['1–5'], action: 'section' },
   { keys: ['Space'], action: 'answer' },
+  { keys: [SEARCH_SHORTCUT], action: 'search' },
 ] as const
 
 function hiddenForGood() {

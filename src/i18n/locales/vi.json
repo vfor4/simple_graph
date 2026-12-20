@@ -139,10 +139,25 @@
       "topic": "Chủ đề trước / sau",
       "scroll": "Cuộn bài học",
       "section": "Chuyển mục",
-      "answer": "Mở câu trả lời tiếp theo"
+      "answer": "Mở câu trả lời tiếp theo",
+      "search": "Tìm chủ đề"
     },
     "reopen": "Nhấn / để hiện hoặc ẩn thẻ này.",
     "ok": "Đã hiểu",
     "never": "Không hiện lại"
+  },
+  "search": {
+    "button": "Tìm chủ đề",
+    "open": "Tìm chủ đề ({{key}})",
+    "label": "Tìm chủ đề",
+    "placeholder": "Tìm trong bài học: chủ đề, thuật ngữ, câu hỏi…",
+    "results": "Chủ đề phù hợp",
+    "hint": "Gõ một từ để tìm trong mọi bài học. Gõ sai chính tả cũng được.",
+    "empty": "Không có chủ đề nào khớp với “{{query}}”.",
+    "keys": {
+      "move": "di chuyển",
+      "open": "mở",
+      "close": "đóng"
+    }
   }
 }

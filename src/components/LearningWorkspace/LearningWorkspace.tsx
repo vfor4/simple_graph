@@ -1,5 +1,5 @@
 import { motion } from 'motion/react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useImperativeHandle, useMemo, useState, type Ref } from 'react'
 import { findPath, nextLesson, previousLesson, type TreeNode } from '../../content/tree'
 import { isPlainKey } from '../../lib/keyboard'
 import { useLearned } from '../../lib/learned'
@@ -25,7 +25,14 @@ function storedView(): TreeView {
   }
 }
 
+/** Lets the app open a topic from outside the tree (the search palette). */
+export interface WorkspaceHandle {
+  /** Opens the topic's lesson (never closes it, unlike selecting it in the tree). */
+  open: (id: string) => void
+}
+
 interface Props {
+  ref?: Ref<WorkspaceHandle>
   root: TreeNode
   /** Where the learner was last time (already checked against the tree), or null. */
   initialPlace: Place | null
@@ -39,7 +46,7 @@ interface Props {
  * Panel closed: the tree is a whole-tree map. Panel open: the map collapses into the path to the focused
  * topic in a narrow navigation strip, and the panel takes the rest.
  */
-export function LearningWorkspace({ root, initialPlace, focusMode, onFocusModeChange }: Props) {
+export function LearningWorkspace({ ref, root, initialPlace, focusMode, onFocusModeChange }: Props) {
   const [focusId, setFocusId] = useState(initialPlace?.topicId ?? root.id)
   const [panelOpen, setPanelOpen] = useState(initialPlace?.open ?? false)
   // The map never has a lesson beside it, so a lesson reopened from there comes back in the path view.
@@ -76,19 +83,24 @@ export function LearningWorkspace({ root, initialPlace, focusMode, onFocusModeCh
   // In list view the outline becomes a fixed-width sidebar.
   const treeWidth = view === 'outline' ? OUTLINE_SIDEBAR_WIDTH : compactTreeWidth(!trail[trail.length - 1].children?.length)
 
-  // Selecting a topic opens its lesson; selecting the topic whose lesson is already open closes it.
-  const select = useCallback(
+  const open = useCallback(
     (id: string) => {
-      if (panelOpen && id === focusId) {
-        closePanel()
-        return
-      }
       setFocusId(id)
       setPanelOpen(true)
       // Opening a topic from the map collapses it into that topic's path.
       if (view === 'map') setView('path')
     },
-    [panelOpen, focusId, view, closePanel],
+    [view],
+  )
+  useImperativeHandle(ref, () => ({ open }), [open])
+
+  // Selecting a topic opens its lesson; selecting the topic whose lesson is already open closes it.
+  const select = useCallback(
+    (id: string) => {
+      if (panelOpen && id === focusId) closePanel()
+      else open(id)
+    },
+    [panelOpen, focusId, closePanel, open],
   )
 
   // Esc leaves focus mode, then closes the panel; the tree stays in its current view. F toggles focus mode.

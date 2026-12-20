@@ -139,10 +139,25 @@
       "topic": "Previous / next topic",
       "scroll": "Scroll the lesson",
       "section": "Switch section",
-      "answer": "Open the next answer"
+      "answer": "Open the next answer",
+      "search": "Search topics"
     },
     "reopen": "Press / to show or hide this card.",
     "ok": "Got it",
     "never": "Don't show again"
+  },
+  "search": {
+    "button": "Search topics",
+    "open": "Search topics ({{key}})",
+    "label": "Search topics",
+    "placeholder": "Search lessons: a topic, a term, a question…",
+    "results": "Matching topics",
+    "hint": "Type a word to search every lesson. Typos are fine.",
+    "empty": "No topic matches “{{query}}”.",
+    "keys": {
+      "move": "move",
+      "open": "open",
+      "close": "close"
+    }
   }
 }
