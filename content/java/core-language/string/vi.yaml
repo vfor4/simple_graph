@@ -3,22 +3,22 @@ title: String
 description: Chuỗi bất biến, string pool và cách nối chuỗi hiệu quả.
 reminder: "`String` là kiểu dữ liệu bất biến (immutable): mọi phương thức tưởng như thay đổi chuỗi thực chất đều trả về một đối tượng String mới. Các chuỗi khai báo bằng literal được dùng chung thông qua `String` Pool, vì vậy hãy luôn so sánh nội dung bằng equals, không bao giờ dùng ==. Khi cần xây dựng chuỗi trong vòng lặp, hãy sử dụng `StringBuilder`"
 explanation:
-  intro: "`String` là một dãy bất biến các đơn vị mã UTF-16. Lớp này là `final`, và nội dung không thể thay đổi sau khi tạo; chính điều đó cho phép dùng pool, cache hash và chia sẻ an toàn giữa các thread."
+  intro: "Hãy bắt đầu từ điều đơn giản: khi tạo `String`, Java không cho bạn sửa nội dung bên trong nó. Nếu muốn đổi chữ, Java tạo một chuỗi mới. Đó là ý nghĩa của `immutable` (bất biến)."
   details:
-    - "Từ Java 9 (compact strings, JEP 254), `String` lưu ký tự trong một `byte[]` cùng cờ coder: một byte mỗi ký tự khi mọi ký tự nằm trong Latin-1, hai byte (UTF-16) nếu không. Trước Java 9 nó dùng `char[]`."
-    - "Literal và biểu thức hằng lúc biên dịch được intern: các literal bằng nhau ở bất kỳ lớp nào đều trỏ tới cùng một thể hiện `String` trong pool. `new String(\"x\")` luôn tạo đối tượng mới, còn `intern()` trả về thể hiện trong pool. Từ Java 7, pool nằm trong heap thông thường, không còn ở PermGen."
-    - "Vì chuỗi bất biến, `hashCode` chỉ tính một lần và được cache, giúp `String` là key `HashMap` nhanh và an toàn. Tính bất biến cũng giúp chia sẻ chuỗi giữa các thread mà không cần đồng bộ."
-    - "`a + b` với chuỗi không phải hằng sẽ tạo `String` mới. Từ Java 9 (JEP 280), trình biên dịch sinh lời gọi `invokedynamic` tới `StringConcatFactory` thay vì chuỗi `StringBuilder`, nhưng trong vòng lặp mỗi `+=` vẫn sao chép toàn bộ kết quả đã dựng."
+    - "Từ Java 9, `String` dùng một `byte[]` để lưu dữ liệu thay vì `char[]` như trước đây. Java còn có một cờ `coder` để biết cách đọc dữ liệu này: nếu các ký tự đều thuộc Latin-1 (ví dụ chữ tiếng Anh thông thường), mỗi ký tự chỉ cần một byte; nếu có ký tự nằm ngoài phạm vi đó, Java dùng hai byte cho mỗi đơn vị mã UTF-16. Cách lưu này giúp tiết kiệm bộ nhớ với những chuỗi chủ yếu chứa ký tự Latin."
+    - "Java cũng tận dụng tính bất biến của `String` để dùng chung các chuỗi giống nhau. Những chuỗi viết trực tiếp trong code, gọi là string literal, được đưa vào String Pool. Vì nội dung của chúng không thể thay đổi, nhiều nơi trong chương trình có thể cùng tham chiếu đến một đối tượng mà không lo nơi này sửa chuỗi làm ảnh hưởng nơi khác. Ngược lại, `new String(\"x\")` tạo một đối tượng `String` mới; gọi `intern()` sẽ lấy đối tượng tương ứng trong pool. Từ Java 7, String Pool nằm trong heap thông thường, thay vì PermGen như trước."
+    - "Tính bất biến còn quan trọng khi dùng `String` làm key của `HashMap`. `HashMap` dựa vào `hashCode()` để tìm vị trí lưu key. Nếu nội dung của key thay đổi sau khi được đưa vào map, kết quả hash có thể không còn khớp với vị trí ban đầu. Vì `String` không cho thay đổi nội dung nên hash code của nó luôn ổn định; Java còn có thể lưu lại kết quả hash để dùng cho những lần sau. Điều này giúp `String` trở thành một key phù hợp và an toàn."
+    - "Khi nối hai chuỗi không phải hằng số bằng `+`, Java tạo ra một `String` chứa kết quả mới. Từ Java 9, trình biên dịch dùng `invokedynamic` và `StringConcatFactory` để JVM chọn cách thực hiện phép nối, thay vì luôn tạo chuỗi lời gọi `StringBuilder` như cách biên dịch cũ. Tuy nhiên, điều đó không có nghĩa là nên dùng `+=` liên tục trong vòng lặp: mỗi lần lặp vẫn tạo kết quả mới và phải sao chép phần nội dung đã có. Vì vậy, khi cần nối nhiều lần, nên dùng một `StringBuilder` để giữ và cập nhật cùng một vùng đệm."
   rules:
-    - So sánh nội dung bằng `equals` hoặc `equalsIgnoreCase`, không bao giờ dùng `==`.
+    - So sánh nội dung bằng `equals` hoặc `equalsIgnoreCase`, không dùng `==`. `==` kiểm tra hai biến có trỏ tới cùng một đối tượng hay không.
     - Các phương thức như `toUpperCase`, `replace` và `trim` trả về chuỗi mới; hãy dùng giá trị trả về.
-    - "Dùng `StringBuilder` để dựng chuỗi trong vòng lặp; `StringBuffer` là phiên bản cũ có đồng bộ và hiếm khi cần."
-    - "Dùng `String.join`, `Collectors.joining` hoặc `String.format`/`formatted` để ghép chuỗi dễ đọc."
+    - "Dùng `StringBuilder` khi cần nối nhiều chuỗi, đặc biệt trong vòng lặp. `StringBuffer` có đồng bộ và thường không cần trong code mới."
+    - "Dùng `String.join`, `Collectors.joining` hoặc `String.format`/`formatted` khi chúng giúp code dễ đọc hơn."
   takeaways:
-    - Tính bất biến mang lại chia sẻ an toàn, pool và hash code được cache, đổi lại mỗi thay đổi tạo ra đối tượng mới.
-    - "Trong code hiện đại, ưu tiên `strip`, `isBlank`, `repeat` và `lines` (Java 11) cùng text block (Java 15)."
-    - "Giữ bí mật như mật khẩu trong `char[]` có thể xóa được, không dùng `String`."
-  note: "So sánh bằng `==` đôi khi đúng với literal nhờ pool. Vì vậy lỗi chỉ xuất hiện với chuỗi đọc từ input, cơ sở dữ liệu hoặc được dựng lúc chạy."
+    - "Nhớ một điều: `String` không sửa nội dung cũ. Muốn có nội dung khác, bạn nhận về một `String` mới."
+    - "Dùng `equals` để so sánh nội dung; dùng `StringBuilder` khi nối nhiều lần."
+    - "Các chi tiết như `byte[]`, UTF-16 và `String Pool` giúp hiểu JVM, nhưng chưa cần học thuộc ngay."
+  note: "Đừng nghĩ `name.toUpperCase()` sẽ đổi `name`. Hãy kiểm tra giá trị trả về hoặc gán lại: `name = name.toUpperCase()`."
 examples:
   - title: String pool
     description: Literal dùng chung một thể hiện; `new String` thì không; `intern` trả về thể hiện trong pool.

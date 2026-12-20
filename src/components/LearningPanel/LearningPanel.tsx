@@ -1,9 +1,15 @@
 import { AnimatePresence, motion } from 'motion/react'
+import { useEffect, useRef } from 'react'
 import type { TreeNode } from '../../content/tree'
 import { useTopicText } from '../../content'
+import { isPlainKey } from '../../lib/keyboard'
 import { spring } from '../../lib/motion'
+import { ShortcutHint } from '../ShortcutHint/ShortcutHint'
 import { TopicDetails } from './TopicDetails'
 import './LearningPanel.css'
+
+/** Pixels scrolled by one press of ↑ or ↓ in focus mode. */
+const SCROLL_STEP = 120
 
 interface Props {
   open: boolean
@@ -24,6 +30,22 @@ export function LearningPanel({ open, trail, dockedLeft, focusMode, onFocusModeC
   const topic = useTopicText()
   const current = trail[trail.length - 1]
   const geometry = dockedLeft === undefined ? {} : { left: dockedLeft }
+  const scrollRef = useRef<HTMLDivElement>(null)
+
+  // Focus mode: ↑ and ↓ scroll the lesson wherever keyboard focus is (after pressing F it is usually on the page,
+  // which has nothing to scroll). Holding the key scrolls continuously.
+  useEffect(() => {
+    if (!open || !focusMode) return
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.key !== 'ArrowDown' && event.key !== 'ArrowUp') || event.shiftKey || !isPlainKey(event)) return
+      const el = scrollRef.current
+      if (!el) return
+      event.preventDefault()
+      el.scrollBy({ top: (event.key === 'ArrowDown' ? 1 : -1) * SCROLL_STEP, behavior: event.repeat ? 'auto' : 'smooth' })
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open, focusMode])
   return (
     <AnimatePresence>
       {open && (
@@ -41,6 +63,7 @@ export function LearningPanel({ open, trail, dockedLeft, focusMode, onFocusModeC
               {/* Keyed by topic: switching topics cross-fades, scrolls to top and resets sections. */}
               <motion.div
                 key={current.id}
+                ref={scrollRef}
                 className="panel-scroll"
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -57,6 +80,7 @@ export function LearningPanel({ open, trail, dockedLeft, focusMode, onFocusModeC
               </motion.div>
             </AnimatePresence>
           </div>
+          {focusMode && <ShortcutHint />}
         </motion.aside>
       )}
     </AnimatePresence>

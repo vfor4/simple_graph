@@ -58,9 +58,7 @@
       "shortcut": "Phím tắt: {{key}}"
     },
     "focus": {
-      "label": "Chế độ tập trung",
-      "enter": "Chế độ tập trung: chỉ hiện bài học (F)",
-      "exit": "Thoát chế độ tập trung (F hoặc Esc) · ← → chủ đề trước / sau"
+      "label": "Chế độ tập trung"
     },
     "learned": {
       "mark": "Đánh dấu đã học",
@@ -121,5 +119,19 @@
   },
   "content": {
     "verify": "Cần kiểm tra"
+  },
+  "shortcuts": {
+    "title": "Phím tắt chế độ tập trung",
+    "space": "Space",
+    "actions": {
+      "leave": "Thoát chế độ tập trung",
+      "topic": "Chủ đề trước / sau",
+      "scroll": "Cuộn bài học",
+      "section": "Chuyển mục",
+      "answer": "Mở câu trả lời tiếp theo"
+    },
+    "reopen": "Nhấn / để hiện hoặc ẩn thẻ này.",
+    "ok": "Đã hiểu",
+    "never": "Không hiện lại"
   }
 }

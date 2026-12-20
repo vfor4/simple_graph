@@ -37,7 +37,6 @@ export function TopicDetails({ trail, focusMode, onFocusModeChange, onClose, onN
   const learned = learnedIds.has(current.id)
   const previous = previousLesson(trail[0], current.id)
   const next = nextLesson(trail[0], current.id, learnedIds)
-  const focusLabel = t(focusMode ? 'panel.focus.exit' : 'panel.focus.enter')
 
   // The animation's current line stays highlighted in Code Examples.
   const highlight = animation?.code ? { code: animation.code, line: animation.steps[step]?.line } : undefined
@@ -129,7 +128,6 @@ export function TopicDetails({ trail, focusMode, onFocusModeChange, onClose, onN
               onClick={() => onFocusModeChange(!focusMode)}
               aria-pressed={focusMode}
               aria-label={t('panel.focus.label')}
-              title={focusLabel}
               aria-keyshortcuts="F"
             >
               {focusMode ? (

@@ -58,9 +58,7 @@
       "shortcut": "Shortcut: {{key}}"
     },
     "focus": {
-      "label": "Focus mode",
-      "enter": "Focus mode: show only the lesson (F)",
-      "exit": "Leave focus mode (F or Esc) · ← → previous / next topic"
+      "label": "Focus mode"
     },
     "learned": {
       "mark": "Mark as learned",
@@ -121,5 +119,19 @@
   },
   "content": {
     "verify": "Verify"
+  },
+  "shortcuts": {
+    "title": "Focus mode shortcuts",
+    "space": "Space",
+    "actions": {
+      "leave": "Leave focus mode",
+      "topic": "Previous / next topic",
+      "scroll": "Scroll the lesson",
+      "section": "Switch section",
+      "answer": "Open the next answer"
+    },
+    "reopen": "Press / to show or hide this card.",
+    "ok": "Got it",
+    "never": "Don't show again"
   }
 }
