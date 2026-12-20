@@ -68,14 +68,6 @@
   --shadow-soft: #5145980d;
   --shadow: #6553a51a;
 
-  --eye-sclera: #ffffff;
-  --eye-sclera-shade: #d9d4ee;
-  --eye-iris: #9b82f5;
-  --eye-iris-deep: #4b33a8;
-  --eye-pupil: #15122a;
-  --eye-glint: #ffffffe6;
-  --eye-lid: #b9addf;
-
   font-family: 'Be Vietnam Pro', sans-serif;
   font-weight: 400;
   color: var(--text-strong);
@@ -149,14 +141,6 @@
 
   --shadow-soft: #00000040;
   --shadow: #00000066;
-
-  --eye-sclera: #f1eefc;
-  --eye-sclera-shade: #8d86b3;
-  --eye-iris: #b9a6ff;
-  --eye-iris-deep: #5a40c9;
-  --eye-pupil: #0b0a16;
-  --eye-glint: #ffffffd9;
-  --eye-lid: #4f4594;
 }
 
 * { box-sizing: border-box; }

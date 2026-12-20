@@ -21,11 +21,9 @@
 .brand-mark { font-size: 25px; color: var(--accent-mid); }
 
 .topbar-right { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--text-muted); }
-.topbar-status { display: flex; align-items: center; gap: 8px; margin-right: 6px; }
 
 @media (max-width: 700px) {
   .topbar { height: 48px; }
   .brand { font-size: 14px; }
   .topbar-right { font-size: 10px; }
-  .topbar-status { display: none; }
 }

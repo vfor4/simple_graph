@@ -3,3 +3,6 @@
 
 /* Width is animated by motion: 100% when alone, the compact tree width when the panel is docked. */
 .tree-column { display: flex; flex: none; min-width: 0; }
+
+/* Focus mode: the tree folds to nothing beside the lesson. */
+.tree-column.is-hidden { overflow: hidden; }

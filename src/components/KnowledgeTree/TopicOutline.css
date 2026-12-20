@@ -82,3 +82,18 @@
 
 .outline-open:focus-visible,
 .outline-toggle:focus-visible { outline: 2px solid var(--accent-bright); outline-offset: -2px; }
+
+.outline-open .learned-badge {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin-left: auto;
+  border-radius: 50%;
+  background: var(--green-soft);
+  color: var(--green-text);
+  font-size: 11px;
+  font-weight: 700;
+}
+.outline-row.is-learned .outline-meta { color: var(--green-text); }

@@ -1,8 +1,10 @@
-import { AnimatePresence, motion } from 'motion/react'
-import { useState, type ReactNode } from 'react'
+import { AnimatePresence, motion, useIsPresent } from 'motion/react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useTopicContent, useTopicText } from '../../content'
-import type { TreeNode } from '../../content/tree'
+import { leafIds, nextLesson, previousLesson, type TreeNode } from '../../content/tree'
+import { isPlainKey } from '../../lib/keyboard'
+import { toggleLearned, useLearned } from '../../lib/learned'
 import { RichText } from '../RichText/RichText'
 import { TopicIcon } from '../TopicIcon/TopicIcon'
 import { QuestionsTab } from './QuestionsTab'
@@ -13,9 +15,15 @@ import { ExplanationSection } from './sections/ExplanationSection'
 import { PitfallsSection } from './sections/PitfallsSection'
 import { UseCasesSection } from './sections/UseCasesSection'
 
-interface Props { trail: TreeNode[]; onClose: () => void; onNavigate: (id: string) => void }
+interface Props {
+  trail: TreeNode[]
+  focusMode: boolean
+  onFocusModeChange: (focusMode: boolean) => void
+  onClose: () => void
+  onNavigate: (id: string) => void
+}
 
-export function TopicDetails({ trail, onClose, onNavigate }: Props) {
+export function TopicDetails({ trail, focusMode, onFocusModeChange, onClose, onNavigate }: Props) {
   const { t } = useTranslation()
   const topic = useTopicText()
   const current = trail[trail.length - 1]
@@ -23,6 +31,13 @@ export function TopicDetails({ trail, onClose, onNavigate }: Props) {
   const { code, text, animation } = useTopicContent(current.id)
   const [section, setSection] = useState<SectionId>('explanation')
   const [step, setStep] = useState(0)
+  const learnedIds = useLearned()
+  // Only leaves are marked; a parent's progress is counted from its leaves.
+  const markable = !current.children?.length
+  const learned = learnedIds.has(current.id)
+  const previous = previousLesson(trail[0], current.id)
+  const next = nextLesson(trail[0], current.id, learnedIds)
+  const focusLabel = t(focusMode ? 'panel.focus.exit' : 'panel.focus.enter')
 
   // The animation's current line stays highlighted in Code Examples.
   const highlight = animation?.code ? { code: animation.code, line: animation.steps[step]?.line } : undefined
@@ -66,6 +81,21 @@ export function TopicDetails({ trail, onClose, onNavigate }: Props) {
   ]
   const hasLesson = !!(text?.explanation || animation) || sections.slice(1, -1).some((s) => s.body)
   const active = sections.find((s) => s.id === section) ?? sections[0]
+  const tabs = sections.map(({ id, body }) => ({ id, disabled: !body }))
+
+  // Keys 1–5 switch sections, in tab order. A lesson that is fading out (switching topics) no longer listens.
+  const present = useIsPresent()
+  useEffect(() => {
+    if (!present) return
+    const onKey = (event: KeyboardEvent) => {
+      const tab = tabs[Number(event.key) - 1]
+      if (!tab || tab.disabled || !isPlainKey(event)) return
+      event.preventDefault()
+      setSection(tab.id)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  })
 
   // A parent topic with no lesson of its own (e.g. Java) only groups its subtopics: show its header, no body.
   const overview = !!current.children?.length && !text?.reminder && !text?.questions && !hasLesson
@@ -86,16 +116,39 @@ export function TopicDetails({ trail, onClose, onNavigate }: Props) {
         <div className="panel-title-row">
           <TopicIcon id={current.id} />
           <h2 className="panel-title">{topic.title(current.id)}</h2>
-          <button type="button" className="panel-close" onClick={onClose} aria-label={t('panel.close')} title={t('panel.close')}>
-            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg>
-          </button>
+          <div className="panel-actions">
+            {/* In focus mode the tree (and its progress) is hidden, so the overall count shows here. */}
+            {focusMode && (
+              <span className="panel-learned-count">
+                {t('panel.learnedCount', { done: leafIds(trail[0]).filter((id) => learnedIds.has(id)).length, total: leafIds(trail[0]).length })}
+              </span>
+            )}
+            <button
+              type="button"
+              className="panel-close"
+              onClick={() => onFocusModeChange(!focusMode)}
+              aria-pressed={focusMode}
+              aria-label={t('panel.focus.label')}
+              title={focusLabel}
+              aria-keyshortcuts="F"
+            >
+              {focusMode ? (
+                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 2v4H2M10 2v4h4M6 14v-4H2M10 14v-4h4" /></svg>
+              ) : (
+                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4M14 6V2h-4M2 10v4h4M14 10v4h-4" /></svg>
+              )}
+            </button>
+            <button type="button" className="panel-close" onClick={onClose} aria-label={t('panel.close')} title={t('panel.close')}>
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg>
+            </button>
+          </div>
         </div>
       </header>
 
       {!overview && (
         <div className="panel-body">
           <SectionTabs
-            tabs={sections.map(({ id, body }) => ({ id, disabled: !body }))}
+            tabs={tabs}
             value={active.id}
             onChange={setSection}
           />
@@ -116,6 +169,45 @@ export function TopicDetails({ trail, onClose, onNavigate }: Props) {
             </motion.div>
           </AnimatePresence>
         </div>
+      )}
+
+      {(markable || previous || next) && (
+        <footer className="panel-footer">
+          {previous && (
+            <button
+              type="button"
+              className="panel-step is-previous"
+              onClick={() => onNavigate(previous.id)}
+              aria-label={t('panel.previous', { topic: topic.title(previous.id) })}
+            >
+              <span className="panel-step-arrow" aria-hidden="true">←</span>
+              <span className="panel-step-title">{topic.title(previous.id)}</span>
+            </button>
+          )}
+          {markable && (
+            <button
+              type="button"
+              className={`panel-learned${learned ? ' is-learned' : ''}`}
+              onClick={() => toggleLearned(current.id)}
+              aria-pressed={learned}
+              title={learned ? t('panel.learned.undo') : undefined}
+            >
+              <span className="panel-learned-check" aria-hidden="true">✓</span>
+              {learned ? t('panel.learned.done') : t('panel.learned.mark')}
+            </button>
+          )}
+          {next && (
+            <button
+              type="button"
+              className="panel-step is-next"
+              onClick={() => onNavigate(next.id)}
+              aria-label={t('panel.next', { topic: topic.title(next.id) })}
+            >
+              <span className="panel-step-title">{topic.title(next.id)}</span>
+              <span className="panel-step-arrow" aria-hidden="true">→</span>
+            </button>
+          )}
+        </footer>
       )}
     </>
   )

@@ -3,7 +3,6 @@
     "title": "Knowledge Garden",
     "name": "knowledge garden",
     "home": "Knowledge Garden home",
-    "tagline": "Meo meo meo meo, trả lại tâm trí tôi đây",
     "footer": "NEVER GIVE UP"
   },
   "language": {
@@ -39,7 +38,9 @@
       "outline": "List",
       "map": "Map",
       "path": "Path"
-    }
+    },
+    "learned": "Learned",
+    "progress": "{{subtopics}} · {{done}}/{{total}} learned"
   },
   "panel": {
     "breadcrumb": "Breadcrumb",
@@ -53,8 +54,22 @@
       "examples": "Code examples",
       "pitfalls": "Common pitfalls",
       "useCases": "Common use cases",
-      "questions": "Questions"
-    }
+      "questions": "Questions",
+      "shortcut": "Shortcut: {{key}}"
+    },
+    "focus": {
+      "label": "Focus mode",
+      "enter": "Focus mode: show only the lesson (F)",
+      "exit": "Leave focus mode (F or Esc) · ← → previous / next topic"
+    },
+    "learned": {
+      "mark": "Mark as learned",
+      "done": "Learned",
+      "undo": "Click to unmark"
+    },
+    "next": "Next topic: {{topic}}",
+    "previous": "Previous topic: {{topic}}",
+    "learnedCount": "{{done}} / {{total}} learned"
   },
   "explanation": {
     "details": "How it works",
@@ -76,7 +91,7 @@
     "why": "Why it helps"
   },
   "questions": {
-    "hint": "Answer out loud first, then open the question to compare.",
+    "hint": "Answer out loud first, then open the question to compare. Space opens the next one.",
     "showAll": "Show all answers",
     "hideAll": "Hide all answers",
     "groups": {

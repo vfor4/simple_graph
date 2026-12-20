@@ -3,7 +3,6 @@
     "title": "Khu vườn kiến thức",
     "name": "khu vườn kiến thức",
     "home": "Trang chủ Khu vườn kiến thức",
-    "tagline": "Bắt đền đi, trả lại tâm trí đây",
     "footer": "NEVER GIVE UP"
   },
   "language": {
@@ -39,7 +38,9 @@
       "outline": "Danh sách",
       "map": "Bản đồ",
       "path": "Lộ trình"
-    }
+    },
+    "learned": "Đã học",
+    "progress": "{{subtopics}} · đã học {{done}}/{{total}}"
   },
   "panel": {
     "breadcrumb": "Đường dẫn",
@@ -53,8 +54,22 @@
       "examples": "Ví dụ code",
       "pitfalls": "Lỗi thường gặp",
       "useCases": "Tình huống sử dụng",
-      "questions": "Câu hỏi"
-    }
+      "questions": "Câu hỏi",
+      "shortcut": "Phím tắt: {{key}}"
+    },
+    "focus": {
+      "label": "Chế độ tập trung",
+      "enter": "Chế độ tập trung: chỉ hiện bài học (F)",
+      "exit": "Thoát chế độ tập trung (F hoặc Esc) · ← → chủ đề trước / sau"
+    },
+    "learned": {
+      "mark": "Đánh dấu đã học",
+      "done": "Đã học",
+      "undo": "Bấm để bỏ đánh dấu"
+    },
+    "next": "Chủ đề tiếp theo: {{topic}}",
+    "previous": "Chủ đề trước: {{topic}}",
+    "learnedCount": "Đã học {{done}} / {{total}}"
   },
   "explanation": {
     "details": "Cách hoạt động",
@@ -76,7 +91,7 @@
     "why": "Vì sao hữu ích"
   },
   "questions": {
-    "hint": "Hãy tự trả lời thành tiếng trước, rồi mở câu hỏi để so sánh.",
+    "hint": "Hãy tự trả lời thành tiếng trước, rồi mở câu hỏi để so sánh. Phím Space mở câu tiếp theo.",
     "showAll": "Hiện tất cả câu trả lời",
     "hideAll": "Ẩn tất cả câu trả lời",
     "groups": {

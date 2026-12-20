@@ -1,7 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { LanguageSwitcher } from '../LanguageSwitcher/LanguageSwitcher'
 import { ThemeToggle } from '../ThemeToggle/ThemeToggle'
-import { WatchingEye } from '../WatchingEye/WatchingEye'
 import './AppHeader.css'
 
 export function AppHeader() {
@@ -13,7 +12,6 @@ export function AppHeader() {
         <span>{t('app.name')}</span>
       </a>
       <div className="topbar-right">
-        <span className="topbar-status"><WatchingEye />{t('app.tagline')}</span>
         <LanguageSwitcher />
         <ThemeToggle />
       </div>

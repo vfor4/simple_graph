@@ -85,3 +85,19 @@
 .role-map .topic-meta { font-size: 10.5px; margin-top: 1px; }
 .role-map.is-trail { border-color: var(--branch); }
 .role-map.is-current { border-color: var(--branch); box-shadow: inset 3px 0 0 var(--branch), 0 0 0 4px var(--branch-soft), 0 8px 22px var(--shadow); }
+
+/* Learned: a leaf marked as learned, or a parent whose leaves all are. */
+.topic-card .learned-badge {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--green-soft);
+  color: var(--green-text);
+  font-size: 11px;
+  font-weight: 700;
+}
+.topic-card.is-learned .topic-meta { color: var(--green-text); }
+.role-focus .learned-badge { align-self: flex-start; }

@@ -4,6 +4,7 @@ import type { TreeNode } from '../../content/tree'
 import { useTopicText } from '../../content'
 import { TopicIcon } from '../TopicIcon/TopicIcon'
 import { branchColor } from './layout'
+import { useTopicProgress } from './useTopicProgress'
 import './TopicOutline.css'
 
 interface Props {
@@ -24,14 +25,16 @@ const reveal = { duration: 0.22, ease: 'easeOut' } as const
 export function TopicOutline({ root, expanded, onToggle, onSelect, currentId }: Props) {
   const { t } = useTranslation()
   const topic = useTopicText()
+  const progressOf = useTopicProgress()
 
   const row = (node: TreeNode, branch: number) => {
     const count = node.children?.length ?? 0
     const open = node === root || expanded.has(node.id)
     const title = topic.title(node.id)
+    const progress = progressOf(node)
     return (
       <li key={node.id} className={`outline-item branch-${branch}`}>
-        <div className={`outline-row${node.id === currentId && node !== root ? ' is-current' : ''}`}>
+        <div className={`outline-row${node.id === currentId && node !== root ? ' is-current' : ''}${progress.learned && node !== root ? ' is-learned' : ''}`}>
           <button
             type="button"
             className="outline-open"
@@ -41,8 +44,9 @@ export function TopicOutline({ root, expanded, onToggle, onSelect, currentId }: 
             <TopicIcon id={node.id} />
             <span className="outline-text">
               <span className="outline-title">{title}</span>
-              <span className="outline-meta">{count ? t('tree.subtopics', { count }) : t('tree.leaf')}</span>
+              <span className="outline-meta">{progress.meta}</span>
             </span>
+            {progress.learned && node !== root && <span className="learned-badge" aria-hidden="true">✓</span>}
           </button>
           {count > 0 && node !== root && (
             <button

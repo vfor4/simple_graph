@@ -1,6 +1,7 @@
-import { AnimatePresence, motion } from 'motion/react'
-import { useId, useState } from 'react'
+import { AnimatePresence, motion, useIsPresent } from 'motion/react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { isPlainKey } from '../../lib/keyboard'
 import type { Question, Topic, TopicText } from '../../content/types'
 import { CodeBlock } from '../CodeBlock/CodeBlock'
 import { RichText } from '../RichText/RichText'
@@ -25,8 +26,28 @@ export function QuestionsTab({ questions, code }: Props) {
       return next
     })
 
+  // Space opens the next hidden answer and brings it into view, so a whole quiz needs no mouse.
+  // On a focused button Space keeps its usual meaning (pressing it); once every answer is open it scrolls again.
+  const listRef = useRef<HTMLDivElement>(null)
+  const present = useIsPresent()
+  useEffect(() => {
+    if (!present) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== ' ' || event.shiftKey || !isPlainKey(event)) return
+      if (event.target instanceof Element && event.target.closest('button, a, [role="tab"]')) return
+      const key = keys.find((k) => !open.has(k))
+      if (!key) return
+      event.preventDefault()
+      setOpen((previous) => new Set(previous).add(key))
+      // After the answer has started to unfold.
+      window.setTimeout(() => listRef.current?.querySelector(`[data-question="${key}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 260)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  })
+
   return (
-    <div className="questions">
+    <div className="questions" ref={listRef}>
       <div className="questions-toolbar">
         <p className="questions-hint">{t('questions.hint')}</p>
         <button type="button" className="questions-toggle-all" onClick={() => setOpen(allOpen ? new Set() : new Set(keys))}>
@@ -47,7 +68,7 @@ export function QuestionsTab({ questions, code }: Props) {
               {list.map((question, index) => {
                 const key = `${group}-${index}`
                 return (
-                  <QuestionCard key={key} number={index + 1} question={question} code={code} open={open.has(key)} onToggle={() => toggle(key)} />
+                  <QuestionCard key={key} id={key} number={index + 1} question={question} code={code} open={open.has(key)} onToggle={() => toggle(key)} />
                 )
               })}
             </ol>
@@ -58,12 +79,12 @@ export function QuestionsTab({ questions, code }: Props) {
   )
 }
 
-interface CardProps { number: number; question: Question; code: Topic['code']; open: boolean; onToggle: () => void }
+interface CardProps { id: string; number: number; question: Question; code: Topic['code']; open: boolean; onToggle: () => void }
 
-function QuestionCard({ number, question, code, open, onToggle }: CardProps) {
+function QuestionCard({ id: key, number, question, code, open, onToggle }: CardProps) {
   const id = useId()
   return (
-    <li className={`question-card${open ? ' is-open' : ''}`}>
+    <li className={`question-card${open ? ' is-open' : ''}`} data-question={key}>
       <button type="button" className="question-trigger" aria-expanded={open} aria-controls={id} onClick={onToggle}>
         <span className="question-number">{number}</span>
         <span className="question-text"><RichText text={question.question} /></span>

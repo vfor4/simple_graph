@@ -5,6 +5,9 @@
   padding: 26px 4.4vw 22px;
 }
 
+/* Focus mode: no header or footer, so the lesson gets the full height. */
+.app-frame.is-focus { padding-top: 18px; padding-bottom: 18px; }
+
 .workspace {
   display: flex;
   flex-direction: column;

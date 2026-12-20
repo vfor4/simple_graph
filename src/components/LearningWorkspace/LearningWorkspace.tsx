@@ -1,6 +1,9 @@
 import { motion } from 'motion/react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { findPath, type TreeNode } from '../../content/tree'
+import { findPath, nextLesson, previousLesson, type TreeNode } from '../../content/tree'
+import { isPlainKey } from '../../lib/keyboard'
+import { useLearned } from '../../lib/learned'
+import { savePlace, type Place } from '../../lib/place'
 import { spring } from '../../lib/motion'
 import { useMediaQuery } from '../../lib/useMediaQuery'
 import { KnowledgeTree } from '../KnowledgeTree'
@@ -22,29 +25,53 @@ function storedView(): TreeView {
   }
 }
 
+interface Props {
+  root: TreeNode
+  /** Where the learner was last time (already checked against the tree), or null. */
+  initialPlace: Place | null
+  /** Only the lesson is shown. Only meaningful while a lesson is open; closing it leaves focus mode. */
+  focusMode: boolean
+  onFocusModeChange: (focusMode: boolean) => void
+}
+
 /**
  * Owns navigation state: which topic is focused in the tree and whether its lesson panel is open.
  * Panel closed: the tree is a whole-tree map. Panel open: the map collapses into the path to the focused
  * topic in a narrow navigation strip, and the panel takes the rest.
  */
-export function LearningWorkspace({ root }: { root: TreeNode }) {
-  const [focusId, setFocusId] = useState(root.id)
-  const [panelOpen, setPanelOpen] = useState(false)
-  const [view, setView] = useState(storedView)
+export function LearningWorkspace({ root, initialPlace, focusMode, onFocusModeChange }: Props) {
+  const [focusId, setFocusId] = useState(initialPlace?.topicId ?? root.id)
+  const [panelOpen, setPanelOpen] = useState(initialPlace?.open ?? false)
+  // The map never has a lesson beside it, so a lesson reopened from there comes back in the path view.
+  const [view, setView] = useState(() => {
+    const stored = storedView()
+    return initialPlace?.open && stored === 'map' ? 'path' : stored
+  })
+  const closePanel = useCallback(() => {
+    setPanelOpen(false)
+    onFocusModeChange(false)
+  }, [onFocusModeChange])
   const changeView = useCallback((next: TreeView) => {
     setView(next)
     // The map is the overview: it has no lesson beside it.
-    if (next === 'map') setPanelOpen(false)
+    if (next === 'map') closePanel()
     try {
       localStorage.setItem(VIEW_KEY, next)
     } catch {
       // Storage can be unavailable (private mode); the choice then lasts for this visit.
     }
-  }, [])
+  }, [closePanel])
   const trail = useMemo(() => findPath(root, focusId), [root, focusId])
   // Below this width the panel is a drawer over the tree (see LearningPanel.css), so the tree keeps its width.
   const narrow = useMediaQuery('(max-width: 999px)')
   const docked = panelOpen && !narrow
+  const focused = focusMode && panelOpen
+  const learned = useLearned()
+
+  // Remember the place so a reload (or the next visit) reopens the same lesson, in focus mode if it was on.
+  useEffect(() => {
+    savePlace({ topicId: focusId, open: panelOpen, focus: focused })
+  }, [focusId, panelOpen, focused])
   // A leaf has no subtopics column, so the tree shrinks further and the panel widens.
   // In list view the outline becomes a fixed-width sidebar.
   const treeWidth = view === 'outline' ? OUTLINE_SIDEBAR_WIDTH : compactTreeWidth(!trail[trail.length - 1].children?.length)
@@ -53,7 +80,7 @@ export function LearningWorkspace({ root }: { root: TreeNode }) {
   const select = useCallback(
     (id: string) => {
       if (panelOpen && id === focusId) {
-        setPanelOpen(false)
+        closePanel()
         return
       }
       setFocusId(id)
@@ -61,22 +88,43 @@ export function LearningWorkspace({ root }: { root: TreeNode }) {
       // Opening a topic from the map collapses it into that topic's path.
       if (view === 'map') setView('path')
     },
-    [panelOpen, focusId, view],
+    [panelOpen, focusId, view, closePanel],
   )
 
-  // Esc closes the panel; the tree stays in its current view.
+  // Esc leaves focus mode, then closes the panel; the tree stays in its current view. F toggles focus mode.
+  // In focus mode, ← and → open the previous and next topic, like the buttons in the panel footer.
   useEffect(() => {
     if (!panelOpen) return
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setPanelOpen(false)
+      const plain = isPlainKey(event)
+      if (focusMode && plain && !event.shiftKey && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+        const target = event.key === 'ArrowLeft' ? previousLesson(root, focusId) : nextLesson(root, focusId, learned)
+        if (target) {
+          event.preventDefault()
+          setFocusId(target.id)
+        }
+      } else if (event.key === 'Escape') {
+        if (focusMode) onFocusModeChange(false)
+        else closePanel()
+      } else if (event.key.toLowerCase() === 'f' && plain) {
+        event.preventDefault()
+        onFocusModeChange(!focusMode)
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [panelOpen])
+  }, [panelOpen, focusMode, onFocusModeChange, closePanel, root, focusId, learned])
 
   return (
     <div className="learning-workspace">
-      <motion.div className="tree-column" initial={false} animate={{ width: docked ? treeWidth : '100%' }} transition={spring}>
+      {/* In focus mode the tree folds away (docked) or stays under the full-width drawer; either way it is inert. */}
+      <motion.div
+        className={`tree-column${focused ? ' is-hidden' : ''}`}
+        inert={focused}
+        initial={false}
+        animate={{ width: focused && !narrow ? 0 : docked ? treeWidth : '100%', opacity: focused ? 0 : 1 }}
+        transition={spring}
+      >
         <KnowledgeTree root={root} focusId={focusId} onSelect={select} compact={panelOpen}
           view={view}
           onViewChange={changeView}
@@ -85,8 +133,10 @@ export function LearningWorkspace({ root }: { root: TreeNode }) {
       <LearningPanel
         open={panelOpen}
         trail={trail}
-        dockedLeft={narrow ? undefined : treeWidth + PANEL_GAP}
-        onClose={() => setPanelOpen(false)}
+        dockedLeft={narrow ? undefined : focused ? 0 : treeWidth + PANEL_GAP}
+        focusMode={focused}
+        onFocusModeChange={onFocusModeChange}
+        onClose={closePanel}
         onNavigate={select}
       />
     </div>

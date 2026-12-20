@@ -5,6 +5,7 @@ import { useTopicText } from '../../content'
 import { spring } from '../../lib/motion'
 import { TopicIcon } from '../TopicIcon/TopicIcon'
 import type { PlacedNode } from './layout'
+import { useTopicProgress } from './useTopicProgress'
 import './NodeCard.css'
 
 interface Props {
@@ -21,6 +22,7 @@ interface Props {
 export function NodeCard({ item, onSelect, onHover, panelOpen, current, onTrail }: Props) {
   const { t } = useTranslation()
   const topic = useTopicText()
+  const progress = useTopicProgress()(item.node)
   const { node, role, branch, x, y, width, height } = item
   const count = node.children?.length ?? 0
   const titleRef = useRef<HTMLSpanElement>(null)
@@ -39,7 +41,7 @@ export function NodeCard({ item, onSelect, onHover, panelOpen, current, onTrail 
   return (
     <motion.button
       type="button"
-      className={`topic-card role-${role} branch-${branch}${current ? ' is-current' : ''}${onTrail ? ' is-trail' : ''}`}
+      className={`topic-card role-${role} branch-${branch}${current ? ' is-current' : ''}${onTrail ? ' is-trail' : ''}${progress.learned ? ' is-learned' : ''}`}
       // Geometry comes from the layout and is applied by motion, never by a style prop.
       // Width/height animate for real (not scaled), so text never stretches while a card changes role.
       initial={{ opacity: 0, scale: 0.94, x: x - 28, y, width, height }}
@@ -59,9 +61,10 @@ export function NodeCard({ item, onSelect, onHover, panelOpen, current, onTrail 
       <TopicIcon id={node.id} />
       <span className="topic-text">
         <span ref={titleRef} className="topic-title">{topic.title(node.id)}</span>
-        <span className="topic-meta">{count ? t('tree.subtopics', { count }) : t('tree.leaf')}</span>
+        <span className="topic-meta">{progress.meta}</span>
         <span className="topic-desc">{topic.description(node.id)}</span>
       </span>
+      {progress.learned && <span className="learned-badge" aria-hidden="true">✓</span>}
       {role === 'child' && count > 0 && <span className="topic-chevron" aria-hidden="true" />}
     </motion.button>
   )

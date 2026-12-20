@@ -13,11 +13,14 @@ interface Props {
    * slides/fades in, so its text never reflows while the tree shrinks. Undefined = drawer mode (narrow screens).
    */
   dockedLeft?: number
+  /** Only the lesson is shown: as a drawer it covers the whole screen. */
+  focusMode: boolean
+  onFocusModeChange: (focusMode: boolean) => void
   onClose: () => void
   onNavigate: (id: string) => void
 }
 
-export function LearningPanel({ open, trail, dockedLeft, onClose, onNavigate }: Props) {
+export function LearningPanel({ open, trail, dockedLeft, focusMode, onFocusModeChange, onClose, onNavigate }: Props) {
   const topic = useTopicText()
   const current = trail[trail.length - 1]
   const geometry = dockedLeft === undefined ? {} : { left: dockedLeft }
@@ -26,7 +29,7 @@ export function LearningPanel({ open, trail, dockedLeft, onClose, onNavigate }: 
       {open && (
         <motion.aside
           key="learning-panel"
-          className="learning-panel"
+          className={`learning-panel${focusMode ? ' is-focus' : ''}`}
           aria-label={topic.title(current.id)}
           initial={{ opacity: 0, x: 48, ...geometry }}
           animate={{ opacity: 1, x: 0, ...geometry }}
@@ -44,7 +47,13 @@ export function LearningPanel({ open, trail, dockedLeft, onClose, onNavigate }: 
                 exit={{ opacity: 0, y: -8 }}
                 transition={{ duration: 0.18 }}
               >
-                <TopicDetails trail={trail} onClose={onClose} onNavigate={onNavigate} />
+                <TopicDetails
+                  trail={trail}
+                  focusMode={focusMode}
+                  onFocusModeChange={onFocusModeChange}
+                  onClose={onClose}
+                  onNavigate={onNavigate}
+                />
               </motion.div>
             </AnimatePresence>
           </div>
@@ -53,3 +62,4 @@ export function LearningPanel({ open, trail, dockedLeft, onClose, onNavigate }: 
     </AnimatePresence>
   )
 }
+
