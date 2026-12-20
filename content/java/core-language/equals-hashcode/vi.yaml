@@ -1,111 +1,121 @@
 # Vietnamese text. Format: content/schema/lesson.schema.json
 title: equals và hashCode
-description: Hợp đồng mà các collection dựa trên hash phụ thuộc vào.
-reminder: "`equals` định nghĩa khi nào hai đối tượng giống nhau về logic; `hashCode` phải cho các đối tượng bằng nhau cùng một con số. Hãy override cả hai cùng lúc, từ cùng các trường, nếu không `HashMap` và `HashSet` sẽ không tìm thấy đối tượng của bạn."
+description: Các quy tắc mà HashMap và HashSet dựa vào để lưu và tìm đối tượng.
+reminder: "`equals` xác định khi nào hai đối tượng được xem là bằng nhau về nội dung. Nếu hai đối tượng bằng nhau theo `equals`, chúng phải có cùng `hashCode`. Vì vậy, hãy override cả hai và sử dụng cùng các trường; nếu không, `HashMap` và `HashSet` có thể không tìm thấy đối tượng."
+
 explanation:
-  intro: "`Object.equals` so sánh danh tính (`this == obj`), và `Object.hashCode` trả về một số dựa trên danh tính. Các lớp giá trị override cả hai để hai đối tượng cùng nội dung được coi là bằng nhau."
+  intro: "Mặc định, `Object.equals` kiểm tra hai biến có cùng trỏ đến một đối tượng hay không (`this == obj`). `Object.hashCode` cũng trả về một giá trị dựa trên danh tính của đối tượng. Với những lớp biểu diễn giá trị, ta thường muốn hai đối tượng có cùng nội dung được xem là bằng nhau, nên cần override cả hai phương thức."
+
   details:
-    - "Hợp đồng của `equals` trong Javadoc của `Object`, với tham chiếu khác null: phản xạ (`x.equals(x)`), đối xứng (`x.equals(y)` khi và chỉ khi `y.equals(x)`), bắc cầu, nhất quán (cùng kết quả khi thông tin được so sánh không đổi), và `x.equals(null)` là false."
-    - "Hợp đồng của `hashCode`: phải trả về cùng giá trị qua nhiều lần gọi khi thông tin mà `equals` dùng không đổi; các đối tượng bằng nhau phải có hash code bằng nhau; các đối tượng khác nhau có thể trùng hash code, dù giá trị khác nhau giúp bảng băm chạy nhanh hơn."
-    - "Collection dựa trên hash kiểm tra hash trước và chỉ gọi `equals` với các entry có hash khớp. Đó là lý do lớp override `equals` mà không override `hashCode` sẽ làm hỏng `HashMap` và `HashSet`."
-    - "`==` so sánh tham chiếu với đối tượng (và giá trị với kiểu nguyên thủy). Nó đúng cho enum và kiểm tra danh tính, nhưng sai khi so sánh nội dung chuỗi, số dạng boxed hay các đối tượng giá trị khác."
+    - "Hợp đồng của `equals` được quy định trong Javadoc của `Object`. Khi so sánh các tham chiếu khác null, phương thức này phải tuân theo các quy tắc: một đối tượng luôn bằng chính nó (phản xạ); nếu `x` bằng `y` thì `y` cũng phải bằng `x` (đối xứng); nếu `x` bằng `y` và `y` bằng `z` thì `x` cũng phải bằng `z` (bắc cầu); kết quả phải nhất quán khi dữ liệu được đem ra so sánh không thay đổi; và so sánh với `null` luôn trả về `false`."
+    - "`hashCode` trả về một số nguyên để các collection dựa trên hash như `HashMap` và `HashSet` có thể tìm vị trí lưu trữ đối tượng. Nếu gọi nhiều lần mà các thông tin dùng trong `equals` không thay đổi, kết quả `hashCode` cũng phải giữ nguyên. Quan trọng nhất: nếu hai đối tượng bằng nhau theo `equals`, chúng bắt buộc phải có cùng hash code. Chiều ngược lại không bắt buộc: hai đối tượng khác nhau vẫn có thể có cùng hash code."
+    - "Khi thêm hoặc tìm một đối tượng trong `HashMap` hay `HashSet`, collection dùng `hashCode` trước để xác định khu vực cần kiểm tra. Sau đó, nó mới dùng `equals` để xác định đối tượng có thực sự bằng nhau hay không. Vì vậy, nếu chỉ override `equals` mà không override `hashCode`, hai đối tượng có cùng nội dung vẫn có thể được đưa đến hai khu vực khác nhau. Collection có thể không gọi `equals` để so sánh chúng, dẫn đến việc không nhận ra hai đối tượng đó bằng nhau."
+    - "Toán tử `==` so sánh giá trị nếu dùng với kiểu nguyên thủy; còn với đối tượng, nó kiểm tra hai biến có cùng tham chiếu đến một đối tượng hay không. Vì thế, `==` phù hợp khi cần kiểm tra danh tính đối tượng hoặc so sánh enum. Nhưng khi muốn so sánh nội dung của chuỗi, số kiểu wrapper như `Integer`, hay các đối tượng biểu diễn giá trị khác, hãy dùng `equals`."
+
   rules:
-    - "Dùng cùng các trường trong `equals` và `hashCode`. Trường không dùng trong `equals` thì không được dùng trong `hashCode`."
-    - "`equals` nhận tham số kiểu `Object`. Khai báo `equals(Money other)` là overload chứ không phải override; `@Override` sẽ bắt lỗi này khi biên dịch."
-    - Ưu tiên các trường bất biến cho phép so sánh bằng, để hash code không thể đổi khi đối tượng đang nằm trong collection.
-    - "Dùng `Objects.equals` cho trường có thể null, `Objects.hash` hoặc `31 * h + ...` cho hash, và `Arrays.equals`/`Arrays.hashCode` cho trường mảng."
+    - "Dùng cùng các trường để so sánh trong cả `equals` và `hashCode`. Nếu một trường không được dùng trong `equals`, cũng không được dùng trường đó trong `hashCode`."
+    - "`equals` phải nhận tham số kiểu `Object`. Nếu khai báo `equals(Money other)`, bạn chỉ đang tạo một overload mới chứ không override phương thức của `Object`. Dùng `@Override` để trình biên dịch phát hiện lỗi này."
+    - "Ưu tiên dùng các trường không thay đổi sau khi tạo đối tượng để xác định tính bằng nhau. Nhờ vậy, `hashCode` không bị thay đổi trong lúc đối tượng đang nằm trong collection."
+    - "Dùng `Objects.equals` khi trường có thể là `null`; dùng `Objects.hash` hoặc cách kết hợp như `31 * h + ...` để tính hash code; với trường là mảng, dùng `Arrays.equals` và `Arrays.hashCode`."
+
   takeaways:
-    - "Record tự sinh `equals` và `hashCode` đúng từ các thành phần; hãy dùng chúng cho đối tượng giá trị."
-    - Cẩn thận với phép so sánh bằng trong cây kế thừa; đây là nguồn lỗi phá vỡ tính đối xứng rất phổ biến.
-    - "Với entity JPA, đừng dựa `hashCode` vào id tự sinh vốn là null trước khi lưu."
-  note: "Sự nhất quán giữa `compareTo` và `equals` được khuyến nghị nhưng không bắt buộc. Khi chúng không khớp, như với `BigDecimal`, `TreeSet` và `HashSet` cư xử khác nhau với cùng các phần tử."
+    - "Record tự động tạo `equals` và `hashCode` dựa trên tất cả các thành phần của record. Đây là lựa chọn tiện lợi cho các lớp biểu diễn giá trị."
+    - "Cẩn thận khi định nghĩa phép so sánh bằng giữa lớp cha và lớp con, vì đây là nơi rất dễ làm mất tính đối xứng của `equals`."
+    - "Với entity JPA, không nên dùng id tự sinh làm cơ sở duy nhất cho `hashCode` nếu id vẫn là `null` trước khi lưu."
+
+  note: "Nên để `compareTo` và `equals` nhất quán với nhau, nhưng Java không bắt buộc điều đó. Nếu hai cách so sánh này cho kết quả khác nhau, như trường hợp `BigDecimal`, `TreeSet` và `HashSet` có thể xử lý cùng các phần tử theo cách khác nhau."
+
 examples:
-  - title: Một lớp giá trị đúng chuẩn
-    description: Pattern matching với `instanceof` kiểm tra kiểu và null trong một bước.
+  - title: Một lớp biểu diễn giá trị đúng cách
+    description: "Pattern matching với `instanceof` kiểm tra kiểu và loại trừ `null` trong cùng một bước."
     code: manual
-  - title: Record làm thay bạn
-    description: "`equals` và `hashCode` của record bao gồm mọi thành phần."
+  - title: Record tự tạo các phương thức này
+    description: "`equals` và `hashCode` của record tự động xét tất cả các thành phần."
     code: recordEquals
-  - title: == và equals
-    description: So sánh danh tính và so sánh nội dung, kể cả bộ đệm `Integer` và mảng.
+  - title: So sánh `==` và `equals`
+    description: "Phân biệt kiểm tra cùng đối tượng với so sánh nội dung, bao gồm cả bộ nhớ đệm `Integer` và mảng."
     code: identity
+
 pitfalls:
-  - title: Override equals mà không override hashCode
-    why: Các đối tượng bằng nhau có identity hash code khác nhau, rơi vào các bucket khác nhau, và collection không bao giờ so sánh chúng bằng `equals`.
-    fix: Luôn override cả hai, từ cùng các trường, hoặc dùng record.
+  - title: Override equals nhưng quên hashCode
+    why: "Hai đối tượng bằng nhau có thể nhận hash code dựa trên danh tính khác nhau, nên rơi vào các bucket khác nhau. Collection sẽ không tìm đến chúng để gọi `equals` và so sánh."
+    fix: "Luôn override cả hai phương thức và dùng cùng các trường, hoặc sử dụng record."
     code: missingHashCode
-  - title: Phá vỡ tính đối xứng ở lớp con
-    why: Lớp con thêm trường và kiểm tra `instanceof` theo kiểu của chính nó khiến `p.equals(cp)` là true nhưng `cp.equals(p)` là false. Collection khi đó hoạt động khó đoán tùy vào đối tượng nào được hỏi.
-    fix: Ưu tiên composition (một `ColorPoint` chứa một `Point`), đặt lớp giá trị là `final`, hoặc so sánh bằng `getClass()` khi lớp con không bao giờ được bằng lớp cha.
+  - title: Làm mất tính đối xứng khi override trong lớp con
+    why: "Giả sử lớp con thêm một trường và dùng `instanceof` để kiểm tra kiểu của chính nó. Khi đó, `p.equals(cp)` có thể trả về `true`, nhưng `cp.equals(p)` lại trả về `false`. Kết quả của collection có thể khác nhau tùy đối tượng nào được dùng để thực hiện phép so sánh."
+    fix: "Ưu tiên composition, ví dụ `ColorPoint` chứa một đối tượng `Point`; hoặc đặt lớp biểu diễn giá trị là `final`. Nếu lớp con không bao giờ được xem là bằng lớp cha, có thể dùng `getClass()` để kiểm tra kiểu."
     code: symmetry
-  - title: Cho rằng compareTo và equals luôn khớp nhau
-    why: "`BigDecimal(\"2.0\")` và `BigDecimal(\"2.00\")` không `equals` (khác scale) nhưng `compareTo` trả về 0, nên `HashSet` giữ cả hai còn `TreeSet` chỉ giữ một."
-    fix: Chuẩn hóa giá trị trước (ví dụ `stripTrailingZeros()`), hoặc chọn collection khớp với kiểu so sánh bằng bạn cần.
+  - title: Nghĩ rằng compareTo và equals luôn cho cùng kết quả
+    why: "`BigDecimal(\"2.0\")` và `BigDecimal(\"2.00\")` không bằng nhau theo `equals` vì scale khác nhau, nhưng `compareTo` trả về `0` vì giá trị số bằng nhau. Do đó, `HashSet` giữ cả hai phần tử, còn `TreeSet` chỉ giữ một."
+    fix: "Chuẩn hóa giá trị trước khi so sánh, chẳng hạn dùng `stripTrailingZeros()`, hoặc chọn collection phù hợp với cách xác định hai phần tử bằng nhau mà bạn cần."
     code: bigDecimal
+
 useCases:
-  - title: Đối tượng giá trị làm key của map
-    scenario: Một service tính giá cache kết quả trong `Map<Money, Rate>` hoặc loại bỏ request trùng trong `Set<RequestKey>`.
-    why: Với `equals` và `hashCode` đúng, hai key được tạo riêng nhưng cùng nội dung sẽ tìm đến cùng một entry.
+  - title: Dùng đối tượng giá trị làm key của map
+    scenario: "Một service tính giá lưu kết quả trong `Map<Money, Rate>`, hoặc dùng `Set<RequestKey>` để loại bỏ các request trùng nhau."
+    why: "Khi `equals` và `hashCode` được cài đặt đúng, hai key được tạo thành hai đối tượng riêng biệt nhưng có cùng nội dung vẫn có thể tìm đến cùng một entry trong map."
     code: manual
-  - title: Loại bỏ phần tử trùng
-    scenario: Một job import nhận cùng một khách hàng nhiều lần và chỉ được giữ một.
-    why: "`new HashSet<>(list)` hay `stream().distinct()` dựa vào `equals` và `hashCode` để nhận ra phần tử trùng."
+  - title: Loại bỏ phần tử trùng lặp
+    scenario: "Một job import nhận cùng thông tin khách hàng nhiều lần nhưng chỉ muốn giữ lại một phần tử."
+    why: "`new HashSet<>(list)` và `stream().distinct()` đều dựa vào `equals` và `hashCode` để nhận biết các phần tử trùng nhau."
+
 questions:
   common:
     - question: Hợp đồng giữa `equals` và `hashCode` là gì?
       answer:
-        - "Nếu `a.equals(b)` là true thì `a.hashCode() == b.hashCode()` phải là true."
-        - "Nếu hash code bằng nhau, các đối tượng vẫn có thể khác nhau (va chạm được phép)."
-        - "`hashCode` phải giữ nguyên qua các lần gọi khi các trường mà `equals` dùng không đổi."
-        - "Bản thân `equals` phải phản xạ, đối xứng, bắc cầu, nhất quán, và trả về false với null."
-    - question: Điều gì xảy ra nếu override `equals` mà không override `hashCode`?
+        - "Nếu `a.equals(b)` trả về `true`, thì `a.hashCode() == b.hashCode()` cũng bắt buộc phải là `true`."
+        - "Nếu hai đối tượng có cùng hash code, chúng vẫn có thể khác nhau. Đây là trường hợp va chạm hash (hash collision), và Java cho phép điều đó."
+        - "`hashCode` phải giữ nguyên qua các lần gọi nếu những trường được dùng trong `equals` không thay đổi."
+        - "Bản thân `equals` phải tuân theo các tính chất phản xạ, đối xứng, bắc cầu, nhất quán và phải trả về `false` khi so sánh với `null`."
+    - question: Điều gì xảy ra nếu override `equals` nhưng không override `hashCode`?
       answer:
-        - "`hashCode` quay về `Object.hashCode`, vốn dựa trên danh tính, nên hai đối tượng bằng nhau gần như luôn có hash code khác nhau."
-        - "`HashSet.add` lưu cả hai như hai phần tử khác nhau, và `HashMap.get` với key bằng nhau trả về `null`, vì việc tra cứu đi tới bucket khác và không bao giờ gọi `equals`."
-        - Collection sắp xếp hay dựa trên danh sách không bị ảnh hưởng, nên lỗi này dễ lọt qua test.
+        - "`hashCode` sẽ dùng lại cách triển khai của `Object.hashCode`, vốn dựa trên danh tính đối tượng. Vì vậy, hai đối tượng có cùng nội dung gần như luôn có hash code khác nhau."
+        - "`HashSet.add` có thể lưu cả hai như hai phần tử riêng biệt. Tương tự, `HashMap.get` có thể trả về `null` khi tìm bằng một key có nội dung bằng key đã lưu, vì phép tìm kiếm đi đến bucket khác và không gọi `equals` để so sánh."
+        - "Các collection dựa trên thứ tự sắp xếp hoặc danh sách không bị ảnh hưởng theo cách này. Vì vậy, lỗi có thể không xuất hiện trong những bài kiểm thử chỉ dùng list hoặc collection có sắp xếp."
       code: missingHashCode
-    - question: Khác nhau giữa `==` và `equals`?
+    - question: "`==` và `equals` khác nhau như thế nào?"
       answer:
-        - "`==` so sánh giá trị với kiểu nguyên thủy, còn với đối tượng thì so sánh tham chiếu: hai biến có trỏ tới cùng một đối tượng hay không."
-        - "`equals` so sánh bằng nhau về logic theo định nghĩa của lớp; mặc định nó giống `==`."
-        - "Bẫy kinh điển: `new String(\"a\") == new String(\"a\")` là false; các giá trị `Integer` từ -128 đến 127 được `Integer.valueOf` cache, nên `==` tình cờ đúng với chúng và sai với số lớn hơn."
+        - "`==` so sánh giá trị của kiểu nguyên thủy. Với đối tượng, nó kiểm tra hai biến có cùng tham chiếu đến một đối tượng hay không."
+        - "`equals` so sánh hai đối tượng có bằng nhau về mặt logic hay không, theo cách lớp đó định nghĩa. Mặc định, `equals` của `Object` cũng chỉ kiểm tra danh tính giống `==`."
+        - "Ví dụ dễ nhầm: `new String(\"a\") == new String(\"a\")` trả về `false` vì đây là hai đối tượng khác nhau. Riêng các giá trị `Integer` từ -128 đến 127 được `Integer.valueOf` lưu trong cache, nên so sánh bằng `==` có thể tình cờ trả về `true`; với các giá trị lớn hơn thì không nên dựa vào hành vi này."
       code: identity
-    - question: Viết `equals` và `hashCode` tốt bằng tay như thế nào?
+    - question: Làm thế nào để tự viết `equals` và `hashCode` đúng cách?
       answer:
-        - "Trong `equals`: trả về true nếu `this == o`, trả về false nếu `o` không đúng kiểu (`instanceof` hoặc `getClass()`, cả hai đều xử lý null), rồi so sánh các trường quan trọng: `==` cho kiểu nguyên thủy (`Double.compare` cho số thực), `Objects.equals` cho đối tượng."
-        - "Trong `hashCode`: kết hợp đúng các trường đó, ví dụ `Objects.hash(a, b)` hoặc `31 * Long.hashCode(a) + b.hashCode()`."
-        - Đánh dấu cả hai bằng `@Override`. Trong Java hiện đại, record thường là câu trả lời đúng và đơn giản nhất.
+        - "Trong `equals`: trả về `true` ngay nếu `this == o`; trả về `false` nếu `o` không đúng kiểu (`instanceof` hoặc `getClass()` đều xử lý được trường hợp `null`); sau đó so sánh các trường quan trọng. Dùng `==` cho kiểu nguyên thủy, `Double.compare` cho số thực và `Objects.equals` cho các trường là đối tượng."
+        - "Trong `hashCode`: kết hợp chính những trường đã dùng trong `equals`. Có thể dùng `Objects.hash(a, b)` hoặc tự kết hợp, ví dụ `31 * Long.hashCode(a) + b.hashCode()`."
+        - "Đánh dấu cả hai phương thức bằng `@Override`. Với Java hiện đại, dùng record thường là cách đơn giản nhất để có hai phương thức này đúng chuẩn."
       code: manual
-    - question: "`equals` nên dùng `instanceof` hay `getClass()`?"
+    - question: Nên dùng `instanceof` hay `getClass()` trong `equals`?
       answer:
-        - "`getClass() != o.getClass()` khiến đối tượng của lớp con không bao giờ bằng lớp cha, giữ được tính đối xứng nhưng vi phạm nguyên lý thay thế Liskov: một thể hiện lớp con có cùng trạng thái lại không bằng."
-        - "`instanceof` cho phép lớp con bằng lớp cha, nhưng chỉ an toàn khi lớp con không thêm trạng thái vào phép so sánh bằng. Nếu không, tính đối xứng bị phá."
-        - "Câu trả lời phổ biến: dùng `instanceof` và đặt lớp là `final` (hoặc `equals` là final), đúng như record và nhiều lớp giá trị của JDK thực tế đang làm."
+        - "`getClass() != o.getClass()` nghĩa là đối tượng thuộc lớp con sẽ không bao giờ được xem là bằng đối tượng thuộc lớp cha. Cách này giữ được tính đối xứng, nhưng có thể đi ngược nguyên lý thay thế Liskov: một đối tượng lớp con có cùng trạng thái vẫn không được xem là bằng đối tượng lớp cha."
+        - "`instanceof` cho phép đối tượng lớp con được so sánh bằng với đối tượng lớp cha. Tuy nhiên, cách này chỉ an toàn khi lớp con không thêm trường mới vào phép so sánh. Nếu lớp con thêm trạng thái riêng, tính đối xứng có thể bị phá vỡ."
+        - "Một cách thường dùng là kết hợp `instanceof` với việc khai báo lớp là `final` (hoặc khai báo `equals` là `final`). Khi đó, không có lớp con nào có thể thay đổi cách xác định tính bằng nhau. Record và nhiều lớp biểu diễn giá trị trong JDK cũng áp dụng ý tưởng này."
       code: symmetry
+
   deep:
     - question: "`Object.hashCode()` mặc định có phải là địa chỉ bộ nhớ của đối tượng không?"
       answer:
-        - "Không nhất thiết. Javadoc cũ nói nó thường được suy ra từ địa chỉ, nhưng chưa bao giờ bắt buộc, và Javadoc mới đã bỏ nhận xét đó. Giá trị dựa trên danh tính và phải giữ nguyên suốt vòng đời đối tượng, dù garbage collector di chuyển đối tượng."
-        - "HotSpot tạo identity hash code ở lần đầu cần đến (mặc định là một số giả ngẫu nhiên theo từng thread) và lưu nó trong header của đối tượng. [verify: chế độ hashCode mặc định của HotSpot, nếu muốn trích dẫn chính xác thuật toán]"
-        - "`System.identityHashCode(obj)` trả về giá trị đó kể cả khi lớp đã override `hashCode`."
-    - question: Vì sao `HashSet` và `TreeSet` cho kết quả khác nhau với `BigDecimal("2.0")` và `BigDecimal("2.00")`?
+        - "Không nhất thiết. Javadoc cũ nói giá trị này thường được tạo dựa trên địa chỉ bộ nhớ, nhưng Java chưa bao giờ bắt buộc như vậy và Javadoc mới cũng đã bỏ nhận xét đó. Đây là giá trị dựa trên danh tính của đối tượng và phải giữ nguyên trong suốt vòng đời của đối tượng, kể cả khi garbage collector di chuyển đối tượng sang vị trí khác trong bộ nhớ."
+        - "HotSpot tạo identity hash code khi lần đầu cần đến. Theo cấu hình mặc định, giá trị này là một số giả ngẫu nhiên được tạo theo từng thread và được lưu trong object header. [Cần kiểm chứng chế độ hashCode mặc định của HotSpot nếu muốn trích dẫn chính xác thuật toán.]"
+        - "`System.identityHashCode(obj)` trả về hash code dựa trên danh tính của đối tượng, kể cả khi lớp đó đã override phương thức `hashCode`."
+    - question: Vì sao `HashSet` và `TreeSet` cho kết quả khác nhau với `BigDecimal(\"2.0\")` và `BigDecimal(\"2.00\")`?
       answer:
-        - "`BigDecimal.equals` so sánh giá trị và scale, nên chúng không bằng nhau; `compareTo` chỉ so sánh giá trị số, nên trả về 0."
-        - "`HashSet` dùng `hashCode`/`equals` và giữ cả hai. `TreeSet` dùng `compareTo` và chỉ giữ một."
-        - "Javadoc của `Comparable` gọi đây là \"không nhất quán với equals\": được phép, nhưng khi đó collection sắp xếp vi phạm hợp đồng chung của `Set`, vốn được định nghĩa theo `equals`."
+        - "`BigDecimal.equals` so sánh cả giá trị và scale (số chữ số ở phần thập phân). Vì vậy, `2.0` và `2.00` không bằng nhau theo `equals`. Trong khi đó, `compareTo` chỉ so sánh giá trị số nên trả về `0`."
+        - "`HashSet` dùng `hashCode` và `equals`, nên giữ lại cả hai phần tử. `TreeSet` dùng `compareTo`; khi kết quả là `0`, nó xem hai phần tử là trùng nhau và chỉ giữ một."
+        - "Javadoc của `Comparable` gọi trường hợp này là không nhất quán với `equals` (inconsistent with equals). Java cho phép điều đó, nhưng collection có sắp xếp như `TreeSet` khi ấy không tuân theo cách định nghĩa tính duy nhất của `Set`, vốn dựa trên `equals`."
       code: bigDecimal
     - question: Vì sao `Double.equals` và `==` cho kết quả khác nhau với `NaN` và `-0.0`?
       answer:
-        - "`==` theo chuẩn IEEE 754: `NaN == NaN` là false và `0.0 == -0.0` là true."
-        - "`Double.equals` so sánh dãy bit từ `doubleToLongBits`: `Double.valueOf(NaN).equals(NaN)` là true và `Double.valueOf(0.0).equals(-0.0)` là false."
-        - "Nhờ vậy `equals` có tính phản xạ, điều mà collection dạng hash yêu cầu: nếu không, key `NaN` sẽ không bao giờ tìm lại được. Khi viết `equals` có trường double, hãy dùng `Double.compare`, không dùng `==`."
-    - question: Vì sao một trường bị đổi sau khi khởi tạo có thể làm hỏng `HashSet`, dù `equals` và `hashCode` đều đúng?
+        - "`==` tuân theo chuẩn IEEE 754: `NaN == NaN` là `false`, còn `0.0 == -0.0` là `true`."
+        - "`Double.equals` so sánh biểu diễn bit thông qua `doubleToLongBits`. Vì vậy, `Double.valueOf(NaN).equals(NaN)` trả về `true`, còn `Double.valueOf(0.0).equals(-0.0)` trả về `false`."
+        - "Cách làm này giúp `equals` có tính phản xạ: một đối tượng luôn bằng chính nó. Đây là điều collection dựa trên hash cần có; nếu không, một key có giá trị `NaN` có thể không tìm lại được chính nó. Khi viết `equals` cho lớp có trường kiểu `double`, hãy dùng `Double.compare` thay vì `==`."
+    - question: Vì sao thay đổi một trường sau khi tạo đối tượng có thể làm hỏng `HashSet`, dù `equals` và `hashCode` đều được viết đúng?
       answer:
-        - Phần tử nằm trong bucket được tính từ hash lúc chèn.
-        - "Sau khi trường thay đổi, `contains` và `remove` tính hash mới và tìm ở bucket khác nên thất bại; phần tử vẫn ở trong set nhưng không thể tìm thấy hay xóa."
-        - "Hợp đồng chỉ yêu cầu hash code ổn định khi thông tin được so sánh không đổi. Giữ key bất biến là quy tắc thực tế."
-    - question: "`String.hashCode()` hoạt động thế nào, và vì sao hệ số là 31?"
+        - "Khi thêm một phần tử vào `HashSet`, collection tính hash code tại thời điểm đó và dùng kết quả để xác định bucket lưu phần tử."
+        - "Nếu trường được dùng trong `equals` và `hashCode` thay đổi sau đó, hash code mới có thể khác hash code cũ. Khi gọi `contains` hoặc `remove`, `HashSet` tính hash mới và tìm ở bucket khác. Vì vậy, nó có thể không tìm thấy phần tử, dù phần tử đó vẫn đang nằm bên trong set."
+        - "Hợp đồng chỉ yêu cầu hash code ổn định khi các thông tin dùng để so sánh không thay đổi. Vì thế, trong thực tế nên giữ các key bất biến, nghĩa là không thay đổi những trường quyết định tính bằng nhau sau khi tạo đối tượng."
+    - question: "`String.hashCode()` hoạt động như thế nào, và vì sao dùng hệ số 31?"
       answer:
-        - "Nó tính `s[0]*31^(n-1) + s[1]*31^(n-2) + ... + s[n-1]` với tràn số `int`, đúng như Javadoc mô tả. Kết quả được cache trong đối tượng `String`, vì chuỗi là bất biến."
-        - "31 là số nguyên tố lẻ, nên phép nhân không làm mất thông tin như nhân với số chẵn (vốn là phép dịch bit), và `31 * i` có thể tính bằng `(i << 5) - i`."
-        - "Các chuỗi khác nhau vẫn có thể va chạm, ví dụ `\"Aa\"` và `\"BB\"` đều có hash 2112."
+        - "`String.hashCode()` tính kết quả theo công thức `s[0]*31^(n-1) + s[1]*31^(n-2) + ... + s[n-1]`, với phép tràn số kiểu `int`, đúng như Javadoc mô tả. Kết quả được lưu lại trong đối tượng `String` để dùng cho những lần gọi sau. Điều này an toàn vì `String` là bất biến, nội dung của nó không thể thay đổi."
+        - "31 là một số nguyên tố lẻ. Ngoài ra, phép nhân `31 * i` có thể được tính nhanh bằng `(i << 5) - i`, tức là dịch bit sang trái 5 vị trí rồi trừ đi giá trị ban đầu."
+        - "Dù vậy, hai chuỗi khác nhau vẫn có thể có cùng hash code. Ví dụ, `\"Aa\"` và `\"BB\"` đều có hash code bằng `2112`. Trường hợp này gọi là hash collision."

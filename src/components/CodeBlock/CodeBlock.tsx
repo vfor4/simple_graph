@@ -5,7 +5,7 @@ import { RichText } from '../RichText/RichText'
 import { highlightJava } from './highlightJava'
 import './CodeBlock.css'
 
-const LINE_HEIGHT = 20
+const LINE_HEIGHT = 22
 const PADDING_TOP = 12
 
 interface Props {
