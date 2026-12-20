@@ -1,11 +1,11 @@
 .theme-menu { position: relative; }
 
 .theme-menu-button {
-  display: grid;
-  place-items: center;
-  width: 30px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
   height: 30px;
-  padding: 0;
+  padding: 0 8px 0 6px;
   border: 1px solid var(--border);
   border-radius: 10px;
   background: var(--surface);
@@ -18,7 +18,21 @@
 .theme-menu-button[aria-expanded='true'] { border-color: var(--border-accent); color: var(--accent-strong); }
 .theme-menu-button:focus-visible { outline: 2px solid var(--accent-bright); outline-offset: 1px; }
 
-.theme-icon { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.theme-menu-current { font: 600 12px var(--font-sans); color: var(--text); }
+.theme-menu-button:hover .theme-menu-current,
+.theme-menu-button[aria-expanded='true'] .theme-menu-current { color: var(--accent-strong); }
+
+.theme-menu-chevron { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; transition: transform .18s; }
+.theme-menu-button[aria-expanded='true'] .theme-menu-chevron { transform: rotate(180deg); }
+
+.theme-menu-button .theme-swatch { width: 16px; height: 16px; border-radius: 5px; }
+.theme-menu-button .theme-swatch-dot { width: 6px; height: 6px; }
+
+/* Narrow screens: swatch and chevron only. */
+@media (max-width: 700px) {
+  .theme-menu-current { display: none; }
+  .theme-menu-button { gap: 4px; padding: 0 6px; }
+}
 
 .theme-menu-list {
   position: absolute;

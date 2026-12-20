@@ -12,6 +12,13 @@
   },
   "theme": {
     "label": "Theme",
+    "short": {
+      "light": "Light",
+      "sepia": "Sepia",
+      "dark": "Dark",
+      "claude": "Claude",
+      "academic": "Academic"
+    },
     "name": {
       "light": "Light",
       "sepia": "Sepia (paper)",

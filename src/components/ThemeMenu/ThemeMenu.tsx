@@ -4,28 +4,16 @@ import { useTranslation } from 'react-i18next'
 import { THEMES, setTheme, useTheme, type Theme } from '../../lib/theme'
 import './ThemeMenu.css'
 
-function ThemeIcon({ theme }: { theme: Theme }) {
+/** A tiny page in the theme's own background with a dot of its accent. */
+function Swatch({ theme }: { theme: Theme }) {
   return (
-    <svg className="theme-icon" viewBox="0 0 16 16" aria-hidden="true">
-      {theme === 'light' ? (
-        <>
-          <circle cx="8" cy="8" r="3" />
-          <path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1.06 1.06M11.54 11.54l1.06 1.06M3.4 12.6l1.06-1.06M11.54 4.46l1.06-1.06" />
-        </>
-      ) : theme === 'sepia' ? (
-        <path d="M8 4.2C6.6 3.1 4.6 2.7 2 2.8v9.4c2.6-.1 4.6.3 6 1.4 1.4-1.1 3.4-1.5 6-1.4V2.8c-2.6-.1-4.6.3-6 1.4ZM8 4.2v9.4" />
-      ) : theme === 'academic' ? (
-        <path d="M1.5 6 8 3l6.5 3L8 9 1.5 6ZM4.2 7.3v3.4c1 .9 2.3 1.4 3.8 1.4s2.8-.5 3.8-1.4V7.3M14.5 6v4" />
-      ) : theme === 'dark' ? (
-        <path d="M13.5 9.6A5.6 5.6 0 0 1 6.4 2.5a5.6 5.6 0 1 0 7.1 7.1Z" />
-      ) : (
-        <path d="M8 1.8c.4 2.4 3.9 4 3.9 7.6A3.9 3.9 0 0 1 8 13.3a3.9 3.9 0 0 1-3.9-3.9c0-1.6.8-2.6 1.6-3.4.2 1.3.8 2 1.6 2.2C7 6.4 7.2 3.9 8 1.8Z" />
-      )}
-    </svg>
+    <span className={`theme-swatch theme-swatch--${theme}`} aria-hidden="true">
+      <span className="theme-swatch-dot" />
+    </span>
   )
 }
 
-/** Header button that opens a list of the themes; the current one is checked. */
+/** Header button (current theme's swatch, name and a chevron) that opens a list of the themes; the current one is checked. */
 export function ThemeMenu() {
   const { t } = useTranslation()
   const theme = useTheme()
@@ -83,12 +71,15 @@ export function ThemeMenu() {
         type="button"
         className="theme-menu-button"
         aria-label={`${label}: ${t(`theme.name.${theme}`)}`}
-        title={label}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
       >
-        <ThemeIcon theme={theme} />
+        <Swatch theme={theme} />
+        <span className="theme-menu-current">{t(`theme.short.${theme}`)}</span>
+        <svg className="theme-menu-chevron" viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M4.5 6.5 8 10l3.5-3.5" />
+        </svg>
       </button>
       <AnimatePresence>
         {open && (
@@ -115,9 +106,7 @@ export function ThemeMenu() {
                 className="theme-menu-item"
                 onClick={() => pick(value)}
               >
-                <span className={`theme-swatch theme-swatch--${value}`} aria-hidden="true">
-                  <span className="theme-swatch-dot" />
-                </span>
+                <Swatch theme={value} />
                 <span className="theme-menu-name">{t(`theme.name.${value}`)}</span>
                 <svg className="theme-menu-check" viewBox="0 0 16 16" aria-hidden="true">
                   <path d="M3.5 8.5l3 3 6-7" />

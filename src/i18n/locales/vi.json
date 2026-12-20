@@ -12,6 +12,13 @@
   },
   "theme": {
     "label": "Giao diện",
+    "short": {
+      "light": "Sáng",
+      "sepia": "Giấy",
+      "dark": "Tối",
+      "claude": "Claude",
+      "academic": "Học thuật"
+    },
     "name": {
       "light": "Sáng",
       "sepia": "Giấy (sepia)",
