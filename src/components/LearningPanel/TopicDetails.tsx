@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useTopicContent, useTopicText } from '../../content'
 import { leafIds, nextLesson, previousLesson, type TreeNode } from '../../content/tree'
+import { showLink, type DeepLink } from '../../lib/deepLink'
 import { isPlainKey } from '../../lib/keyboard'
 import { toggleLearned, useLearned } from '../../lib/learned'
 import { RichText } from '../RichText/RichText'
@@ -21,15 +22,28 @@ interface Props {
   onFocusModeChange: (focusMode: boolean) => void
   onClose: () => void
   onNavigate: (id: string) => void
+  /** A shared link into this lesson: the section to show first and the item to bring into view. */
+  target?: DeepLink
 }
 
-export function TopicDetails({ trail, focusMode, onFocusModeChange, onClose, onNavigate }: Props) {
+export function TopicDetails({ trail, focusMode, onFocusModeChange, onClose, onNavigate, target }: Props) {
   const { t } = useTranslation()
   const topic = useTopicText()
   const current = trail[trail.length - 1]
   const ancestors = trail.slice(0, -1)
   const { code, text, animation } = useTopicContent(current.id)
-  const [section, setSection] = useState<SectionId>('explanation')
+  const [section, setSection] = useState<SectionId>(target?.section ?? 'explanation')
+  // The linked item is shown once, on arrival: choosing another section forgets it.
+  const [targetItem, setTargetItem] = useState(target?.section ? target.item : undefined)
+  // The item named in the address bar: the linked one, then the question last opened.
+  const [urlItem, setUrlItem] = useState(targetItem)
+  const chooseSection = (id: SectionId) => {
+    setSection(id)
+    setTargetItem(undefined)
+    setUrlItem(undefined)
+  }
+  // Opening a question puts it in the address bar; closing it goes back to the section.
+  const questionToggled = (key: string, opened: boolean) => setUrlItem((item) => (opened ? key : item === key ? undefined : item))
   const [step, setStep] = useState(0)
   const learnedIds = useLearned()
   // Only leaves are marked; a parent's progress is counted from its leaves.
@@ -63,24 +77,30 @@ export function TopicDetails({ trail, focusMode, onFocusModeChange, onClose, onN
     },
     {
       id: 'examples',
-      body: text?.examples?.length ? <CodeExamplesSection examples={text.examples} code={code} highlight={highlight} /> : undefined,
+      body: text?.examples?.length ? (
+        <CodeExamplesSection examples={text.examples} code={code} highlight={highlight} targetItem={targetItem} />
+      ) : undefined,
     },
     {
       id: 'pitfalls',
-      body: text?.pitfalls?.length ? <PitfallsSection pitfalls={text.pitfalls} code={code} /> : undefined,
+      body: text?.pitfalls?.length ? <PitfallsSection pitfalls={text.pitfalls} code={code} targetItem={targetItem} /> : undefined,
     },
     {
       id: 'useCases',
-      body: text?.useCases?.length ? <UseCasesSection useCases={text.useCases} code={code} /> : undefined,
+      body: text?.useCases?.length ? <UseCasesSection useCases={text.useCases} code={code} targetItem={targetItem} /> : undefined,
     },
     {
       id: 'questions',
-      body: text?.questions?.common?.length || text?.questions?.deep?.length ? <QuestionsTab questions={text.questions!} code={code} /> : undefined,
+      body: text?.questions?.common?.length || text?.questions?.deep?.length ? (
+        <QuestionsTab questions={text.questions!} code={code} targetItem={targetItem} onToggle={questionToggled} />
+      ) : undefined,
     },
   ]
   const hasLesson = !!(text?.explanation || animation) || sections.slice(1, -1).some((s) => s.body)
-  const active = sections.find((s) => s.id === section) ?? sections[0]
+  // A link can name a section this lesson does not have: show the explanation instead.
+  const active = sections.find((s) => s.id === section && s.body) ?? sections[0]
   const tabs = sections.map(({ id, body }) => ({ id, disabled: !body }))
+  const sectionLink: DeepLink = { topicId: current.id, section: active.id === 'explanation' ? undefined : active.id }
 
   // Keys 1–5 switch sections, in tab order. A lesson that is fading out (switching topics) no longer listens.
   const present = useIsPresent()
@@ -90,11 +110,17 @@ export function TopicDetails({ trail, focusMode, onFocusModeChange, onClose, onN
       const tab = tabs[Number(event.key) - 1]
       if (!tab || tab.disabled || !isPlainKey(event)) return
       event.preventDefault()
-      setSection(tab.id)
+      chooseSection(tab.id)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   })
+
+  // The address bar follows the section shown and its item (linked, or the question last opened).
+  // A lesson that is fading out leaves it to the next one.
+  useEffect(() => {
+    if (present) showLink({ ...sectionLink, item: sectionLink.section && urlItem })
+  }, [present, sectionLink.topicId, sectionLink.section, urlItem])
 
   // A parent topic with no lesson of its own (e.g. Java) only groups its subtopics: show its header, no body.
   const overview = !!current.children?.length && !text?.reminder && !text?.questions && !hasLesson
@@ -148,7 +174,7 @@ export function TopicDetails({ trail, focusMode, onFocusModeChange, onClose, onN
           <SectionTabs
             tabs={tabs}
             value={active.id}
-            onChange={setSection}
+            onChange={chooseSection}
           />
           <AnimatePresence mode="wait" initial={false}>
             <motion.div

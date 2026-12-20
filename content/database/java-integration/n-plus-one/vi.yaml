@@ -1,98 +1,98 @@
-# Vietnamese text (English copy, to translate). Format: content/schema/lesson.schema.json
-title: The N+1 Query Problem
-description: "Why ORMs run one query per row when you walk associations, and how to load data in a fixed number of queries."
-reminder: "N+1 happens when one query loads N entities and then accessing a lazy association on each one runs another query, N times. Each query is fast; the total is slow. Fix it by loading what you need up front: `JOIN FETCH` or `@EntityGraph` for single associations, batch fetching for collections, or a DTO projection that selects exactly the columns the screen needs."
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: Vấn đề N+1 query
+description: "Vì sao ORM chạy một truy vấn cho mỗi dòng khi bạn duyệt qua các association, và cách nạp dữ liệu với số truy vấn cố định."
+reminder: "N+1 xảy ra khi một truy vấn nạp N entity, rồi việc truy cập một association lazy trên từng entity lại chạy thêm một truy vấn, N lần. Mỗi truy vấn thì nhanh; tổng cộng lại thì chậm. Sửa bằng cách nạp trước những gì bạn cần: `JOIN FETCH` hoặc `@EntityGraph` cho association đơn, batch fetching cho collection, hoặc DTO projection chỉ select đúng các cột mà màn hình cần."
 explanation:
-  intro: "JPA lets you navigate objects (`order.getCustomer().getName()`) as if they were in memory. With lazy associations, each first access is a hidden query. In a loop over a list, that becomes one query for the list plus one per element: the N+1 problem, the most common JPA performance bug."
+  intro: "JPA cho phép bạn đi qua các object (`order.getCustomer().getName()`) như thể chúng đã nằm trong bộ nhớ. Với association lazy, mỗi lần truy cập đầu tiên là một truy vấn ẩn. Trong vòng lặp trên một list, điều đó thành một truy vấn cho list cộng thêm một truy vấn cho mỗi phần tử: vấn đề N+1, lỗi hiệu năng JPA phổ biến nhất."
   details:
-    - "`@ManyToOne` and `@OneToOne` are eager by default in JPA, `@OneToMany` and `@ManyToMany` lazy. Eager is not the fix: an eager association is loaded for every query of that entity, and with JPQL queries it is still loaded with separate selects, so it creates N+1 everywhere instead of in one place. Make associations lazy and fetch on purpose."
-    - "`JOIN FETCH` in a JPQL query, or `@EntityGraph` on a repository method, loads an association in the same SQL statement with a join. It is ideal for to-one associations and for one collection."
-    - "Batch fetching (`@BatchSize` or `hibernate.default_batch_fetch_size`) keeps lazy loading but, when the first association is accessed, loads it for up to N entities at once with `WHERE id IN (...)`. It turns N+1 into 1 + N/batch size and works well for collections and with pagination."
-    - "DTO projections (`select new ...` in JPQL, interface projections, or `JdbcClient`) select only the needed columns and create no managed entities, so lazy loading cannot happen. They are the best choice for read-only screens and APIs."
-    - "Fetching collections has limits: paginating a query that fetch-joins a collection makes Hibernate page in memory, fetching two `List` collections at once fails with `MultipleBagFetchException`, and joining two collections multiplies rows."
+    - "Trong JPA, `@ManyToOne` và `@OneToOne` mặc định là eager, còn `@OneToMany` và `@ManyToMany` là lazy. Eager không phải cách sửa: association eager được nạp cho mọi truy vấn của entity đó, và với truy vấn JPQL nó vẫn được nạp bằng các câu select riêng, nên nó tạo ra N+1 ở khắp nơi thay vì chỉ ở một chỗ. Hãy để association là lazy và chủ động fetch khi cần."
+    - "`JOIN FETCH` trong truy vấn JPQL, hoặc `@EntityGraph` trên method của repository, nạp một association trong cùng câu SQL bằng join. Nó lý tưởng cho association to-one và cho một collection."
+    - "Batch fetching (`@BatchSize` hoặc `hibernate.default_batch_fetch_size`) vẫn giữ lazy loading nhưng, khi association đầu tiên được truy cập, nạp nó cho tối đa N entity cùng lúc bằng `WHERE id IN (...)`. Nó biến N+1 thành 1 + N/batch size và hoạt động tốt với collection lẫn phân trang."
+    - "DTO projection (`select new ...` trong JPQL, interface projection, hoặc `JdbcClient`) chỉ select các cột cần thiết và không tạo entity được quản lý nào, nên lazy loading không thể xảy ra. Đây là lựa chọn tốt nhất cho các màn hình và API chỉ đọc."
+    - "Fetch collection có giới hạn: phân trang một truy vấn fetch join collection khiến Hibernate phân trang trong bộ nhớ, fetch cùng lúc hai collection kiểu `List` sẽ lỗi `MultipleBagFetchException`, và join hai collection làm số dòng nhân lên."
   rules:
-    - "Make every association `LAZY`, including `@ManyToOne`, and decide per use case what to fetch."
-    - "Use `JOIN FETCH` or `@EntityGraph` for to-one associations needed by the caller."
-    - "Set `hibernate.default_batch_fetch_size` (for example 50) as a safety net for collections."
-    - "Use DTO projections for read-only lists."
+    - "Đặt mọi association là `LAZY`, kể cả `@ManyToOne`, và quyết định fetch gì theo từng use case."
+    - "Dùng `JOIN FETCH` hoặc `@EntityGraph` cho các association to-one mà bên gọi cần."
+    - "Đặt `hibernate.default_batch_fetch_size` (ví dụ 50) làm lưới an toàn cho collection."
+    - "Dùng DTO projection cho các danh sách chỉ đọc."
   takeaways:
-    - "Log SQL in development and count queries per request; N+1 is invisible in code and obvious in the log."
-    - "Assert query counts in tests for important endpoints."
-    - "Disable Open Session in View so lazy loading outside the service layer fails loudly instead of quietly running queries."
-  note: "N+1 is not limited to JPA: any code that runs a query inside a loop has the same shape, including calling a repository or a remote API per item. The fix is always the same idea: load by a set of ids in one call."
+    - "Ghi log SQL khi phát triển và đếm số truy vấn mỗi request; N+1 vô hình trong code nhưng hiện rõ trong log."
+    - "Assert số truy vấn trong test cho các endpoint quan trọng."
+    - "Tắt Open Session in View để lazy loading bên ngoài tầng service báo lỗi rõ ràng thay vì lặng lẽ chạy truy vấn."
+  note: "N+1 không chỉ có ở JPA: bất kỳ đoạn code nào chạy truy vấn bên trong vòng lặp đều có cùng dạng, kể cả gọi repository hoặc API remote cho từng phần tử. Cách sửa luôn cùng một ý tưởng: nạp theo một tập id trong một lần gọi."
 examples:
-  - title: N+1 in a service method
-    description: "One query for 50 orders, then one more per order for the customer and the lines."
+  - title: N+1 trong một method của service
+    description: "Một truy vấn cho 50 đơn hàng, rồi thêm một truy vấn cho mỗi đơn để lấy khách hàng và các dòng hàng."
     code: problem
-  - title: Four ways to fix it
-    description: "`JOIN FETCH`, `@EntityGraph`, batch fetching and a DTO projection."
+  - title: Bốn cách sửa
+    description: "`JOIN FETCH`, `@EntityGraph`, batch fetching và DTO projection."
     code: fetchJoin
-  - title: Detecting N+1
-    description: "SQL logging, Hibernate statistics, and query-count assertions in tests."
+  - title: Phát hiện N+1
+    description: "Ghi log SQL, thống kê của Hibernate, và assert số truy vấn trong test."
     code: detect
 pitfalls:
-  - title: Fetching a collection with pagination
-    why: "Hibernate cannot apply `LIMIT` to a join that multiplies rows, so it loads every matching row and pages in memory, which can exhaust memory on large tables."
-    fix: "Page the ids first and fetch the collection for those ids, or use batch fetching instead of a fetch join."
+  - title: Fetch collection kèm phân trang
+    why: "Hibernate không thể áp dụng `LIMIT` cho một join làm nhân số dòng, nên nó nạp mọi dòng khớp rồi phân trang trong bộ nhớ, có thể làm cạn bộ nhớ với bảng lớn."
+    fix: "Phân trang các id trước rồi fetch collection cho các id đó, hoặc dùng batch fetching thay cho fetch join."
     code: paginationTrap
-  - title: Switching to EAGER
-    why: "Eager associations are loaded on every query of the entity, often with extra selects, and cannot be turned off per query; they spread the cost everywhere."
-    fix: "Keep associations lazy and fetch explicitly per use case."
+  - title: Chuyển sang EAGER
+    why: "Association eager được nạp ở mọi truy vấn của entity, thường kèm thêm các câu select, và không thể tắt cho từng truy vấn; nó rải chi phí ra khắp nơi."
+    fix: "Giữ association là lazy và fetch tường minh theo từng use case."
     code: fetchJoin
-  - title: Fetching several collections at once
-    why: "Two `List` collections in one fetch fail with `MultipleBagFetchException`; with `Set`s they succeed but return a cartesian product of rows."
-    fix: "Fetch one collection with a join and load the others with batch fetching or a second query."
+  - title: Fetch nhiều collection cùng lúc
+    why: "Fetch hai collection kiểu `List` trong một lần sẽ lỗi `MultipleBagFetchException`; với `Set` thì chạy được nhưng trả về tích Descartes của các dòng."
+    fix: "Fetch một collection bằng join và nạp các collection còn lại bằng batch fetching hoặc một truy vấn thứ hai."
     code: paginationTrap
 useCases:
-  - title: Order list page
-    scenario: "An admin page shows 50 orders with customer names and line counts."
-    why: "A DTO projection with a join returns exactly that in one query, with no entities or lazy loading."
+  - title: Trang danh sách đơn hàng
+    scenario: "Một trang admin hiển thị 50 đơn hàng kèm tên khách hàng và số dòng hàng."
+    why: "Một DTO projection có join trả về đúng thứ đó trong một truy vấn, không có entity hay lazy loading."
     code: fetchJoin
-  - title: Exporting entities with children
-    scenario: "A job exports 100,000 invoices with their lines."
-    why: "Paged id queries plus batch fetching for lines keep the query count and memory bounded."
+  - title: Export entity kèm dữ liệu con
+    scenario: "Một job export 100.000 hóa đơn cùng các dòng hóa đơn."
+    why: "Truy vấn id theo trang cộng với batch fetching cho các dòng hóa đơn giữ số truy vấn và bộ nhớ trong giới hạn."
     code: paginationTrap
 questions:
   common:
-    - question: What is the N+1 problem?
+    - question: Vấn đề N+1 là gì?
       answer:
-        - "One query loads N parent rows, then accessing a lazy association on each parent runs one more query per parent."
-        - "The result is N+1 queries where 1 or 2 would do; each is quick, but the round trips add up."
-        - "It usually hides in loops, mappers and serializers."
+        - "Một truy vấn nạp N dòng cha, rồi việc truy cập association lazy trên từng dòng cha chạy thêm một truy vấn cho mỗi dòng."
+        - "Kết quả là N+1 truy vấn trong khi chỉ cần 1 hoặc 2; mỗi truy vấn đều nhanh, nhưng các round trip cộng dồn lại."
+        - "Nó thường ẩn trong vòng lặp, mapper và serializer."
       code: problem
-    - question: How do you fix N+1 in JPA/Hibernate?
+    - question: Sửa N+1 trong JPA/Hibernate như thế nào?
       answer:
-        - "`JOIN FETCH` in JPQL or `@EntityGraph` to load the association in the same query."
-        - "Batch fetching (`@BatchSize`, `default_batch_fetch_size`) to load lazy associations for many parents with one `IN` query."
-        - "DTO projections to select only what is needed, with no lazy loading."
+        - "`JOIN FETCH` trong JPQL hoặc `@EntityGraph` để nạp association trong cùng truy vấn."
+        - "Batch fetching (`@BatchSize`, `default_batch_fetch_size`) để nạp association lazy cho nhiều dòng cha bằng một truy vấn `IN`."
+        - "DTO projection để chỉ select những gì cần, không có lazy loading."
       code: fetchJoin
-    - question: Should associations be LAZY or EAGER?
+    - question: Association nên là LAZY hay EAGER?
       answer:
-        - "LAZY, including `@ManyToOne`, which is EAGER by default in JPA."
-        - "Eager loading cannot be switched off per query and often causes extra selects everywhere."
-        - "Decide what to load per use case with fetch joins, entity graphs or projections."
+        - "LAZY, kể cả `@ManyToOne`, vốn mặc định là EAGER trong JPA."
+        - "Eager loading không thể tắt cho từng truy vấn và thường gây thêm các câu select ở khắp nơi."
+        - "Quyết định nạp gì theo từng use case bằng fetch join, entity graph hoặc projection."
       code: fetchJoin
-    - question: How do you detect N+1 queries?
+    - question: Phát hiện N+1 query như thế nào?
       answer:
-        - "Log SQL (`org.hibernate.SQL=DEBUG`) and look for repeated identical statements."
-        - "Enable Hibernate statistics or count statements in tests and assert the expected number."
-        - "In production, look for many fast identical queries per request in traces or `pg_stat_statements`."
+        - "Ghi log SQL (`org.hibernate.SQL=DEBUG`) và tìm các câu lệnh giống hệt nhau lặp lại."
+        - "Bật thống kê của Hibernate hoặc đếm số câu lệnh trong test và assert con số mong đợi."
+        - "Trên production, tìm nhiều truy vấn nhanh giống hệt nhau trong mỗi request qua trace hoặc `pg_stat_statements`."
       code: detect
   deep:
-    - question: Why is JOIN FETCH with pagination dangerous?
+    - question: Vì sao JOIN FETCH kèm phân trang lại nguy hiểm?
       answer:
-        - "Fetching a collection multiplies rows per parent, so SQL `LIMIT` would cut parents in the middle of their children."
-        - "Hibernate therefore loads all rows and applies the page in memory, warning with HHH90003004."
-        - "Page ids first, then fetch by ids, or use batch fetching."
+        - "Fetch một collection làm nhân số dòng cho mỗi dòng cha, nên `LIMIT` của SQL sẽ cắt dòng cha ở giữa các dòng con của nó."
+        - "Vì vậy Hibernate nạp mọi dòng rồi phân trang trong bộ nhớ, kèm cảnh báo HHH90003004."
+        - "Phân trang id trước, rồi fetch theo id, hoặc dùng batch fetching."
       code: paginationTrap
-    - question: What is the difference between JOIN FETCH and batch fetching?
+    - question: Khác nhau giữa JOIN FETCH và batch fetching là gì?
       answer:
-        - "`JOIN FETCH` loads parent and association in one SQL statement with a join: one query, but duplicated parent data and limits with collections and paging."
-        - "Batch fetching keeps separate queries but loads the association for many parents at once with `IN (...)`: a few more queries, no row multiplication, works with paging."
-        - "Use `JOIN FETCH` for to-one associations and batch fetching for collections."
-    - question: What is MultipleBagFetchException?
+        - "`JOIN FETCH` nạp dòng cha và association trong một câu SQL bằng join: một truy vấn, nhưng dữ liệu dòng cha bị lặp và có giới hạn với collection và phân trang."
+        - "Batch fetching vẫn dùng các truy vấn riêng nhưng nạp association cho nhiều dòng cha cùng lúc bằng `IN (...)`: thêm vài truy vấn, không nhân số dòng, chạy được với phân trang."
+        - "Dùng `JOIN FETCH` cho association to-one và batch fetching cho collection."
+    - question: MultipleBagFetchException là gì?
       answer:
-        - "Hibernate's error when one query fetch-joins two or more `List` (bag) collections."
-        - "A bag has no identity per element, so Hibernate cannot split the cartesian product back into the two lists correctly."
-        - "Fetch one collection per query and batch-load the others, rather than switching to `Set`, which hides a cartesian product."
+        - "Lỗi của Hibernate khi một truy vấn fetch join từ hai collection `List` (bag) trở lên."
+        - "Bag không có định danh cho từng phần tử, nên Hibernate không thể tách tích Descartes trở lại thành hai list một cách chính xác."
+        - "Fetch một collection cho mỗi truy vấn và batch-load các collection còn lại, thay vì chuyển sang `Set`, vốn chỉ che giấu tích Descartes."
       code: paginationTrap

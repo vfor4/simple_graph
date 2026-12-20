@@ -1,5 +1,5 @@
 import { motion } from 'motion/react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 import { RichText } from '../RichText/RichText'
 import { highlightJava } from './highlightJava'
@@ -14,9 +14,11 @@ interface Props {
   description?: string
   /** 1-based line to highlight, e.g. the line matching the current animation step. */
   highlightLine?: number
+  ref?: Ref<HTMLElement>
+  className?: string
 }
 
-export function CodeBlock({ code, title, description, highlightLine }: Props) {
+export function CodeBlock({ code, title, description, highlightLine, ref, className }: Props) {
   const { t } = useTranslation()
   const lines = useMemo(() => highlightJava(code), [code])
   const [copied, setCopied] = useState(false)
@@ -35,7 +37,7 @@ export function CodeBlock({ code, title, description, highlightLine }: Props) {
   }
 
   return (
-    <figure className="code-block">
+    <figure ref={ref} className={`code-block${className ? ` ${className}` : ''}`}>
       <figcaption className="code-header">
         <span className="code-heading">
           {title && <span className="code-title">{title}</span>}

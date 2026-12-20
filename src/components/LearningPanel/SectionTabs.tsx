@@ -1,9 +1,10 @@
 import { motion } from 'motion/react'
 import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
+import type { SectionId } from '../../lib/deepLink'
 import './SectionTabs.css'
 
-export type SectionId = 'explanation' | 'examples' | 'pitfalls' | 'useCases' | 'questions'
+export type { SectionId }
 
 export interface SectionTab { id: SectionId; disabled?: boolean }
 

@@ -1,3 +1,3 @@
-# Vietnamese text (English copy, to translate). Format: content/schema/lesson.schema.json
-title: Transactions and Concurrency
-description: "How PostgreSQL keeps concurrent transactions correct: isolation, MVCC and locks."
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: Transaction và concurrency
+description: "Cách PostgreSQL giữ cho các transaction chạy đồng thời luôn đúng: isolation, MVCC và lock."

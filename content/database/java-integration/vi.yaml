@@ -1,3 +1,3 @@
-# Vietnamese text (English copy, to translate). Format: content/schema/lesson.schema.json
-title: Java and PostgreSQL
-description: "Connecting Java applications to PostgreSQL efficiently and safely."
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: Java và PostgreSQL
+description: "Kết nối ứng dụng Java với PostgreSQL hiệu quả và an toàn."

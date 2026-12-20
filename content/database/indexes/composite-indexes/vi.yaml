@@ -1,99 +1,99 @@
-# Vietnamese text (English copy, to translate). Format: content/schema/lesson.schema.json
-title: Composite, Partial and Covering Indexes
-description: "Designing indexes for real queries: multi-column order, indexing a subset of rows, and answering from the index alone."
-reminder: "A composite index on `(a, b, c)` is sorted by `a`, then `b`, then `c`, so it serves conditions on a leftmost prefix (`a`, `a,b`, `a,b,c`) but not `b` alone. Put equality columns first and the range or sort column last. A partial index (`WHERE status = 'PENDING'`) indexes only the rows you query; a covering index (`INCLUDE (...)`) holds extra columns so the query never touches the table."
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: Composite, partial và covering index
+description: "Thiết kế index cho truy vấn thực tế: thứ tự nhiều cột, index một phần các dòng, và trả lời chỉ từ index."
+reminder: "Composite index trên `(a, b, c)` được sắp theo `a`, rồi `b`, rồi `c`, nên nó phục vụ được điều kiện trên tiền tố bên trái (`a`, `a,b`, `a,b,c`) nhưng không phục vụ riêng `b`. Đặt các cột so sánh bằng lên trước, cột khoảng hoặc cột sắp xếp ở cuối. Partial index (`WHERE status = 'PENDING'`) chỉ index các dòng bạn truy vấn; covering index (`INCLUDE (...)`) chứa thêm cột để truy vấn không bao giờ phải đụng tới bảng."
 explanation:
-  intro: "Single-column indexes are rarely the best fit for real queries, which filter on several columns and sort the result. Designing an index means starting from the query: which columns are compared with `=`, which with a range, how the result is ordered, and which columns are returned."
+  intro: "Index một cột hiếm khi là lựa chọn tốt nhất cho truy vấn thực tế, vốn lọc trên nhiều cột và sắp xếp kết quả. Thiết kế index nghĩa là bắt đầu từ truy vấn: cột nào so sánh bằng `=`, cột nào so sánh theo khoảng, kết quả sắp xếp thế nào, và trả về những cột nào."
   details:
-    - "A composite index is sorted like a phone book: by the first column, then by the second within equal first values, and so on. A search can use the columns from the left as long as each is compared with equality; the first range condition is the last column that narrows the search, and later columns are only used as filters."
-    - "So the usual order is: equality columns first, then the one range or `ORDER BY` column. `(customer_id, created_at)` serves `WHERE customer_id = ? ORDER BY created_at DESC LIMIT 20` by reading 20 entries; `(created_at, customer_id)` does not."
-    - "A partial index has a `WHERE` clause and contains only matching rows. It is small, cheap to maintain and stays in memory. It is ideal for queues (`status = 'PENDING'`) and for uniqueness among a subset, such as unique emails among non-deleted users. The query's condition must imply the index's condition."
-    - "A covering index contains every column a query needs, so PostgreSQL can use an Index Only Scan without visiting the table. `INCLUDE (col)` (PostgreSQL 11+) adds columns to the leaves without making them part of the sort key. Index Only Scans depend on the visibility map, so they work best on tables that `VACUUM` keeps up with."
-    - "An index on `(a, b)` makes an index on `(a)` redundant. Two separate single-column indexes can be combined with a BitmapAnd, but one composite index is usually faster."
+    - "Composite index được sắp xếp giống danh bạ điện thoại: theo cột đầu tiên, rồi theo cột thứ hai trong các giá trị bằng nhau của cột đầu, và cứ thế. Việc tìm kiếm dùng được các cột từ bên trái miễn là mỗi cột được so sánh bằng; điều kiện khoảng đầu tiên là cột cuối cùng còn thu hẹp được phạm vi tìm, các cột sau đó chỉ dùng để lọc."
+    - "Vì vậy thứ tự thường gặp là: các cột so sánh bằng trước, rồi đến một cột khoảng hoặc cột `ORDER BY`. `(customer_id, created_at)` phục vụ `WHERE customer_id = ? ORDER BY created_at DESC LIMIT 20` bằng cách đọc 20 entry; `(created_at, customer_id)` thì không."
+    - "Partial index có mệnh đề `WHERE` và chỉ chứa các dòng khớp. Nó nhỏ, rẻ để duy trì và nằm gọn trong bộ nhớ. Nó lý tưởng cho hàng đợi (`status = 'PENDING'`) và cho tính duy nhất trong một tập con, ví dụ email duy nhất giữa các user chưa bị xóa. Điều kiện của truy vấn phải bao hàm điều kiện của index."
+    - "Covering index chứa mọi cột mà truy vấn cần, nên PostgreSQL có thể dùng Index Only Scan mà không ghé vào bảng. `INCLUDE (col)` (PostgreSQL 11+) thêm cột vào leaf mà không đưa chúng vào sort key. Index Only Scan phụ thuộc vào visibility map, nên chạy tốt nhất trên các bảng được `VACUUM` theo kịp."
+    - "Index trên `(a, b)` khiến index trên `(a)` trở nên thừa. Hai index một cột riêng biệt có thể kết hợp bằng BitmapAnd, nhưng một composite index thường nhanh hơn."
   rules:
-    - "Equality columns first, then the range or sort column."
-    - "One composite index that matches the query beats several single-column ones."
-    - "Use a partial index when queries always target the same small subset of rows."
-    - "Drop indexes that are a leftmost prefix of another index, or that are never scanned."
+    - "Cột so sánh bằng trước, rồi đến cột khoảng hoặc cột sắp xếp."
+    - "Một composite index khớp với truy vấn tốt hơn nhiều index một cột."
+    - "Dùng partial index khi truy vấn luôn nhắm vào cùng một tập con nhỏ các dòng."
+    - "Drop các index là tiền tố bên trái của một index khác, hoặc không bao giờ được scan."
   takeaways:
-    - "Design indexes from the most frequent and most expensive queries, found in `pg_stat_statements`."
-    - "Column selectivity matters less than query shape: what is compared with `=`, what is a range, what is sorted."
-    - "Verify every index with `EXPLAIN (ANALYZE, BUFFERS)` before and after."
-  note: "PostgreSQL 18 added skip scan for B-tree, which lets a query use an index even without a condition on its leading column when that column has few distinct values. [verify: skip scan availability and limits in your PostgreSQL version] Do not design for it; the leftmost-prefix rule is still the one to follow."
+    - "Thiết kế index dựa trên những truy vấn chạy thường xuyên nhất và tốn kém nhất, tìm thấy trong `pg_stat_statements`."
+    - "Độ chọn lọc của cột ít quan trọng hơn hình dạng truy vấn: cái gì so sánh bằng `=`, cái gì là khoảng, cái gì được sắp xếp."
+    - "Kiểm chứng mọi index bằng `EXPLAIN (ANALYZE, BUFFERS)` trước và sau khi tạo."
+  note: "PostgreSQL 18 bổ sung skip scan cho B-tree, cho phép truy vấn dùng index ngay cả khi không có điều kiện trên cột đầu tiên, nếu cột đó có ít giá trị khác nhau. [verify: khả năng hỗ trợ và giới hạn của skip scan trong phiên bản PostgreSQL của bạn] Đừng thiết kế dựa vào nó; quy tắc tiền tố bên trái vẫn là quy tắc cần theo."
 examples:
-  - title: Column order in a composite index
-    description: "Which conditions can use `(customer_id, status, created_at)` and which cannot."
+  - title: Thứ tự cột trong composite index
+    description: "Điều kiện nào dùng được `(customer_id, status, created_at)` và điều kiện nào không."
     code: columnOrder
-  - title: Partial indexes
-    description: "A small index for a job queue, and uniqueness among non-deleted rows."
+  - title: Partial index
+    description: "Một index nhỏ cho job queue, và tính duy nhất giữa các dòng chưa bị xóa."
     code: partialIndex
-  - title: Covering indexes with INCLUDE
-    description: "Turning an Index Scan into an Index Only Scan."
+  - title: Covering index với INCLUDE
+    description: "Biến một Index Scan thành Index Only Scan."
     code: coveringIndex
 pitfalls:
-  - title: Wrong column order
-    why: "An index on `(created_at, customer_id)` cannot narrow the search for `WHERE customer_id = ?`; PostgreSQL scans the table or the whole index."
-    fix: "Order columns by how queries use them: equality first, range or sort last."
+  - title: Sai thứ tự cột
+    why: "Index trên `(created_at, customer_id)` không thu hẹp được phạm vi tìm cho `WHERE customer_id = ?`; PostgreSQL phải scan bảng hoặc toàn bộ index."
+    fix: "Sắp thứ tự cột theo cách truy vấn dùng chúng: so sánh bằng trước, khoảng hoặc sắp xếp sau cùng."
     code: columnOrder
-  - title: Redundant and unused indexes
-    why: "Every index costs write time, disk and memory; `(a)` next to `(a, b)` adds that cost for no benefit."
-    fix: "Drop indexes that are a leftmost prefix of another, and those with `idx_scan = 0` over a long period (check replicas too)."
+  - title: Index thừa và không dùng đến
+    why: "Mỗi index đều tốn thời gian ghi, đĩa và bộ nhớ; `(a)` đặt cạnh `(a, b)` chỉ thêm chi phí mà không có lợi ích gì."
+    fix: "Drop các index là tiền tố bên trái của index khác, và các index có `idx_scan = 0` trong thời gian dài (kiểm tra cả replica)."
     code: redundant
-  - title: Partial index that never matches
-    why: "With a prepared statement `WHERE status = ?`, the generic plan cannot prove the value is `'PENDING'`, so the partial index is not used."
-    fix: "Write the literal from the index predicate in the query, or use a full index."
+  - title: Partial index không bao giờ khớp
+    why: "Với prepared statement `WHERE status = ?`, generic plan không chứng minh được giá trị là `'PENDING'`, nên partial index không được dùng."
+    fix: "Viết thẳng giá trị literal của predicate trong index vào truy vấn, hoặc dùng index đầy đủ."
     code: partialIndex
 useCases:
-  - title: Job queue table
-    scenario: "Workers poll millions of rows for the few pending jobs, oldest first."
-    why: "A partial index on `created_at WHERE status = 'PENDING'` stays tiny and returns the oldest pending jobs instantly."
+  - title: Bảng job queue
+    scenario: "Các worker liên tục truy vấn hàng triệu dòng để tìm vài job đang chờ, cũ nhất trước."
+    why: "Partial index trên `created_at WHERE status = 'PENDING'` luôn rất nhỏ và trả về ngay các job chờ cũ nhất."
     code: partialIndex
-  - title: Customer order history
-    scenario: "`WHERE customer_id = ? ORDER BY created_at DESC LIMIT 20` runs thousands of times a minute."
-    why: "`(customer_id, created_at DESC)` with `INCLUDE (total, status)` answers it from the index alone, already sorted."
+  - title: Lịch sử đơn hàng của khách
+    scenario: "`WHERE customer_id = ? ORDER BY created_at DESC LIMIT 20` chạy hàng nghìn lần mỗi phút."
+    why: "`(customer_id, created_at DESC)` kèm `INCLUDE (total, status)` trả lời truy vấn chỉ từ index, đã sắp xếp sẵn."
     code: coveringIndex
 questions:
   common:
-    - question: How does a composite index work, and does column order matter?
+    - question: Composite index hoạt động thế nào, và thứ tự cột có quan trọng không?
       answer:
-        - "It is sorted by the first column, then the second, and so on, like a phone book by last name then first name."
-        - "It can be searched by a leftmost prefix of its columns; `(a, b)` helps `WHERE a = ?` and `WHERE a = ? AND b = ?`, not `WHERE b = ?`."
-        - "So yes: put equality columns first and the range or sort column last."
+        - "Nó được sắp theo cột đầu tiên, rồi cột thứ hai, và cứ thế, giống danh bạ sắp theo họ rồi đến tên."
+        - "Có thể tìm kiếm theo tiền tố bên trái của các cột; `(a, b)` giúp được `WHERE a = ?` và `WHERE a = ? AND b = ?`, không giúp `WHERE b = ?`."
+        - "Nên có: đặt các cột so sánh bằng lên trước và cột khoảng hoặc cột sắp xếp ở cuối."
       code: columnOrder
-    - question: What is a partial index?
+    - question: Partial index là gì?
       answer:
-        - "An index with a `WHERE` clause that contains only rows matching it."
-        - "Smaller and cheaper to maintain; used when the query's condition implies the index condition."
-        - "Common uses: queues (`status = 'PENDING'`) and unique constraints on a subset (`WHERE deleted_at IS NULL`)."
+        - "Một index có mệnh đề `WHERE`, chỉ chứa các dòng khớp với nó."
+        - "Nhỏ hơn và rẻ hơn để duy trì; được dùng khi điều kiện của truy vấn bao hàm điều kiện của index."
+        - "Cách dùng phổ biến: hàng đợi (`status = 'PENDING'`) và unique constraint trên một tập con (`WHERE deleted_at IS NULL`)."
       code: partialIndex
-    - question: What is a covering index?
+    - question: Covering index là gì?
       answer:
-        - "An index containing every column the query needs, so the answer comes from the index alone (Index Only Scan)."
-        - "In PostgreSQL, add non-key columns with `INCLUDE (...)`."
-        - "It needs an up-to-date visibility map, maintained by `VACUUM`, to skip table reads."
+        - "Một index chứa mọi cột mà truy vấn cần, nên kết quả đến chỉ từ index (Index Only Scan)."
+        - "Trong PostgreSQL, thêm các cột không phải key bằng `INCLUDE (...)`."
+        - "Nó cần visibility map được cập nhật, do `VACUUM` duy trì, để bỏ qua việc đọc bảng."
       code: coveringIndex
-    - question: Two single-column indexes or one composite index?
+    - question: Hai index một cột hay một composite index?
       answer:
-        - "PostgreSQL can combine single-column indexes with a bitmap AND/OR, which is flexible."
-        - "A composite index matching the query is faster and can also provide sorted output for `ORDER BY ... LIMIT`."
-        - "Use composite indexes for frequent query shapes; single ones for rare, varied filters."
+        - "PostgreSQL có thể kết hợp các index một cột bằng bitmap AND/OR, khá linh hoạt."
+        - "Composite index khớp với truy vấn thì nhanh hơn và còn cho ra kết quả đã sắp xếp cho `ORDER BY ... LIMIT`."
+        - "Dùng composite index cho các dạng truy vấn thường gặp; index một cột cho các bộ lọc hiếm và đa dạng."
       code: redundant
   deep:
-    - question: Why does a range condition in the middle of a composite index limit its use?
+    - question: Vì sao điều kiện khoảng ở giữa composite index lại giới hạn việc dùng nó?
       answer:
-        - "Inside a range on column b, the values of column c are not sorted globally, only within each b value."
-        - "So the search can narrow on a and the b range, but c can only be checked entry by entry."
-        - "Put the range column last, or make the earlier condition an equality."
+        - "Trong một khoảng trên cột b, giá trị của cột c không được sắp xếp toàn cục, chỉ được sắp trong từng giá trị b."
+        - "Vì vậy việc tìm kiếm thu hẹp được theo a và khoảng của b, nhưng c chỉ có thể kiểm tra từng entry một."
+        - "Đặt cột khoảng ở cuối, hoặc biến điều kiện phía trước thành so sánh bằng."
       code: columnOrder
-    - question: Why might an Index Only Scan still read the table?
+    - question: Vì sao Index Only Scan vẫn có thể đọc bảng?
       answer:
-        - "The index has no visibility information; PostgreSQL checks the visibility map to know whether all rows on a page are visible to everyone."
-        - "Pages changed since the last `VACUUM` are not marked all-visible, so the row must be fetched from the table (`Heap Fetches` in `EXPLAIN ANALYZE`)."
-        - "Frequent autovacuum on hot tables keeps Index Only Scans effective."
+        - "Index không có thông tin visibility; PostgreSQL kiểm tra visibility map để biết mọi dòng trên một page có visible với tất cả hay không."
+        - "Các page đã thay đổi kể từ lần `VACUUM` gần nhất không được đánh dấu all-visible, nên phải lấy dòng từ bảng (`Heap Fetches` trong `EXPLAIN ANALYZE`)."
+        - "Chạy autovacuum thường xuyên trên các bảng nóng giúp Index Only Scan luôn hiệu quả."
       code: coveringIndex
-    - question: How would you design an index for a given query?
+    - question: Bạn thiết kế index cho một truy vấn cụ thể như thế nào?
       answer:
-        - "List the equality conditions, the range condition, the `ORDER BY` and the selected columns."
-        - "Build `(equality columns..., range or sort column)`, add `INCLUDE` for selected columns if the query is hot, and consider a partial index for a fixed filter."
-        - "Check with `EXPLAIN (ANALYZE, BUFFERS)` and drop indexes it makes redundant."
+        - "Liệt kê các điều kiện so sánh bằng, điều kiện khoảng, `ORDER BY` và các cột được select."
+        - "Tạo `(các cột so sánh bằng..., cột khoảng hoặc cột sắp xếp)`, thêm `INCLUDE` cho các cột được select nếu truy vấn chạy nhiều, và cân nhắc partial index cho bộ lọc cố định."
+        - "Kiểm tra bằng `EXPLAIN (ANALYZE, BUFFERS)` và drop các index trở nên thừa."
       code: columnOrder

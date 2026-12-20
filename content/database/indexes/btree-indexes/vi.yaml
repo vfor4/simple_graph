@@ -1,94 +1,94 @@
-# Vietnamese text (English copy, to translate). Format: content/schema/lesson.schema.json
-title: B-tree Indexes
-description: "How PostgreSQL's default index works, which queries it speeds up, and why it is sometimes ignored."
-reminder: "A B-tree index keeps a column's values sorted in a balanced tree, so PostgreSQL finds a value, a range or the first rows in order with a few page reads instead of scanning the table. It is used only when the query compares the bare column with `=`, `<`, `>`, `BETWEEN`, `IN` or a prefix `LIKE`, and when the condition is selective enough. Every index slows down writes and takes space."
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: B-tree index
+description: "Loại index mặc định của PostgreSQL hoạt động thế nào, nó tăng tốc truy vấn nào, và vì sao đôi khi nó bị bỏ qua."
+reminder: "B-tree index giữ các giá trị của một cột đã sắp xếp trong một cây cân bằng, nên PostgreSQL tìm một giá trị, một khoảng hay những dòng đầu tiên theo thứ tự chỉ với vài lần đọc page thay vì scan cả bảng. Nó chỉ được dùng khi truy vấn so sánh trực tiếp cột với `=`, `<`, `>`, `BETWEEN`, `IN` hoặc `LIKE` theo tiền tố, và khi điều kiện đủ chọn lọc. Mỗi index đều làm chậm việc ghi và tốn dung lượng."
 explanation:
-  intro: "Without an index, PostgreSQL must read every row of a table to answer `WHERE email = ?` (a sequential scan). An index is a separate, sorted structure that points to rows. B-tree is the default type created by `CREATE INDEX`, primary keys and unique constraints."
+  intro: "Không có index, PostgreSQL phải đọc mọi dòng của bảng để trả lời `WHERE email = ?` (sequential scan). Index là một cấu trúc riêng, đã sắp xếp, trỏ tới các dòng. B-tree là loại mặc định được tạo bởi `CREATE INDEX`, primary key và unique constraint."
   details:
-    - "The tree is balanced: every leaf is at the same depth, usually 3 or 4 levels even for hundreds of millions of rows. Leaves hold sorted keys with the location (TID) of each row in the table, and are linked so a range can be read in order."
-    - "An Index Scan walks the tree, then fetches each matching row from the table (the heap). A Bitmap Index Scan first collects all matching locations, sorts them by page and reads each page once, which is better when many rows match. An Index Only Scan answers from the index alone, if all needed columns are in it and the pages are marked all-visible."
-    - "The planner estimates the cost of each option from table statistics. If a condition matches a large share of the rows, random reads through the index cost more than one sequential pass, so it chooses a Seq Scan even though an index exists. That is usually correct."
-    - "The index stores the column's values. A function or cast on the column (`lower(email)`, `created_at::date`), a leading wildcard (`LIKE '%x'`) or an implicit type conversion means the stored values cannot be used; create an expression index or rewrite the condition."
-    - "PostgreSQL creates indexes for primary keys and unique constraints, but not for foreign keys. Foreign keys are used in joins and checked when the parent row is deleted, so they almost always need an index."
+    - "Cây được cân bằng: mọi leaf đều ở cùng độ sâu, thường chỉ 3 hoặc 4 tầng kể cả với hàng trăm triệu dòng. Leaf chứa các key đã sắp xếp kèm vị trí (TID) của từng dòng trong bảng, và được liên kết với nhau để đọc một khoảng theo thứ tự."
+    - "Index Scan đi qua cây, rồi lấy từng dòng khớp từ bảng (heap). Bitmap Index Scan trước tiên gom tất cả vị trí khớp, sắp xếp theo page và đọc mỗi page một lần, tốt hơn khi có nhiều dòng khớp. Index Only Scan trả lời chỉ từ index, nếu mọi cột cần thiết đều có trong index và các page được đánh dấu all-visible."
+    - "Planner ước lượng chi phí của từng phương án dựa trên thống kê của bảng. Nếu điều kiện khớp với một phần lớn số dòng, đọc ngẫu nhiên qua index tốn hơn một lượt đọc tuần tự, nên nó chọn Seq Scan dù có index. Lựa chọn đó thường là đúng."
+    - "Index lưu giá trị của cột. Một hàm hoặc phép cast trên cột (`lower(email)`, `created_at::date`), wildcard ở đầu (`LIKE '%x'`) hoặc chuyển kiểu ngầm định khiến không dùng được các giá trị đã lưu; hãy tạo expression index hoặc viết lại điều kiện."
+    - "PostgreSQL tạo index cho primary key và unique constraint, nhưng không cho foreign key. Foreign key được dùng trong join và được kiểm tra khi xóa dòng cha, nên gần như luôn cần index."
   rules:
-    - "Index columns that appear in selective `WHERE`, `JOIN` and `ORDER BY` clauses."
-    - "Always index foreign key columns."
-    - "Keep the indexed column bare in conditions; use expression indexes for `lower(...)` and similar."
-    - "Create indexes on live tables with `CREATE INDEX CONCURRENTLY`."
+    - "Đánh index các cột xuất hiện trong mệnh đề `WHERE`, `JOIN` và `ORDER BY` có tính chọn lọc."
+    - "Luôn đánh index các cột foreign key."
+    - "Để cột được index đứng trần trong điều kiện; dùng expression index cho `lower(...)` và các trường hợp tương tự."
+    - "Tạo index trên bảng đang chạy bằng `CREATE INDEX CONCURRENTLY`."
   takeaways:
-    - "More indexes are not free: each one is updated on every insert and on updates of its columns, and uses disk and cache."
-    - "Find unused indexes with `pg_stat_user_indexes` (`idx_scan = 0`) and drop them."
-    - "Check whether an index is used with `EXPLAIN`, not by assumption."
-  note: "Other index types exist for other problems: GIN for JSONB, arrays and full-text search, GiST for ranges and geometry, BRIN for very large tables ordered by time, Hash for equality only."
+    - "Nhiều index hơn không phải là miễn phí: mỗi index được cập nhật ở mọi lần insert và mỗi lần update cột của nó, đồng thời tốn đĩa và cache."
+    - "Tìm index không dùng đến bằng `pg_stat_user_indexes` (`idx_scan = 0`) và drop chúng."
+    - "Kiểm tra index có được dùng không bằng `EXPLAIN`, đừng đoán."
+  note: "Có các loại index khác cho các bài toán khác: GIN cho JSONB, mảng và full-text search, GiST cho range và hình học, BRIN cho bảng rất lớn sắp theo thời gian, Hash chỉ cho phép so sánh bằng."
 examples:
-  - title: How a B-tree finds rows
-    description: "The structure, the operations it supports, and its cost."
+  - title: B-tree tìm dòng như thế nào
+    description: "Cấu trúc, các thao tác nó hỗ trợ và chi phí của nó."
     code: howItWorks
-  - title: Why an index is not used
-    description: "Functions, wildcards, casts, low selectivity and stale statistics."
+  - title: Vì sao index không được dùng
+    description: "Hàm, wildcard, cast, độ chọn lọc thấp và thống kê cũ."
     code: notUsed
-  - title: Index types in PostgreSQL
-    description: "When B-tree is not the right tool: GIN, GiST, BRIN and Hash."
+  - title: Các loại index trong PostgreSQL
+    description: "Khi B-tree không phải công cụ phù hợp: GIN, GiST, BRIN và Hash."
     code: indexTypes
 pitfalls:
-  - title: Missing index on a foreign key
-    why: "PostgreSQL does not index foreign keys automatically, so joins on them scan the child table, and deleting a parent row scans it too, while holding locks."
-    fix: "Create an index on every foreign key column (or make it the first column of a composite index)."
+  - title: Thiếu index trên foreign key
+    why: "PostgreSQL không tự đánh index foreign key, nên join trên chúng phải scan bảng con, và xóa một dòng cha cũng scan bảng con, trong khi đang giữ lock."
+    fix: "Tạo index trên mọi cột foreign key (hoặc đặt nó làm cột đầu tiên của một composite index)."
     code: fkIndex
-  - title: A function on the indexed column
-    why: "`WHERE lower(email) = ?` or `WHERE created_at::date = ?` cannot use a plain index on the column, so the query scans the table."
-    fix: "Rewrite the condition as a range on the bare column, or create an expression index on exactly the same expression."
+  - title: Dùng hàm trên cột được index
+    why: "`WHERE lower(email) = ?` hoặc `WHERE created_at::date = ?` không dùng được index thường trên cột, nên truy vấn phải scan bảng."
+    fix: "Viết lại điều kiện thành một khoảng trên cột trần, hoặc tạo expression index trên đúng biểu thức đó."
     code: notUsed
-  - title: Creating an index with a plain CREATE INDEX in production
-    why: "It blocks inserts, updates and deletes on the table until the build finishes, which can take minutes on a large table."
-    fix: "Use `CREATE INDEX CONCURRENTLY`, outside a transaction, and check afterwards that the index is valid."
+  - title: Tạo index bằng CREATE INDEX thường trên production
+    why: "Nó chặn insert, update và delete trên bảng cho đến khi build xong, có thể mất vài phút với bảng lớn."
+    fix: "Dùng `CREATE INDEX CONCURRENTLY`, bên ngoài transaction, và kiểm tra lại sau đó xem index có hợp lệ không."
     code: fkIndex
 useCases:
-  - title: Login by email
-    scenario: "Users log in with an email address, typed in any case."
-    why: "A unique expression index on `lower(email)` makes the lookup fast and enforces case-insensitive uniqueness."
+  - title: Đăng nhập bằng email
+    scenario: "Người dùng đăng nhập bằng địa chỉ email, gõ hoa thường tùy ý."
+    why: "Một unique expression index trên `lower(email)` giúp tra cứu nhanh và đảm bảo tính duy nhất không phân biệt hoa thường."
     code: notUsed
-  - title: Latest orders of a customer
-    scenario: "A page shows a customer's orders, newest first."
-    why: "An index on `(customer_id, created_at DESC)` finds the customer's rows already sorted, so `LIMIT 20` reads only 20 entries."
+  - title: Các đơn hàng mới nhất của khách hàng
+    scenario: "Một trang hiển thị đơn hàng của khách, mới nhất lên đầu."
+    why: "Index trên `(customer_id, created_at DESC)` tìm ra các dòng của khách đã được sắp xếp sẵn, nên `LIMIT 20` chỉ đọc 20 entry."
 questions:
   common:
-    - question: What is an index and how does a B-tree index work?
+    - question: Index là gì và B-tree index hoạt động thế nào?
       answer:
-        - "An index is a separate sorted structure that maps column values to row locations, so lookups do not scan the whole table."
-        - "A B-tree is a balanced tree: PostgreSQL walks from the root to a leaf in a few page reads, and leaves are linked for range scans."
-        - "It supports equality, ranges, sorting, `IN`, `IS NULL` and prefix `LIKE`."
+        - "Index là một cấu trúc riêng đã sắp xếp, ánh xạ giá trị cột tới vị trí dòng, nên tra cứu không phải scan cả bảng."
+        - "B-tree là cây cân bằng: PostgreSQL đi từ root xuống leaf chỉ với vài lần đọc page, và các leaf được liên kết với nhau để scan theo khoảng."
+        - "Nó hỗ trợ so sánh bằng, khoảng, sắp xếp, `IN`, `IS NULL` và `LIKE` theo tiền tố."
       code: howItWorks
-    - question: Why is my index not used?
+    - question: Vì sao index của tôi không được dùng?
       answer:
-        - "The condition wraps the column in a function or cast, uses a leading wildcard, or compares different types."
-        - "The condition is not selective: reading most of the table sequentially is cheaper."
-        - "Statistics are stale or the table is small; check with `EXPLAIN ANALYZE` and run `ANALYZE`."
+        - "Điều kiện bọc cột trong một hàm hoặc phép cast, dùng wildcard ở đầu, hoặc so sánh khác kiểu."
+        - "Điều kiện không đủ chọn lọc: đọc tuần tự phần lớn bảng còn rẻ hơn."
+        - "Thống kê đã cũ hoặc bảng quá nhỏ; kiểm tra bằng `EXPLAIN ANALYZE` và chạy `ANALYZE`."
       code: notUsed
-    - question: What are the costs of indexes?
+    - question: Index có những chi phí gì?
       answer:
-        - "Every insert, delete and update of an indexed column must also update each index, so writes get slower."
-        - "They take disk space and compete for memory (shared buffers)."
-        - "Updates of indexed columns also prevent HOT updates, which increases bloat."
-    - question: Does PostgreSQL index foreign keys automatically?
+        - "Mỗi lần insert, delete và update cột có index đều phải cập nhật từng index, nên việc ghi chậm hơn."
+        - "Chúng tốn dung lượng đĩa và tranh chấp bộ nhớ (shared buffers)."
+        - "Update cột có index còn ngăn HOT update, làm tăng bloat."
+    - question: PostgreSQL có tự đánh index foreign key không?
       answer:
-        - "No: it indexes primary keys and unique constraints only."
-        - "Foreign key columns need an index for joins and for the check done when a referenced row is deleted or its key updated."
+        - "Không: nó chỉ đánh index primary key và unique constraint."
+        - "Cột foreign key cần index cho join và cho bước kiểm tra khi một dòng được tham chiếu bị xóa hoặc đổi key."
       code: fkIndex
   deep:
-    - question: What is the difference between Index Scan, Bitmap Index Scan and Index Only Scan?
+    - question: Khác nhau giữa Index Scan, Bitmap Index Scan và Index Only Scan là gì?
       answer:
-        - "Index Scan: walks the index and fetches each row from the table in index order; best for few rows or for ordered output."
-        - "Bitmap Index Scan + Bitmap Heap Scan: collects matching row locations, then reads table pages in physical order; best for a moderate number of rows, and can combine several indexes with AND/OR."
-        - "Index Only Scan: all needed columns are in the index and the visibility map says the pages are all-visible, so the table is not read."
-    - question: When does the planner prefer a sequential scan even though an index exists?
+        - "Index Scan: đi qua index và lấy từng dòng từ bảng theo thứ tự index; tốt nhất khi có ít dòng hoặc khi cần kết quả có thứ tự."
+        - "Bitmap Index Scan + Bitmap Heap Scan: gom các vị trí dòng khớp, rồi đọc page của bảng theo thứ tự vật lý; tốt nhất khi số dòng ở mức vừa phải, và có thể kết hợp nhiều index bằng AND/OR."
+        - "Index Only Scan: mọi cột cần thiết đều nằm trong index và visibility map cho biết các page đều all-visible, nên không cần đọc bảng."
+    - question: Khi nào planner chọn sequential scan dù đã có index?
       answer:
-        - "When it estimates that many rows match: sequential reads of the whole table are cheaper than many random reads."
-        - "When the table is small enough to fit in a few pages."
-        - "When statistics are wrong; then the choice may be bad, and `ANALYZE` or better statistics fix it."
-    - question: How do you add an index to a large table in production?
+        - "Khi nó ước lượng có nhiều dòng khớp: đọc tuần tự cả bảng rẻ hơn nhiều lần đọc ngẫu nhiên."
+        - "Khi bảng đủ nhỏ để nằm gọn trong vài page."
+        - "Khi thống kê sai; lúc đó lựa chọn có thể tệ, và `ANALYZE` hoặc thống kê tốt hơn sẽ khắc phục."
+    - question: Làm thế nào để thêm index cho một bảng lớn trên production?
       answer:
-        - "`CREATE INDEX CONCURRENTLY`: it builds the index without blocking writes, at the cost of two table scans and more time."
-        - "It cannot run inside a transaction block (so not inside a normal Flyway migration with a transaction)."
-        - "If it fails, it leaves an `INVALID` index that must be dropped and recreated."
+        - "`CREATE INDEX CONCURRENTLY`: nó build index mà không chặn việc ghi, đổi lại phải scan bảng hai lần và tốn nhiều thời gian hơn."
+        - "Nó không chạy được trong transaction block (nên không chạy trong một migration Flyway thông thường có transaction)."
+        - "Nếu thất bại, nó để lại một index `INVALID` cần được drop và tạo lại."
       code: fkIndex

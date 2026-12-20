@@ -1,97 +1,97 @@
-# Vietnamese text (English copy, to translate). Format: content/schema/lesson.schema.json
-title: Row Locking
-description: "Locking rows explicitly with SELECT ... FOR UPDATE, building queues with SKIP LOCKED, and avoiding deadlocks."
-reminder: "`SELECT ... FOR UPDATE` locks the selected rows until the transaction ends: other transactions that try to lock or update them wait, while plain `SELECT`s still read their snapshot. Use it for read-check-write logic that must not interleave. `NOWAIT` and `lock_timeout` avoid waiting forever, `SKIP LOCKED` lets several workers take different rows from a queue, and locking rows in a consistent order prevents deadlocks."
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: Row lock
+description: "Lock dòng tường minh bằng SELECT ... FOR UPDATE, xây hàng đợi với SKIP LOCKED, và tránh deadlock."
+reminder: "`SELECT ... FOR UPDATE` lock các dòng được chọn cho đến khi transaction kết thúc: transaction khác muốn lock hoặc update chúng phải chờ, còn `SELECT` thường vẫn đọc snapshot của mình. Dùng nó cho logic đọc-kiểm tra-ghi không được phép xen kẽ nhau. `NOWAIT` và `lock_timeout` giúp không phải chờ mãi, `SKIP LOCKED` cho nhiều worker lấy các dòng khác nhau từ một hàng đợi, và lock dòng theo thứ tự nhất quán giúp tránh deadlock."
 explanation:
-  intro: "MVCC means readers do not block, but sometimes you need the opposite: \"nobody may change this row until I am done\". `UPDATE` and `DELETE` lock the rows they change automatically; `SELECT ... FOR UPDATE` lets you take the same lock before deciding what to write."
+  intro: "MVCC giúp reader không bị chặn, nhưng đôi khi bạn cần điều ngược lại: \"không ai được sửa dòng này cho đến khi tôi xong\". `UPDATE` và `DELETE` tự động lock các dòng chúng thay đổi; `SELECT ... FOR UPDATE` cho phép bạn lấy cùng loại lock đó trước khi quyết định sẽ ghi gì."
   details:
-    - "Row locks are held until `COMMIT` or `ROLLBACK`, never released earlier. A second transaction that wants a conflicting lock on the same row waits; when the first commits, the second re-reads the latest version of the row (in READ COMMITTED) and continues."
-    - "There are four strengths. `FOR UPDATE` is exclusive. `FOR NO KEY UPDATE` is what an ordinary `UPDATE` takes, and still allows foreign key checks from child rows. `FOR SHARE` lets others share the lock but not modify. `FOR KEY SHARE` is what foreign key checks take; it only blocks deleting the row or changing its key."
-    - "`NOWAIT` fails immediately if a row is locked; `SET LOCAL lock_timeout` fails after a delay. `SKIP LOCKED` silently ignores locked rows, which is exactly what queue workers need: each worker takes the next free jobs without waiting for the others."
-    - "A deadlock happens when transactions wait for each other in a cycle, for example T1 locks row 1 then wants row 2 while T2 locks row 2 then wants row 1. PostgreSQL checks for cycles after `deadlock_timeout` (1 second) and aborts one transaction with `40P01`."
-    - "In JPA, `@Lock(LockModeType.PESSIMISTIC_WRITE)` generates a locking select; `@Version` is the optimistic alternative, which takes no lock and detects conflicts when writing."
+    - "Row lock được giữ đến khi `COMMIT` hoặc `ROLLBACK`, không bao giờ nhả sớm hơn. Transaction thứ hai muốn lấy lock xung đột trên cùng dòng sẽ phải chờ; khi transaction đầu commit, transaction thứ hai đọc lại phiên bản mới nhất của dòng (trong READ COMMITTED) và chạy tiếp."
+    - "Có bốn mức lock. `FOR UPDATE` là exclusive. `FOR NO KEY UPDATE` là lock mà một `UPDATE` thông thường lấy, và vẫn cho phép kiểm tra foreign key từ các dòng con. `FOR SHARE` cho người khác cùng giữ lock nhưng không được sửa. `FOR KEY SHARE` là lock mà kiểm tra foreign key lấy; nó chỉ chặn việc xóa dòng hoặc đổi key của dòng."
+    - "`NOWAIT` báo lỗi ngay nếu dòng đang bị lock; `SET LOCAL lock_timeout` báo lỗi sau một khoảng chờ. `SKIP LOCKED` lặng lẽ bỏ qua các dòng đang bị lock, đúng thứ mà worker xử lý hàng đợi cần: mỗi worker lấy các job còn trống tiếp theo mà không phải chờ worker khác."
+    - "Deadlock xảy ra khi các transaction chờ nhau thành vòng, ví dụ T1 lock dòng 1 rồi muốn dòng 2, trong khi T2 lock dòng 2 rồi muốn dòng 1. PostgreSQL kiểm tra vòng chờ sau `deadlock_timeout` (1 giây) và abort một transaction với `40P01`."
+    - "Trong JPA, `@Lock(LockModeType.PESSIMISTIC_WRITE)` sinh ra câu select có lock; `@Version` là phương án optimistic, không lấy lock nào mà phát hiện xung đột lúc ghi."
   rules:
-    - "Lock only inside a transaction and keep that transaction short: locks are held until it ends."
-    - "Always lock rows in the same order (for example by primary key) to avoid deadlocks."
-    - "Set a lock timeout in interactive paths; waiting is better reported than hidden."
-    - "Prefer an atomic `UPDATE ... WHERE` when the check and the change fit in one statement."
+    - "Chỉ lock bên trong transaction và giữ transaction đó ngắn: lock được giữ đến khi nó kết thúc."
+    - "Luôn lock các dòng theo cùng một thứ tự (ví dụ theo primary key) để tránh deadlock."
+    - "Đặt lock timeout ở các luồng tương tác với người dùng; báo ra việc phải chờ vẫn tốt hơn là giấu nó đi."
+    - "Ưu tiên một câu `UPDATE ... WHERE` atomic khi phần kiểm tra và phần thay đổi gói gọn được trong một câu lệnh."
   takeaways:
-    - "Pessimistic locks suit high-contention rows (a hot account); optimistic locking suits rare conflicts and long user edits."
-    - "`FOR UPDATE SKIP LOCKED` turns a table into a reliable work queue without a message broker."
-    - "Retrying after a deadlock or lock timeout is safe, because the failed transaction was rolled back."
-  note: "Advisory locks (`pg_advisory_xact_lock(key)`) lock an application-defined number instead of a row. They are useful for \"only one instance may run this job\" or for locking something that does not exist as a row yet."
+    - "Pessimistic lock hợp với các dòng tranh chấp cao (một tài khoản nóng); optimistic locking hợp với xung đột hiếm và các lần chỉnh sửa kéo dài của người dùng."
+    - "`FOR UPDATE SKIP LOCKED` biến một bảng thành work queue đáng tin cậy mà không cần message broker."
+    - "Retry sau deadlock hoặc lock timeout là an toàn, vì transaction thất bại đã được rollback."
+  note: "Advisory lock (`pg_advisory_xact_lock(key)`) lock một con số do ứng dụng tự định nghĩa thay vì một dòng. Chúng hữu ích cho trường hợp \"chỉ một instance được chạy job này\" hoặc để lock một thứ chưa tồn tại dưới dạng dòng."
 examples:
   - title: SELECT ... FOR UPDATE
-    description: "Who waits and who does not, the four lock strengths, and not waiting forever."
+    description: "Ai phải chờ và ai không, bốn mức lock, và cách không phải chờ mãi."
     code: forUpdate
-  - title: A job queue with SKIP LOCKED
-    description: "Several workers taking different jobs from the same table at once."
+  - title: Job queue với SKIP LOCKED
+    description: "Nhiều worker cùng lúc lấy các job khác nhau từ cùng một bảng."
     code: skipLocked
-  - title: Locking with Spring Data JPA
-    description: "`@Lock(PESSIMISTIC_WRITE)` with a timeout, and the optimistic `@Version` alternative."
+  - title: Lock với Spring Data JPA
+    description: "`@Lock(PESSIMISTIC_WRITE)` kèm timeout, và phương án optimistic `@Version`."
     code: jpaLocking
 pitfalls:
-  - title: Deadlocks from inconsistent lock order
-    why: "Two transfers in opposite directions lock the two accounts in opposite order and wait for each other until PostgreSQL aborts one."
-    fix: "Lock rows in a fixed order, by id, ideally in one `SELECT ... ORDER BY id FOR UPDATE`; retry on `40P01`."
+  - title: Deadlock do thứ tự lock không nhất quán
+    why: "Hai lệnh chuyển tiền theo hai chiều ngược nhau lock hai tài khoản theo thứ tự ngược nhau và chờ nhau cho đến khi PostgreSQL abort một bên."
+    fix: "Lock các dòng theo thứ tự cố định, theo id, tốt nhất trong một câu `SELECT ... ORDER BY id FOR UPDATE`; retry khi gặp `40P01`."
     code: deadlock
-  - title: Locking outside a transaction or holding locks too long
-    why: "In autocommit mode the lock ends with the statement and protects nothing; inside a long transaction it blocks every other writer of that row for the whole time."
-    fix: "Lock inside a short `@Transactional` method, and do slow work (remote calls) before or after it."
+  - title: Lock ngoài transaction hoặc giữ lock quá lâu
+    why: "Ở chế độ autocommit, lock kết thúc cùng câu lệnh và chẳng bảo vệ được gì; bên trong transaction dài, nó chặn mọi writer khác của dòng đó suốt thời gian ấy."
+    fix: "Lock bên trong một method `@Transactional` ngắn, và làm các việc chậm (lời gọi remote) trước hoặc sau nó."
     code: jpaLocking
-  - title: Queue workers without SKIP LOCKED
-    why: "All workers select the same oldest rows; with `FOR UPDATE` they wait in line, without it they process the same job twice."
-    fix: "Use `FOR UPDATE SKIP LOCKED` with a `LIMIT`, and mark jobs done in the same transaction."
+  - title: Worker xử lý hàng đợi không dùng SKIP LOCKED
+    why: "Mọi worker đều chọn cùng những dòng cũ nhất; có `FOR UPDATE` thì chúng xếp hàng chờ nhau, không có thì chúng xử lý cùng một job hai lần."
+    fix: "Dùng `FOR UPDATE SKIP LOCKED` kèm `LIMIT`, và đánh dấu job đã xong trong cùng transaction."
     code: skipLocked
 useCases:
-  - title: Account withdrawal
-    scenario: "Check the balance and withdraw, while other withdrawals may run at the same time."
-    why: "Locking the account row makes check and update one indivisible step for that account."
+  - title: Rút tiền từ tài khoản
+    scenario: "Kiểm tra số dư rồi rút tiền, trong khi các lệnh rút khác có thể chạy cùng lúc."
+    why: "Lock dòng tài khoản biến việc kiểm tra và cập nhật thành một bước không thể tách rời với tài khoản đó."
     code: jpaLocking
-  - title: Background job processing
-    scenario: "Five instances of a service process emails stored in a table."
-    why: "`SKIP LOCKED` distributes jobs among instances without duplicates or a broker."
+  - title: Xử lý job nền
+    scenario: "Năm instance của một service xử lý các email lưu trong một bảng."
+    why: "`SKIP LOCKED` chia job cho các instance mà không bị trùng và không cần broker."
     code: skipLocked
 questions:
   common:
-    - question: What does SELECT ... FOR UPDATE do?
+    - question: SELECT ... FOR UPDATE làm gì?
       answer:
-        - "It locks the returned rows until the transaction ends."
-        - "Other transactions that try to update, delete or lock those rows wait; plain reads continue from their snapshot."
-        - "Use it to make read-check-write logic safe under concurrency."
+        - "Nó lock các dòng trả về cho đến khi transaction kết thúc."
+        - "Transaction khác muốn update, delete hoặc lock các dòng đó phải chờ; các lệnh đọc thường vẫn tiếp tục từ snapshot của chúng."
+        - "Dùng nó để logic đọc-kiểm tra-ghi an toàn khi chạy đồng thời."
       code: forUpdate
-    - question: What is the difference between pessimistic and optimistic locking?
+    - question: Khác nhau giữa pessimistic locking và optimistic locking là gì?
       answer:
-        - "Pessimistic: lock the row when reading (`FOR UPDATE`), others wait; good under high contention."
-        - "Optimistic: no lock; a version column is checked when writing (`WHERE version = ?`), and a conflict fails and is retried; good when conflicts are rare."
-        - "In JPA: `@Lock(PESSIMISTIC_WRITE)` versus `@Version`."
+        - "Pessimistic: lock dòng khi đọc (`FOR UPDATE`), người khác phải chờ; phù hợp khi tranh chấp cao."
+        - "Optimistic: không lock; một cột version được kiểm tra khi ghi (`WHERE version = ?`), nếu xung đột thì báo lỗi và retry; phù hợp khi xung đột hiếm."
+        - "Trong JPA: `@Lock(PESSIMISTIC_WRITE)` so với `@Version`."
       code: jpaLocking
-    - question: What is SKIP LOCKED used for?
+    - question: SKIP LOCKED dùng để làm gì?
       answer:
-        - "It makes a locking select skip rows that are already locked instead of waiting."
-        - "Several workers can then take different jobs from one table concurrently."
-        - "Crashed workers' transactions roll back, so their jobs become available again."
+        - "Nó khiến câu select có lock bỏ qua các dòng đã bị lock thay vì chờ."
+        - "Nhờ vậy nhiều worker có thể đồng thời lấy các job khác nhau từ một bảng."
+        - "Transaction của worker bị crash sẽ rollback, nên job của nó lại sẵn sàng cho worker khác."
       code: skipLocked
-    - question: What is a deadlock and how do you avoid it?
+    - question: Deadlock là gì và tránh nó thế nào?
       answer:
-        - "Two or more transactions each hold a lock the other needs, so none can continue."
-        - "PostgreSQL detects it and aborts one with `40P01`."
-        - "Avoid it by locking in a consistent order and keeping transactions short; retry the victim."
+        - "Hai hay nhiều transaction mỗi bên giữ một lock mà bên kia cần, nên không bên nào chạy tiếp được."
+        - "PostgreSQL phát hiện ra và abort một bên với `40P01`."
+        - "Tránh bằng cách lock theo thứ tự nhất quán và giữ transaction ngắn; retry transaction bị chọn làm nạn nhân."
       code: deadlock
   deep:
-    - question: In READ COMMITTED, what does a waiting UPDATE do after the lock is released?
+    - question: Trong READ COMMITTED, một UPDATE đang chờ sẽ làm gì sau khi lock được nhả?
       answer:
-        - "It re-reads the newest committed version of the row and re-checks its `WHERE` condition on it."
-        - "If the row still matches, it updates the new version; if not (or it was deleted), it skips it."
-        - "That is why `UPDATE ... SET stock = stock - 1 WHERE stock > 0` is safe without explicit locks."
+        - "Nó đọc lại phiên bản đã commit mới nhất của dòng và kiểm tra lại điều kiện `WHERE` trên đó."
+        - "Nếu dòng vẫn khớp, nó update phiên bản mới; nếu không (hoặc dòng đã bị xóa), nó bỏ qua dòng đó."
+        - "Đó là lý do `UPDATE ... SET stock = stock - 1 WHERE stock > 0` an toàn mà không cần lock tường minh."
       code: forUpdate
-    - question: Why are there FOR NO KEY UPDATE and FOR KEY SHARE locks?
+    - question: Vì sao lại có lock FOR NO KEY UPDATE và FOR KEY SHARE?
       answer:
-        - "Foreign key checks lock the referenced parent row so it cannot be deleted while a child is inserted."
-        - "If they used a full exclusive lock, inserting order lines would block every update of the order."
-        - "`FOR KEY SHARE` (taken by FK checks) only conflicts with key changes and deletes, and normal updates take `FOR NO KEY UPDATE`, so the two can proceed together."
-    - question: When would you use an advisory lock?
+        - "Kiểm tra foreign key sẽ lock dòng cha được tham chiếu để nó không bị xóa trong lúc insert dòng con."
+        - "Nếu dùng lock exclusive đầy đủ, việc insert các dòng order line sẽ chặn mọi lần update order."
+        - "`FOR KEY SHARE` (do kiểm tra FK lấy) chỉ xung đột với việc đổi key và xóa, còn update thông thường lấy `FOR NO KEY UPDATE`, nên hai bên có thể chạy song song."
+    - question: Khi nào bạn dùng advisory lock?
       answer:
-        - "To serialize work that is not tied to an existing row: a scheduled job that must run on one instance only, or creating something that does not exist yet."
-        - "`pg_advisory_xact_lock(key)` is released at the end of the transaction; session-level advisory locks must be released explicitly."
-        - "With a connection pool, prefer the transaction-level variant so locks never leak to the next user of the connection."
+        - "Để tuần tự hóa công việc không gắn với một dòng có sẵn: một scheduled job chỉ được chạy trên một instance, hoặc tạo một thứ chưa tồn tại."
+        - "`pg_advisory_xact_lock(key)` được nhả khi transaction kết thúc; advisory lock ở mức session phải được nhả tường minh."
+        - "Khi dùng connection pool, ưu tiên biến thể mức transaction để lock không bao giờ rò sang người dùng tiếp theo của connection."

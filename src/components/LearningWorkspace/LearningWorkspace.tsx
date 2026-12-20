@@ -1,6 +1,7 @@
 import { motion } from 'motion/react'
-import { useCallback, useEffect, useImperativeHandle, useMemo, useState, type Ref } from 'react'
+import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react'
 import { findPath, nextLesson, previousLesson, type TreeNode } from '../../content/tree'
+import { parseHash, showLink, type DeepLink } from '../../lib/deepLink'
 import { isPlainKey } from '../../lib/keyboard'
 import { useLearned } from '../../lib/learned'
 import { savePlace, type Place } from '../../lib/place'
@@ -36,6 +37,8 @@ interface Props {
   root: TreeNode
   /** Where the learner was last time (already checked against the tree), or null. */
   initialPlace: Place | null
+  /** The shared link the page was opened with (already checked against the tree), or null. */
+  initialLink: DeepLink | null
   /** Only the lesson is shown. Only meaningful while a lesson is open; closing it leaves focus mode. */
   focusMode: boolean
   onFocusModeChange: (focusMode: boolean) => void
@@ -46,9 +49,13 @@ interface Props {
  * Panel closed: the tree is a whole-tree map. Panel open: the map collapses into the path to the focused
  * topic in a narrow navigation strip, and the panel takes the rest.
  */
-export function LearningWorkspace({ ref, root, initialPlace, focusMode, onFocusModeChange }: Props) {
+export function LearningWorkspace({ ref, root, initialPlace, initialLink, focusMode, onFocusModeChange }: Props) {
   const [focusId, setFocusId] = useState(initialPlace?.topicId ?? root.id)
   const [panelOpen, setPanelOpen] = useState(initialPlace?.open ?? false)
+  // Where a shared link points inside the lesson (section, item). It lasts until the learner goes elsewhere;
+  // `seq` changes with each link followed, so a link into the open topic still shows its target.
+  const [target, setTarget] = useState(() => (initialLink ? { link: initialLink, seq: 0 } : null))
+  const linksFollowed = useRef(0)
   // The map never has a lesson beside it, so a lesson reopened from there comes back in the path view.
   const [view, setView] = useState(() => {
     const stored = storedView()
@@ -56,6 +63,7 @@ export function LearningWorkspace({ ref, root, initialPlace, focusMode, onFocusM
   })
   const closePanel = useCallback(() => {
     setPanelOpen(false)
+    setTarget(null)
     onFocusModeChange(false)
   }, [onFocusModeChange])
   const changeView = useCallback((next: TreeView) => {
@@ -79,12 +87,19 @@ export function LearningWorkspace({ ref, root, initialPlace, focusMode, onFocusM
   useEffect(() => {
     savePlace({ topicId: focusId, open: panelOpen, focus: focused })
   }, [focusId, panelOpen, focused])
+  // The address bar names the open topic (the lesson adds its section), so it can be copied and shared.
+  // A closed panel leaves no hash. The lesson sets its own link first on arrival: keep it if it is for this topic.
+  useEffect(() => {
+    if (!panelOpen) showLink(null)
+    else if (parseHash(location.hash)?.topicId !== focusId) showLink({ topicId: focusId })
+  }, [focusId, panelOpen])
   // A leaf has no subtopics column, so the tree shrinks further and the panel widens.
   // In list view the outline becomes a fixed-width sidebar.
   const treeWidth = view === 'outline' ? OUTLINE_SIDEBAR_WIDTH : compactTreeWidth(!trail[trail.length - 1].children?.length)
 
   const open = useCallback(
     (id: string) => {
+      setTarget(null)
       setFocusId(id)
       setPanelOpen(true)
       // Opening a topic from the map collapses it into that topic's path.
@@ -93,6 +108,18 @@ export function LearningWorkspace({ ref, root, initialPlace, focusMode, onFocusM
     [view],
   )
   useImperativeHandle(ref, () => ({ open }), [open])
+
+  // A link pasted into the address bar (or followed) while the app is open.
+  useEffect(() => {
+    const onHashChange = () => {
+      const link = parseHash(location.hash)
+      if (!link) return
+      open(link.topicId)
+      setTarget({ link, seq: ++linksFollowed.current })
+    }
+    window.addEventListener('hashchange', onHashChange)
+    return () => window.removeEventListener('hashchange', onHashChange)
+  }, [open])
 
   // Selecting a topic opens its lesson; selecting the topic whose lesson is already open closes it.
   const select = useCallback(
@@ -110,10 +137,11 @@ export function LearningWorkspace({ ref, root, initialPlace, focusMode, onFocusM
     const onKey = (event: KeyboardEvent) => {
       const plain = isPlainKey(event)
       if (focusMode && plain && !event.shiftKey && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
-        const target = event.key === 'ArrowLeft' ? previousLesson(root, focusId) : nextLesson(root, focusId, learned)
-        if (target) {
+        const next = event.key === 'ArrowLeft' ? previousLesson(root, focusId) : nextLesson(root, focusId, learned)
+        if (next) {
           event.preventDefault()
-          setFocusId(target.id)
+          setTarget(null)
+          setFocusId(next.id)
         }
       } else if (event.key === 'Escape') {
         if (focusMode) onFocusModeChange(false)
@@ -150,6 +178,7 @@ export function LearningWorkspace({ ref, root, initialPlace, focusMode, onFocusM
         onFocusModeChange={onFocusModeChange}
         onClose={closePanel}
         onNavigate={select}
+        target={target?.link.topicId === focusId ? target : undefined}
       />
     </div>
   )

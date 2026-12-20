@@ -1,98 +1,98 @@
-# Vietnamese text (English copy, to translate). Format: content/schema/lesson.schema.json
-title: Table Partitioning
-description: "Splitting one large table into smaller physical tables by range, list or hash, and when it actually helps."
-reminder: "A partitioned table is a parent with no rows of its own and child partitions that hold the data, each for a range (`created_at` by month), a list of values or a hash bucket. Queries that filter on the partition key read only the matching partitions (pruning), and old data can be removed by dropping a partition instead of deleting rows. It helps very large, time-based tables; it does not make small tables or queries without the key faster."
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: Table partitioning
+description: "Chia một bảng lớn thành các bảng vật lý nhỏ hơn theo range, list hoặc hash, và khi nào việc đó thực sự có ích."
+reminder: "Bảng được partition là một bảng cha không tự chứa dòng nào, cùng các partition con giữ dữ liệu, mỗi partition ứng với một khoảng (`created_at` theo tháng), một danh sách giá trị hoặc một bucket hash. Truy vấn lọc theo partition key chỉ đọc các partition khớp (pruning), và dữ liệu cũ có thể xóa bằng cách drop một partition thay vì xóa từng dòng. Nó có ích cho các bảng rất lớn theo thời gian; nó không làm bảng nhỏ hoặc truy vấn không có key nhanh hơn."
 explanation:
-  intro: "Some tables grow without end: events, logs, measurements, audit records. At hundreds of gigabytes, indexes no longer fit in memory, `VACUUM` takes hours, and deleting old data is a project of its own. Partitioning keeps each piece small while the application still sees one table."
+  intro: "Có những bảng tăng trưởng không ngừng: event, log, số liệu đo, bản ghi audit. Ở mức hàng trăm gigabyte, index không còn vừa trong bộ nhớ, `VACUUM` mất hàng giờ, và xóa dữ liệu cũ trở thành cả một dự án riêng. Partitioning giữ cho từng phần nhỏ gọn trong khi ứng dụng vẫn chỉ thấy một bảng."
   details:
-    - "Declarative partitioning (PostgreSQL 10+): `CREATE TABLE ... PARTITION BY RANGE (created_at)`, then one `PARTITION OF` table per range. Inserts are routed to the correct partition automatically; a `DEFAULT` partition catches rows that fit no range. Indexes created on the parent are created on each partition."
-    - "Partition pruning: when a query has a condition on the partition key, the planner (or the executor, for parameters) skips partitions that cannot contain matching rows. Queries without the key must visit every partition, which can be slower than one big table."
-    - "Retention becomes cheap: `DETACH PARTITION` and `DROP TABLE` remove a month of data in seconds, with no dead tuples, no `VACUUM` and little WAL, instead of a `DELETE` of millions of rows. Bulk loads can fill a separate table and then `ATTACH` it."
-    - "Range partitioning fits time series; list partitioning fits a small set of values such as region or tenant tier; hash partitioning spreads rows evenly when there is no natural range. Maintenance like `VACUUM` and index rebuilds runs per partition, on smaller pieces."
-    - "Constraints: primary keys and unique constraints must include the partition key, because uniqueness is only enforced per partition. Rows that change their key move between partitions. Each partition is a real table, so thousands of partitions slow down planning."
+    - "Declarative partitioning (PostgreSQL 10+): `CREATE TABLE ... PARTITION BY RANGE (created_at)`, rồi tạo một bảng `PARTITION OF` cho mỗi khoảng. Lệnh insert được tự động chuyển tới đúng partition; partition `DEFAULT` hứng những dòng không thuộc khoảng nào. Index tạo trên bảng cha sẽ được tạo trên từng partition."
+    - "Partition pruning: khi truy vấn có điều kiện trên partition key, planner (hoặc executor, với tham số) bỏ qua các partition không thể chứa dòng khớp. Truy vấn không có key phải ghé qua mọi partition, có thể chậm hơn một bảng lớn duy nhất."
+    - "Việc xóa dữ liệu theo thời hạn trở nên rẻ: `DETACH PARTITION` và `DROP TABLE` xóa dữ liệu của một tháng trong vài giây, không có dead tuple, không cần `VACUUM` và rất ít WAL, thay vì một câu `DELETE` hàng triệu dòng. Khi nạp dữ liệu hàng loạt, có thể đổ vào một bảng riêng rồi `ATTACH` nó."
+    - "Range partitioning hợp với chuỗi thời gian; list partitioning hợp với một tập nhỏ giá trị như vùng hoặc hạng tenant; hash partitioning phân bố đều các dòng khi không có khoảng tự nhiên nào. Các tác vụ bảo trì như `VACUUM` và build lại index chạy theo từng partition, trên các phần nhỏ hơn."
+    - "Ràng buộc: primary key và unique constraint phải bao gồm partition key, vì tính duy nhất chỉ được đảm bảo trong từng partition. Dòng nào đổi key sẽ di chuyển giữa các partition. Mỗi partition là một bảng thật, nên hàng nghìn partition làm chậm bước lập plan."
   rules:
-    - "Partition only big tables (hundreds of GB) or tables that need bulk retention."
-    - "Choose a partition key that almost every query filters on."
-    - "Create future partitions in advance, automatically (pg_partman or a scheduled job)."
-    - "Keep the number of partitions moderate: tens to a few hundred."
+    - "Chỉ partition các bảng lớn (hàng trăm GB) hoặc các bảng cần xóa dữ liệu hàng loạt theo thời hạn."
+    - "Chọn partition key mà gần như mọi truy vấn đều lọc theo."
+    - "Tạo trước các partition tương lai, một cách tự động (pg_partman hoặc một scheduled job)."
+    - "Giữ số partition ở mức vừa phải: vài chục đến vài trăm."
   takeaways:
-    - "Partitioning is first a data management tool (retention, maintenance), and only second a performance tool."
-    - "Check pruning with `EXPLAIN`; a missing key condition turns one scan into many."
-    - "With JPA, the application usually needs no changes, but the primary key must include the partition key."
-  note: "Partitioning splits a table inside one server. Sharding splits data across several servers, which PostgreSQL does not do by itself; extensions such as Citus or application-level routing are needed for that."
+    - "Partitioning trước hết là công cụ quản lý dữ liệu (thời hạn lưu trữ, bảo trì), sau đó mới là công cụ hiệu năng."
+    - "Kiểm tra pruning bằng `EXPLAIN`; thiếu điều kiện trên key sẽ biến một lần scan thành nhiều lần."
+    - "Với JPA, ứng dụng thường không cần thay đổi gì, nhưng primary key phải bao gồm partition key."
+  note: "Partitioning chia một bảng bên trong một server. Sharding chia dữ liệu ra nhiều server, điều mà PostgreSQL không tự làm; cần các extension như Citus hoặc định tuyến ở tầng ứng dụng."
 examples:
-  - title: A table partitioned by month
-    description: "Parent, monthly partitions, a default partition, and the primary key rule."
+  - title: Bảng partition theo tháng
+    description: "Bảng cha, các partition theo tháng, partition default, và quy tắc về primary key."
     code: rangePartition
   - title: Partition pruning
-    description: "A query that reads one partition and one that reads them all."
+    description: "Một truy vấn chỉ đọc một partition và một truy vấn đọc tất cả."
     code: pruning
-  - title: Retention by dropping partitions
-    description: "Removing a month of data in seconds instead of a huge `DELETE`."
+  - title: Xóa dữ liệu theo thời hạn bằng cách drop partition
+    description: "Xóa dữ liệu của một tháng trong vài giây thay vì một câu `DELETE` khổng lồ."
     code: retention
 pitfalls:
-  - title: Queries without the partition key
-    why: "Without a condition on the key, every partition is scanned and every partition's index is searched, which can be slower than one large table."
-    fix: "Choose the key from the most common access pattern, and make queries filter on it."
+  - title: Truy vấn không có partition key
+    why: "Không có điều kiện trên key, mọi partition đều bị scan và index của mọi partition đều bị tìm, có thể chậm hơn một bảng lớn duy nhất."
+    fix: "Chọn key theo cách truy cập phổ biến nhất, và làm cho truy vấn lọc theo nó."
     code: pruning
-  - title: Partitioning too early or too finely
-    why: "A few million rows do not need partitions, and thousands of small partitions make planning, locking and maintenance slower."
-    fix: "Use indexes first; partition when size or retention demands it, with coarse partitions such as months."
+  - title: Partition quá sớm hoặc quá nhỏ
+    why: "Vài triệu dòng không cần partition, và hàng nghìn partition nhỏ làm chậm việc lập plan, lock và bảo trì."
+    fix: "Dùng index trước; chỉ partition khi kích thước hoặc thời hạn lưu trữ đòi hỏi, với partition thô như theo tháng."
     code: listHash
-  - title: Forgetting future partitions
-    why: "Without a matching partition, inserts fail, or all rows land in the default partition, which then blocks creating the proper partition until its rows are moved."
-    fix: "Create partitions ahead with pg_partman or a scheduled job, and alert when the default partition receives rows."
+  - title: Quên tạo partition tương lai
+    why: "Không có partition khớp, lệnh insert sẽ lỗi, hoặc mọi dòng rơi vào partition default, khiến sau đó không tạo được partition đúng cho đến khi chuyển các dòng đó đi."
+    fix: "Tạo trước partition bằng pg_partman hoặc một scheduled job, và cảnh báo khi partition default nhận dòng."
     code: rangePartition
 useCases:
-  - title: Event and audit logs with retention
-    scenario: "An audit table grows by 50 million rows per month and must keep 12 months."
-    why: "Monthly range partitions make queries on recent data fast and turn monthly cleanup into dropping one table."
+  - title: Log event và audit có thời hạn lưu trữ
+    scenario: "Một bảng audit tăng 50 triệu dòng mỗi tháng và phải giữ 12 tháng."
+    why: "Range partition theo tháng giúp truy vấn dữ liệu gần đây nhanh và biến việc dọn dẹp hằng tháng thành drop một bảng."
     code: retention
-  - title: Multi-region data
-    scenario: "Orders are always queried by region, and regions have very different volumes."
-    why: "List partitioning by region keeps each region's data and indexes separate and small."
+  - title: Dữ liệu đa vùng
+    scenario: "Đơn hàng luôn được truy vấn theo vùng, và các vùng có lượng dữ liệu rất khác nhau."
+    why: "List partitioning theo vùng giữ dữ liệu và index của mỗi vùng tách biệt và nhỏ gọn."
     code: listHash
 questions:
   common:
-    - question: What is table partitioning in PostgreSQL?
+    - question: Table partitioning trong PostgreSQL là gì?
       answer:
-        - "Splitting one logical table into several physical tables (partitions) by a partition key."
-        - "The application queries the parent; PostgreSQL routes inserts and reads only the relevant partitions."
-        - "Types: range, list and hash."
+        - "Chia một bảng logic thành nhiều bảng vật lý (partition) theo một partition key."
+        - "Ứng dụng truy vấn bảng cha; PostgreSQL định tuyến lệnh insert và chỉ đọc các partition liên quan."
+        - "Các loại: range, list và hash."
       code: rangePartition
-    - question: When should you partition a table?
+    - question: Khi nào nên partition một bảng?
       answer:
-        - "When it is very large (hundreds of GB) and most queries filter on a natural key such as time."
-        - "When old data must be removed or archived in bulk regularly."
-        - "Not as a substitute for indexes on moderately sized tables."
+        - "Khi nó rất lớn (hàng trăm GB) và phần lớn truy vấn lọc theo một key tự nhiên như thời gian."
+        - "Khi dữ liệu cũ phải được xóa hoặc lưu trữ hàng loạt một cách định kỳ."
+        - "Không phải để thay thế index cho các bảng có kích thước vừa phải."
       code: retention
-    - question: What is partition pruning?
+    - question: Partition pruning là gì?
       answer:
-        - "Skipping partitions that cannot contain matching rows, based on conditions on the partition key."
-        - "It happens at planning time for constants and at execution time for parameters."
-        - "It requires the key to appear unwrapped in the `WHERE` clause."
+        - "Bỏ qua các partition không thể chứa dòng khớp, dựa trên điều kiện trên partition key."
+        - "Nó diễn ra lúc lập plan với hằng số và lúc thực thi với tham số."
+        - "Nó đòi hỏi key xuất hiện trần, không bị bọc, trong mệnh đề `WHERE`."
       code: pruning
-    - question: What is the difference between partitioning and sharding?
+    - question: Khác nhau giữa partitioning và sharding là gì?
       answer:
-        - "Partitioning splits a table into pieces on the same database server."
-        - "Sharding distributes data across several servers to scale writes and storage beyond one machine."
-        - "PostgreSQL partitions natively; sharding needs extensions such as Citus or routing in the application."
+        - "Partitioning chia một bảng thành nhiều phần trên cùng một database server."
+        - "Sharding phân phối dữ liệu ra nhiều server để mở rộng khả năng ghi và lưu trữ vượt quá một máy."
+        - "PostgreSQL hỗ trợ partition sẵn; sharding cần extension như Citus hoặc định tuyến trong ứng dụng."
   deep:
-    - question: Why must the primary key include the partition key?
+    - question: Vì sao primary key phải bao gồm partition key?
       answer:
-        - "PostgreSQL enforces unique indexes per partition; there is no global index across partitions."
-        - "Uniqueness across all partitions is only guaranteed when the key determines the partition, so each value can live in one partition only."
-        - "So a primary key on `id` alone is rejected; use `(id, created_at)`."
+        - "PostgreSQL đảm bảo unique index theo từng partition; không có index toàn cục xuyên qua các partition."
+        - "Tính duy nhất trên mọi partition chỉ được đảm bảo khi key quyết định partition, để mỗi giá trị chỉ có thể nằm trong một partition."
+        - "Vì vậy primary key chỉ trên `id` sẽ bị từ chối; hãy dùng `(id, created_at)`."
       code: rangePartition
-    - question: Why is dropping a partition better than DELETE for retention?
+    - question: Vì sao drop partition tốt hơn DELETE khi xóa dữ liệu theo thời hạn?
       answer:
-        - "`DELETE` touches every row, creates dead tuples that `VACUUM` must clean, and writes a lot of WAL for replicas."
-        - "Dropping or detaching a partition is a metadata operation that removes the whole file at once."
-        - "`DETACH PARTITION ... CONCURRENTLY` (PostgreSQL 14+) does it without blocking queries."
+        - "`DELETE` đụng tới từng dòng, tạo dead tuple mà `VACUUM` phải dọn, và ghi rất nhiều WAL cho replica."
+        - "Drop hoặc detach một partition là thao tác metadata, xóa cả file cùng một lúc."
+        - "`DETACH PARTITION ... CONCURRENTLY` (PostgreSQL 14+) làm việc này mà không chặn truy vấn."
       code: retention
-    - question: What are the downsides of partitioning?
+    - question: Partitioning có những nhược điểm gì?
       answer:
-        - "Queries without the partition key scan every partition."
-        - "No global unique constraints; keys must include the partition key."
-        - "More objects to manage: future partitions must be created, and many partitions increase planning time and lock overhead."
+        - "Truy vấn không có partition key phải scan mọi partition."
+        - "Không có unique constraint toàn cục; key phải bao gồm partition key."
+        - "Nhiều đối tượng hơn cần quản lý: phải tạo các partition tương lai, và nhiều partition làm tăng thời gian lập plan và chi phí lock."
       code: pruning

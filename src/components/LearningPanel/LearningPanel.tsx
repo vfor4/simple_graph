@@ -2,6 +2,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useRef } from 'react'
 import type { TreeNode } from '../../content/tree'
 import { useTopicText } from '../../content'
+import type { DeepLink } from '../../lib/deepLink'
 import { isPlainKey } from '../../lib/keyboard'
 import { spring } from '../../lib/motion'
 import { ShortcutHint } from '../ShortcutHint/ShortcutHint'
@@ -24,9 +25,11 @@ interface Props {
   onFocusModeChange: (focusMode: boolean) => void
   onClose: () => void
   onNavigate: (id: string) => void
+  /** A shared link into this topic's lesson; a new `seq` shows the lesson afresh at the link's place. */
+  target?: { link: DeepLink; seq: number }
 }
 
-export function LearningPanel({ open, trail, dockedLeft, focusMode, onFocusModeChange, onClose, onNavigate }: Props) {
+export function LearningPanel({ open, trail, dockedLeft, focusMode, onFocusModeChange, onClose, onNavigate, target }: Props) {
   const topic = useTopicText()
   const current = trail[trail.length - 1]
   const geometry = dockedLeft === undefined ? {} : { left: dockedLeft }
@@ -60,9 +63,9 @@ export function LearningPanel({ open, trail, dockedLeft, focusMode, onFocusModeC
         >
           <div className="learning-panel-card">
             <AnimatePresence mode="wait" initial={false}>
-              {/* Keyed by topic: switching topics cross-fades, scrolls to top and resets sections. */}
+              {/* Keyed by topic (and followed link): switching cross-fades, scrolls to top and resets sections. */}
               <motion.div
-                key={current.id}
+                key={target ? `${current.id}#${target.seq}` : current.id}
                 ref={scrollRef}
                 className="panel-scroll"
                 initial={{ opacity: 0, y: 8 }}
@@ -76,6 +79,7 @@ export function LearningPanel({ open, trail, dockedLeft, focusMode, onFocusModeC
                   onFocusModeChange={onFocusModeChange}
                   onClose={onClose}
                   onNavigate={onNavigate}
+                  target={target?.link}
                 />
               </motion.div>
             </AnimatePresence>

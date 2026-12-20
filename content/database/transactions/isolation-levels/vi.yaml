@@ -1,97 +1,97 @@
-# Vietnamese text (English copy, to translate). Format: content/schema/lesson.schema.json
-title: ACID and Isolation Levels
-description: "What transactions guarantee, which anomalies each isolation level allows, and how PostgreSQL implements them."
-reminder: "ACID: atomic (all or nothing), consistent (constraints hold), isolated (concurrent transactions do not see each other's partial work), durable (committed data survives a crash). PostgreSQL defaults to READ COMMITTED, where each statement sees the latest committed data. REPEATABLE READ gives the whole transaction one snapshot; SERIALIZABLE also prevents write skew. At the two higher levels, conflicting transactions fail with SQLSTATE `40001` and must be retried."
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: ACID và isolation level
+description: "Transaction đảm bảo những gì, mỗi isolation level cho phép những anomaly nào, và PostgreSQL cài đặt chúng ra sao."
+reminder: "ACID: atomic (tất cả hoặc không gì cả), consistent (constraint luôn đúng), isolated (các transaction chạy đồng thời không thấy phần việc dang dở của nhau), durable (dữ liệu đã commit vẫn còn sau khi crash). PostgreSQL mặc định dùng READ COMMITTED, mỗi câu lệnh thấy dữ liệu đã commit mới nhất. REPEATABLE READ cho cả transaction dùng chung một snapshot; SERIALIZABLE còn ngăn được write skew. Ở hai mức cao hơn, các transaction xung đột sẽ thất bại với SQLSTATE `40001` và phải được retry."
 explanation:
-  intro: "Isolation is a trade-off. Fully serial execution would be correct but slow, so databases let transactions overlap and offer levels that allow some anomalies in exchange for concurrency. Knowing which anomalies your level allows tells you where your code needs locks, constraints or retries."
+  intro: "Isolation là một sự đánh đổi. Chạy tuần tự hoàn toàn thì đúng nhưng chậm, nên database cho các transaction chạy chồng lên nhau và đưa ra các level chấp nhận một số anomaly để đổi lấy khả năng chạy đồng thời. Biết level của mình cho phép anomaly nào sẽ cho bạn biết code cần lock, constraint hay retry ở đâu."
   details:
-    - "Anomalies, from mild to subtle: a dirty read sees uncommitted data; a non-repeatable read sees a row change between two reads; a phantom read sees new rows appear in a repeated query; a lost update happens when two read-modify-write cycles overwrite each other; write skew happens when two transactions read the same data and each changes a different row so that together they break a rule."
-    - "READ COMMITTED (the default) takes a new snapshot for each statement. There are never dirty reads, but two statements in one transaction can see different data. Concurrent updates of the same row wait for each other, and the second re-checks its `WHERE` clause against the new row version."
-    - "REPEATABLE READ takes one snapshot at the first statement and uses it for the whole transaction; in PostgreSQL this also prevents phantoms. If the transaction tries to update a row that another transaction changed and committed after the snapshot, it fails with `could not serialize access due to concurrent update`."
-    - "SERIALIZABLE adds Serializable Snapshot Isolation: PostgreSQL tracks what each transaction read and wrote, and aborts one transaction when the combination could not have happened in any serial order. This catches write skew, at the cost of some false positives and more aborts."
-    - "PostgreSQL treats READ UNCOMMITTED as READ COMMITTED. The levels are implemented with MVCC snapshots, so readers never block writers and writers never block readers."
+    - "Các anomaly, từ nhẹ đến khó thấy: dirty read đọc phải dữ liệu chưa commit; non-repeatable read thấy một dòng thay đổi giữa hai lần đọc; phantom read thấy dòng mới xuất hiện khi chạy lại một truy vấn; lost update xảy ra khi hai chu trình đọc-sửa-ghi ghi đè lên nhau; write skew xảy ra khi hai transaction đọc cùng dữ liệu rồi mỗi bên sửa một dòng khác nhau, khiến gộp lại thì vi phạm một quy tắc."
+    - "READ COMMITTED (mặc định) lấy snapshot mới cho mỗi câu lệnh. Không bao giờ có dirty read, nhưng hai câu lệnh trong cùng transaction có thể thấy dữ liệu khác nhau. Các update đồng thời trên cùng một dòng sẽ chờ nhau, và câu lệnh sau kiểm tra lại mệnh đề `WHERE` trên phiên bản mới của dòng."
+    - "REPEATABLE READ lấy một snapshot ở câu lệnh đầu tiên và dùng nó cho cả transaction; trong PostgreSQL mức này cũng ngăn được phantom. Nếu transaction cố update một dòng mà transaction khác đã sửa và commit sau thời điểm snapshot, nó sẽ lỗi với `could not serialize access due to concurrent update`."
+    - "SERIALIZABLE bổ sung Serializable Snapshot Isolation: PostgreSQL theo dõi mỗi transaction đã đọc và ghi gì, và abort một transaction khi tổ hợp đó không thể xảy ra theo bất kỳ thứ tự tuần tự nào. Cách này bắt được write skew, đổi lại có một số false positive và nhiều lần abort hơn."
+    - "PostgreSQL xử lý READ UNCOMMITTED như READ COMMITTED. Các level được cài đặt bằng snapshot của MVCC, nên reader không bao giờ chặn writer và writer không bao giờ chặn reader."
   rules:
-    - "Know that your default is READ COMMITTED, and that read-then-write logic in Java is not safe under it."
-    - "At REPEATABLE READ or SERIALIZABLE, always retry the whole transaction on SQLSTATE `40001`."
-    - "Keep transactions short, especially at higher levels: longer transactions conflict more."
-    - "Prefer atomic SQL, constraints, optimistic locking or `FOR UPDATE` to raising the isolation level for one rule."
+    - "Nhớ rằng mặc định là READ COMMITTED, và logic đọc-rồi-ghi trong Java không an toàn ở mức này."
+    - "Ở REPEATABLE READ hoặc SERIALIZABLE, luôn retry toàn bộ transaction khi gặp SQLSTATE `40001`."
+    - "Giữ transaction ngắn, nhất là ở level cao: transaction càng dài càng dễ xung đột."
+    - "Ưu tiên SQL atomic, constraint, optimistic locking hoặc `FOR UPDATE` thay vì nâng isolation level chỉ vì một quy tắc."
   takeaways:
-    - "Most lost updates in Java apps come from loading an entity, changing a field and saving it; use `@Version` or an atomic `UPDATE`."
-    - "Use SERIALIZABLE for rules across rows that no constraint can express, with a retry loop."
-    - "REPEATABLE READ is useful for consistent reports and exports that run several queries."
-  note: "In Spring, `@Transactional(isolation = ...)` sets the level for that transaction; `Isolation.DEFAULT` means the database default. A retry must start a new transaction, so the retry logic must wrap the `@Transactional` method, not live inside it."
+    - "Phần lớn lost update trong ứng dụng Java đến từ việc load entity, đổi một field rồi save; hãy dùng `@Version` hoặc một câu `UPDATE` atomic."
+    - "Dùng SERIALIZABLE cho các quy tắc trải trên nhiều dòng mà không constraint nào diễn đạt được, kèm vòng lặp retry."
+    - "REPEATABLE READ hữu ích cho báo cáo và export cần nhất quán khi chạy nhiều truy vấn."
+  note: "Trong Spring, `@Transactional(isolation = ...)` đặt level cho transaction đó; `Isolation.DEFAULT` nghĩa là dùng mặc định của database. Lần retry phải bắt đầu một transaction mới, nên logic retry phải bọc bên ngoài method `@Transactional`, không nằm bên trong nó."
 examples:
-  - title: The anomalies
-    description: "Non-repeatable read, phantom, lost update and write skew, step by step."
+  - title: Các anomaly
+    description: "Non-repeatable read, phantom, lost update và write skew, từng bước một."
     code: anomalies
-  - title: Isolation levels in PostgreSQL
-    description: "What each level prevents, and the errors you get at higher levels."
+  - title: Isolation level trong PostgreSQL
+    description: "Mỗi level ngăn được gì, và các lỗi bạn gặp ở level cao hơn."
     code: levels
-  - title: Isolation and retries in Spring
-    description: "Setting the level with `@Transactional` and retrying serialization failures."
+  - title: Isolation và retry trong Spring
+    description: "Đặt level bằng `@Transactional` và retry khi gặp serialization failure."
     code: springIsolation
 pitfalls:
-  - title: Read-modify-write under READ COMMITTED
-    why: "Two requests read the same stock value, compute the new value in Java and both write it; one decrement is lost, with no error."
-    fix: "Use an atomic `UPDATE ... SET stock = stock - 1`, optimistic locking with `@Version`, or `SELECT ... FOR UPDATE`."
+  - title: Đọc-sửa-ghi dưới READ COMMITTED
+    why: "Hai request cùng đọc một giá trị tồn kho, tính giá trị mới trong Java và cùng ghi lại; một lần trừ bị mất mà không có lỗi nào."
+    fix: "Dùng câu `UPDATE ... SET stock = stock - 1` atomic, optimistic locking với `@Version`, hoặc `SELECT ... FOR UPDATE`."
     code: lostUpdateFix
-  - title: Higher isolation without retries
-    why: "At REPEATABLE READ and SERIALIZABLE, conflicts are reported as errors (`40001`) rather than waited out; without a retry the user just sees a failure."
-    fix: "Wrap the transactional method in a retry with backoff, outside the transaction boundary."
+  - title: Nâng isolation mà không retry
+    why: "Ở REPEATABLE READ và SERIALIZABLE, xung đột được báo thành lỗi (`40001`) thay vì chờ; không có retry thì người dùng chỉ thấy thất bại."
+    fix: "Bọc method transactional trong cơ chế retry có backoff, bên ngoài ranh giới transaction."
     code: springIsolation
-  - title: Expecting REPEATABLE READ to prevent write skew
-    why: "Each transaction writes a different row, so no update conflict is detected, yet together they break the rule."
-    fix: "Use SERIALIZABLE, lock the rows that the rule depends on with `FOR UPDATE`, or model the rule as a constraint."
+  - title: Tưởng REPEATABLE READ ngăn được write skew
+    why: "Mỗi transaction ghi một dòng khác nhau nên không phát hiện xung đột update nào, nhưng gộp lại thì vi phạm quy tắc."
+    fix: "Dùng SERIALIZABLE, lock các dòng mà quy tắc phụ thuộc bằng `FOR UPDATE`, hoặc biểu diễn quy tắc thành constraint."
     code: anomalies
 useCases:
-  - title: Consistent report
-    scenario: "A month-end report runs ten queries that must agree with each other while orders keep coming in."
-    why: "One REPEATABLE READ (read-only) transaction sees one snapshot for all ten queries."
+  - title: Báo cáo nhất quán
+    scenario: "Báo cáo cuối tháng chạy mười truy vấn phải khớp với nhau trong khi đơn hàng vẫn liên tục đổ vào."
+    why: "Một transaction REPEATABLE READ (read-only) thấy cùng một snapshot cho cả mười truy vấn."
     code: levels
-  - title: Rules across rows
-    scenario: "A meeting room cannot have overlapping bookings, or at least one doctor must stay on call."
-    why: "SERIALIZABLE with retries enforces it without manual locks; for bookings an exclusion constraint is an alternative."
+  - title: Quy tắc trải trên nhiều dòng
+    scenario: "Một phòng họp không được có lịch đặt chồng nhau, hoặc phải luôn có ít nhất một bác sĩ trực."
+    why: "SERIALIZABLE kèm retry đảm bảo điều này mà không cần lock thủ công; với lịch đặt phòng, exclusion constraint là một lựa chọn khác."
     code: springIsolation
 questions:
   common:
-    - question: What does ACID mean?
+    - question: ACID nghĩa là gì?
       answer:
-        - "Atomicity: all statements of a transaction take effect, or none do."
-        - "Consistency: a transaction moves the database from one valid state to another; constraints always hold."
-        - "Isolation: concurrent transactions behave as if they were (to a chosen degree) alone. Durability: once committed, data survives crashes (write-ahead log)."
-    - question: What isolation levels are there and what does each prevent?
+        - "Atomicity: mọi câu lệnh của transaction đều có hiệu lực, hoặc không câu nào có."
+        - "Consistency: transaction đưa database từ trạng thái hợp lệ này sang trạng thái hợp lệ khác; constraint luôn được giữ."
+        - "Isolation: các transaction đồng thời hoạt động như thể (ở mức độ được chọn) chỉ có một mình. Durability: đã commit thì dữ liệu tồn tại qua crash (nhờ write-ahead log)."
+    - question: Có những isolation level nào và mỗi level ngăn được gì?
       answer:
-        - "READ UNCOMMITTED, READ COMMITTED, REPEATABLE READ, SERIALIZABLE, from weakest to strongest."
-        - "In PostgreSQL: READ COMMITTED (default) prevents dirty reads; REPEATABLE READ also non-repeatable and phantom reads and lost updates (by failing); SERIALIZABLE also write skew."
-        - "READ UNCOMMITTED behaves like READ COMMITTED in PostgreSQL."
+        - "READ UNCOMMITTED, READ COMMITTED, REPEATABLE READ, SERIALIZABLE, từ yếu đến mạnh."
+        - "Trong PostgreSQL: READ COMMITTED (mặc định) ngăn dirty read; REPEATABLE READ ngăn thêm non-repeatable read, phantom read và lost update (bằng cách báo lỗi); SERIALIZABLE ngăn thêm write skew."
+        - "Trong PostgreSQL, READ UNCOMMITTED hoạt động giống READ COMMITTED."
       code: levels
-    - question: What is the default isolation level in PostgreSQL, and what does it mean for your code?
+    - question: Isolation level mặc định của PostgreSQL là gì, và nó có ý nghĩa gì với code của bạn?
       answer:
-        - "READ COMMITTED: each statement sees data committed before it started."
-        - "Two queries in one transaction can see different data, and read-then-write logic can lose updates."
-        - "Protect such logic with atomic updates, `@Version`, or row locks."
+        - "READ COMMITTED: mỗi câu lệnh thấy dữ liệu đã commit trước khi nó bắt đầu."
+        - "Hai truy vấn trong cùng transaction có thể thấy dữ liệu khác nhau, và logic đọc-rồi-ghi có thể làm mất update."
+        - "Bảo vệ logic đó bằng update atomic, `@Version` hoặc row lock."
       code: lostUpdateFix
-    - question: What is a lost update and how do you prevent it?
+    - question: Lost update là gì và ngăn nó thế nào?
       answer:
-        - "Two transactions read the same value, both modify it and write it back; the second write erases the first."
-        - "Prevent it with an atomic `UPDATE ... SET x = x - 1`, optimistic locking (`@Version`), pessimistic locking (`FOR UPDATE`), or REPEATABLE READ with retry."
+        - "Hai transaction đọc cùng một giá trị, cùng sửa rồi ghi lại; lần ghi thứ hai xóa mất lần ghi thứ nhất."
+        - "Ngăn bằng câu `UPDATE ... SET x = x - 1` atomic, optimistic locking (`@Version`), pessimistic locking (`FOR UPDATE`), hoặc REPEATABLE READ kèm retry."
       code: lostUpdateFix
   deep:
-    - question: What is write skew, and which level prevents it?
+    - question: Write skew là gì, và level nào ngăn được nó?
       answer:
-        - "Two transactions read overlapping data, then each updates a different row based on what it read, breaking a rule that spans both rows."
-        - "No row is updated twice, so REPEATABLE READ (snapshot isolation) does not detect it."
-        - "SERIALIZABLE (SSI) detects the dangerous read/write dependency and aborts one transaction; alternatively lock the rows involved with `FOR UPDATE`."
+        - "Hai transaction đọc dữ liệu chồng lên nhau, rồi mỗi bên update một dòng khác nhau dựa trên những gì đã đọc, làm vi phạm một quy tắc liên quan đến cả hai dòng."
+        - "Không dòng nào bị update hai lần, nên REPEATABLE READ (snapshot isolation) không phát hiện được."
+        - "SERIALIZABLE (SSI) phát hiện quan hệ phụ thuộc đọc/ghi nguy hiểm và abort một transaction; hoặc lock các dòng liên quan bằng `FOR UPDATE`."
       code: anomalies
-    - question: How does PostgreSQL implement SERIALIZABLE?
+    - question: PostgreSQL cài đặt SERIALIZABLE như thế nào?
       answer:
-        - "With Serializable Snapshot Isolation: transactions run on snapshots like REPEATABLE READ, while PostgreSQL records predicate locks (what was read) that do not block anyone."
-        - "When it finds a pattern of read/write dependencies that could not occur in a serial order, it aborts one transaction with `40001`."
-        - "It can abort transactions that would actually have been fine, so retries are part of the design."
+        - "Bằng Serializable Snapshot Isolation: transaction chạy trên snapshot giống REPEATABLE READ, trong khi PostgreSQL ghi lại predicate lock (những gì đã đọc), loại lock không chặn ai cả."
+        - "Khi phát hiện một mẫu phụ thuộc đọc/ghi không thể xảy ra theo thứ tự tuần tự, nó abort một transaction với `40001`."
+        - "Nó có thể abort cả những transaction thực ra vẫn ổn, nên retry là một phần của thiết kế."
       code: levels
-    - question: Why must a retry for a serialization failure be outside the @Transactional method?
+    - question: Vì sao retry cho serialization failure phải nằm ngoài method @Transactional?
       answer:
-        - "After the error the transaction is aborted; nothing more can run in it."
-        - "Retrying inside the same `@Transactional` method would reuse the dead transaction, or Spring would mark it rollback-only."
-        - "The retry must call the transactional method again through its proxy, so each attempt gets a new transaction and a new snapshot."
+        - "Sau lỗi, transaction đã bị abort; không chạy thêm được gì trong nó nữa."
+        - "Retry bên trong cùng method `@Transactional` sẽ dùng lại transaction đã chết, hoặc Spring sẽ đánh dấu nó là rollback-only."
+        - "Lần retry phải gọi lại method transactional qua proxy của nó, để mỗi lần thử có transaction mới và snapshot mới."
       code: springIsolation

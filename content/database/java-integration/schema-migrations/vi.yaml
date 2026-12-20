@@ -1,97 +1,97 @@
-# Vietnamese text (English copy, to translate). Format: content/schema/lesson.schema.json
-title: Schema Migrations with Flyway
-description: "Versioning database changes with the code, and changing a live PostgreSQL schema without downtime."
-reminder: "Schema changes live in versioned SQL files (`V1__create_orders.sql`, `V2__...`) that Flyway (or Liquibase) applies in order and records in a history table, so every environment has the same schema. Never edit an applied migration; add a new one. In production, each change must work with both the old and the new application version, must not hold strong locks for long, and large data changes must run in batches."
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: Schema migration với Flyway
+description: "Quản lý phiên bản các thay đổi database cùng với code, và thay đổi schema PostgreSQL đang chạy mà không downtime."
+reminder: "Thay đổi schema nằm trong các file SQL có phiên bản (`V1__create_orders.sql`, `V2__...`) mà Flyway (hoặc Liquibase) áp dụng theo thứ tự và ghi lại trong một bảng lịch sử, nhờ đó mọi môi trường có cùng một schema. Không bao giờ sửa migration đã chạy; hãy thêm migration mới. Trên production, mỗi thay đổi phải chạy được với cả phiên bản ứng dụng cũ lẫn mới, không được giữ lock mạnh quá lâu, và các thay đổi dữ liệu lớn phải chạy theo batch."
 explanation:
-  intro: "The database schema is part of the application, but it is stateful: you cannot redeploy it from scratch. Migration tools turn schema changes into an ordered list of scripts kept in Git, applied automatically, the same way everywhere, from a developer's laptop to production."
+  intro: "Schema database là một phần của ứng dụng, nhưng nó có trạng thái: bạn không thể deploy lại nó từ đầu. Công cụ migration biến các thay đổi schema thành một danh sách script có thứ tự, lưu trong Git, được áp dụng tự động và giống nhau ở mọi nơi, từ laptop của developer đến production."
   details:
-    - "Flyway scans `db/migration` for versioned scripts `V<version>__<description>.sql` and applies those not yet in `flyway_schema_history`, in version order, each in a transaction (PostgreSQL supports transactional DDL). It stores a checksum of each script; if an applied script changes, validation fails at startup. Repeatable scripts `R__...` run again whenever they change, which suits views and functions."
-    - "Spring Boot runs Flyway on startup when it is on the classpath. Hibernate should not touch the schema: set `spring.jpa.hibernate.ddl-auto` to `validate` or `none`. Liquibase offers the same idea with changelogs in XML, YAML or SQL, plus rollbacks and preconditions."
-    - "Zero-downtime deployments run old and new versions side by side. Breaking changes (rename, drop, type change, new NOT NULL column without default) are split into expand → migrate → contract steps across several releases, so every intermediate state works with both versions."
-    - "Most `ALTER TABLE` forms take an `ACCESS EXCLUSIVE` lock. Even a fast change can block the table if it has to wait behind a long query, because new queries then queue behind it. A `lock_timeout` makes the migration fail and retry instead of freezing traffic."
-    - "Some changes are instant (adding a nullable column, or a column with a constant default since PostgreSQL 11); others rewrite or scan the whole table (changing a column type, a volatile default, adding a validated constraint). Use `CREATE INDEX CONCURRENTLY` and `NOT VALID` + `VALIDATE CONSTRAINT` to avoid long locks."
+    - "Flyway quét `db/migration` tìm các script có phiên bản `V<version>__<description>.sql` và áp dụng những script chưa có trong `flyway_schema_history`, theo thứ tự phiên bản, mỗi script trong một transaction (PostgreSQL hỗ trợ DDL trong transaction). Nó lưu checksum của từng script; nếu một script đã chạy bị thay đổi, bước validate sẽ thất bại khi khởi động. Script repeatable `R__...` chạy lại mỗi khi nội dung thay đổi, phù hợp cho view và function."
+    - "Spring Boot chạy Flyway khi khởi động nếu nó có trên classpath. Hibernate không nên đụng tới schema: đặt `spring.jpa.hibernate.ddl-auto` là `validate` hoặc `none`. Liquibase có cùng ý tưởng với changelog bằng XML, YAML hoặc SQL, cộng thêm rollback và precondition."
+    - "Deploy zero-downtime chạy phiên bản cũ và mới song song. Các thay đổi phá vỡ tương thích (đổi tên, drop, đổi kiểu, thêm cột NOT NULL không có default) được tách thành các bước expand → migrate → contract qua nhiều lần release, để mọi trạng thái trung gian đều chạy được với cả hai phiên bản."
+    - "Hầu hết các dạng `ALTER TABLE` lấy lock `ACCESS EXCLUSIVE`. Ngay cả một thay đổi nhanh cũng có thể chặn bảng nếu nó phải chờ sau một truy vấn dài, vì khi đó các truy vấn mới sẽ xếp hàng sau nó. `lock_timeout` khiến migration thất bại rồi retry thay vì làm đóng băng traffic."
+    - "Một số thay đổi diễn ra tức thì (thêm cột nullable, hoặc cột có default là hằng số kể từ PostgreSQL 11); số khác phải ghi lại hoặc scan toàn bộ bảng (đổi kiểu cột, default volatile, thêm constraint có validate). Dùng `CREATE INDEX CONCURRENTLY` và `NOT VALID` + `VALIDATE CONSTRAINT` để tránh lock lâu."
   rules:
-    - "Never modify a migration that has run anywhere shared; write a new one."
-    - "Make every migration backward compatible with the application version still running."
-    - "Set `lock_timeout` in migrations that alter busy tables."
-    - "Backfill large tables in batches, outside a single huge transaction."
+    - "Không bao giờ sửa migration đã chạy ở bất kỳ môi trường dùng chung nào; hãy viết migration mới."
+    - "Làm cho mọi migration tương thích ngược với phiên bản ứng dụng vẫn đang chạy."
+    - "Đặt `lock_timeout` trong các migration thay đổi bảng đang bận."
+    - "Backfill bảng lớn theo batch, không gói trong một transaction khổng lồ."
   takeaways:
-    - "Run migrations in CI against a real PostgreSQL (for example with Testcontainers) to catch errors before production."
-    - "Keep schema migrations fast; move long data migrations to a separate job."
-    - "Prefer forward fixes to rollbacks: a new migration that corrects the problem is usually safer than undoing one."
-  note: "When several instances start at the same time, Flyway takes a database lock so only one applies migrations; the others wait. Long migrations therefore delay every instance's startup, and can fail health checks."
+    - "Chạy migration trong CI với PostgreSQL thật (ví dụ bằng Testcontainers) để bắt lỗi trước khi lên production."
+    - "Giữ schema migration nhanh; chuyển các migration dữ liệu dài sang một job riêng."
+    - "Ưu tiên sửa tiến hơn là rollback: một migration mới khắc phục vấn đề thường an toàn hơn là hoàn tác."
+  note: "Khi nhiều instance khởi động cùng lúc, Flyway lấy một lock trong database để chỉ một instance áp dụng migration; các instance khác chờ. Vì vậy migration dài làm chậm việc khởi động của mọi instance, và có thể khiến health check thất bại."
 examples:
-  - title: Flyway basics
-    description: "File naming, the history table, checksums, and turning off Hibernate's schema generation."
+  - title: Flyway cơ bản
+    description: "Cách đặt tên file, bảng lịch sử, checksum, và tắt việc sinh schema của Hibernate."
     code: flywayBasics
-  - title: Expand and contract
-    description: "Renaming a column across three releases without breaking running instances."
+  - title: Expand và contract
+    description: "Đổi tên một cột qua ba lần release mà không làm hỏng các instance đang chạy."
     code: expandContract
-  - title: DDL and locks
-    description: "Which changes are instant, which rewrite the table, and how to avoid long locks."
+  - title: DDL và lock
+    description: "Thay đổi nào diễn ra tức thì, thay đổi nào ghi lại bảng, và cách tránh lock lâu."
     code: lockingDdl
 pitfalls:
-  - title: Editing an applied migration
-    why: "Flyway compares checksums; every environment that already applied the old version fails validation at startup, and environments differ in what they ran."
-    fix: "Leave applied migrations unchanged and add a new migration with the fix."
+  - title: Sửa migration đã chạy
+    why: "Flyway so sánh checksum; mọi môi trường đã chạy phiên bản cũ đều thất bại ở bước validate khi khởi động, và các môi trường khác nhau về những gì đã chạy."
+    fix: "Giữ nguyên các migration đã chạy và thêm migration mới chứa phần sửa."
     code: flywayBasics
-  - title: Breaking changes in one step
-    why: "Renaming or dropping a column while old instances still use it makes them fail immediately during a rolling deploy."
-    fix: "Use expand → migrate → contract across releases."
+  - title: Thay đổi phá vỡ tương thích trong một bước
+    why: "Đổi tên hoặc drop một cột trong khi các instance cũ vẫn dùng nó khiến chúng lỗi ngay trong lúc rolling deploy."
+    fix: "Dùng expand → migrate → contract qua nhiều lần release."
     code: expandContract
-  - title: Huge UPDATE or locking ALTER on a busy table
-    why: "A single update of millions of rows holds locks and creates massive bloat; an `ALTER` waiting for a lock blocks every query queued behind it."
-    fix: "Backfill in batches, set `lock_timeout`, use `CONCURRENTLY` and `NOT VALID` variants."
+  - title: UPDATE khổng lồ hoặc ALTER có lock trên bảng đang bận
+    why: "Một câu update hàng triệu dòng giữ lock và tạo ra bloat rất lớn; một `ALTER` đang chờ lock chặn mọi truy vấn xếp hàng phía sau nó."
+    fix: "Backfill theo batch, đặt `lock_timeout`, dùng các biến thể `CONCURRENTLY` và `NOT VALID`."
     code: backfill
 useCases:
-  - title: Adding a required column
-    scenario: "Orders need a new mandatory `channel` column."
-    why: "Since PostgreSQL 11, `ADD COLUMN ... NOT NULL DEFAULT 'WEB'` is instant; older approaches needed add, backfill and set NOT NULL."
+  - title: Thêm một cột bắt buộc
+    scenario: "Bảng orders cần thêm một cột bắt buộc `channel`."
+    why: "Kể từ PostgreSQL 11, `ADD COLUMN ... NOT NULL DEFAULT 'WEB'` diễn ra tức thì; cách làm cũ cần thêm cột, backfill rồi đặt NOT NULL."
     code: lockingDdl
-  - title: Consistent environments
-    scenario: "Developers, CI, staging and production keep drifting apart because changes were applied by hand."
-    why: "Flyway applies the same ordered scripts everywhere and refuses to start when they disagree."
+  - title: Các môi trường nhất quán
+    scenario: "Môi trường của developer, CI, staging và production cứ lệch nhau vì các thay đổi được áp dụng bằng tay."
+    why: "Flyway áp dụng cùng các script có thứ tự ở mọi nơi và từ chối khởi động khi chúng không khớp."
     code: flywayBasics
 questions:
   common:
-    - question: Why use a migration tool like Flyway or Liquibase?
+    - question: Vì sao nên dùng công cụ migration như Flyway hoặc Liquibase?
       answer:
-        - "Schema changes are versioned in Git next to the code that needs them."
-        - "They are applied automatically, in order, the same way in every environment, and recorded in a history table."
-        - "It replaces manual scripts and Hibernate's `ddl-auto=update`, which is unsafe in production."
+        - "Thay đổi schema được quản lý phiên bản trong Git, ngay cạnh code cần chúng."
+        - "Chúng được áp dụng tự động, theo thứ tự, giống nhau ở mọi môi trường, và được ghi lại trong một bảng lịch sử."
+        - "Nó thay thế các script thủ công và `ddl-auto=update` của Hibernate, vốn không an toàn trên production."
       code: flywayBasics
-    - question: What happens if you change a migration that has already been applied?
+    - question: Điều gì xảy ra nếu bạn sửa một migration đã được chạy?
       answer:
-        - "Flyway detects a checksum mismatch and fails validation on startup."
-        - "The fix is a new migration; `flyway repair` only realigns checksums and should be a deliberate exception."
+        - "Flyway phát hiện checksum không khớp và thất bại ở bước validate khi khởi động."
+        - "Cách sửa là một migration mới; `flyway repair` chỉ căn chỉnh lại checksum và chỉ nên là ngoại lệ có chủ đích."
       code: flywayBasics
-    - question: How do you rename a column without downtime?
+    - question: Làm sao đổi tên một cột mà không downtime?
       answer:
-        - "Expand: add the new column, write to both, backfill existing rows."
-        - "Migrate: switch reads to the new column once all instances write both."
-        - "Contract: stop writing the old column, then drop it in a later release."
+        - "Expand: thêm cột mới, ghi vào cả hai cột, backfill các dòng hiện có."
+        - "Migrate: chuyển việc đọc sang cột mới khi mọi instance đều đã ghi vào cả hai."
+        - "Contract: ngừng ghi cột cũ, rồi drop nó ở lần release sau."
       code: expandContract
-    - question: Should Hibernate generate the schema in production?
+    - question: Hibernate có nên tự sinh schema trên production không?
       answer:
-        - "No: `ddl-auto=update` cannot rename, migrate data or handle locks, and its changes are not reviewed or versioned."
-        - "Use migrations and set `ddl-auto=validate` (or `none`), so Hibernate only checks that the mapping matches."
+        - "Không: `ddl-auto=update` không thể đổi tên, migrate dữ liệu hay xử lý lock, và các thay đổi của nó không được review hay quản lý phiên bản."
+        - "Hãy dùng migration và đặt `ddl-auto=validate` (hoặc `none`), để Hibernate chỉ kiểm tra mapping có khớp hay không."
       code: flywayBasics
   deep:
-    - question: Why can a fast ALTER TABLE take a production system down?
+    - question: Vì sao một câu ALTER TABLE nhanh lại có thể làm sập hệ thống production?
       answer:
-        - "It needs an `ACCESS EXCLUSIVE` lock and must wait for running queries on the table to finish."
-        - "While it waits, all new queries on the table queue behind it, so the table is effectively blocked."
-        - "Set a short `lock_timeout` and retry, and avoid running migrations while long queries are active."
+        - "Nó cần lock `ACCESS EXCLUSIVE` và phải chờ các truy vấn đang chạy trên bảng kết thúc."
+        - "Trong lúc nó chờ, mọi truy vấn mới trên bảng xếp hàng phía sau nó, nên bảng gần như bị chặn hoàn toàn."
+        - "Đặt `lock_timeout` ngắn và retry, đồng thời tránh chạy migration khi đang có truy vấn dài."
       code: lockingDdl
-    - question: How do you add a foreign key or index to a large table safely?
+    - question: Làm sao thêm foreign key hoặc index cho bảng lớn một cách an toàn?
       answer:
-        - "Index: `CREATE INDEX CONCURRENTLY`, in its own migration without a transaction."
-        - "Foreign key: add it `NOT VALID` (no scan of existing rows), then `VALIDATE CONSTRAINT`, which takes a weaker lock."
-        - "Do the same for `CHECK` constraints."
+        - "Index: `CREATE INDEX CONCURRENTLY`, trong một migration riêng không có transaction."
+        - "Foreign key: thêm nó với `NOT VALID` (không scan các dòng hiện có), rồi `VALIDATE CONSTRAINT`, bước này lấy lock yếu hơn."
+        - "Làm tương tự với các constraint `CHECK`."
       code: lockingDdl
-    - question: How do you backfill millions of rows?
+    - question: Làm sao backfill hàng triệu dòng?
       answer:
-        - "In batches of a few thousand rows, each in its own transaction, until no rows remain."
-        - "This keeps locks short, lets `VACUUM` work, and keeps replicas in sync."
-        - "Run it as a background job rather than a startup migration if it takes long."
+        - "Theo batch vài nghìn dòng, mỗi batch trong một transaction riêng, cho đến khi không còn dòng nào."
+        - "Cách này giữ lock ngắn, để `VACUUM` làm việc được, và giữ replica đồng bộ."
+        - "Chạy nó như một job nền thay vì migration lúc khởi động nếu nó mất nhiều thời gian."
       code: backfill

@@ -1,96 +1,96 @@
-# Vietnamese text (English copy, to translate). Format: content/schema/lesson.schema.json
-title: Joins
-description: "Combining rows from several tables: inner, outer, semi- and anti-joins, and the traps around NULL."
-reminder: "`INNER JOIN` keeps only rows that match on both sides; `LEFT JOIN` keeps every row of the left table and fills the right side with NULLs; `FULL JOIN` keeps both. A condition on the right table of a `LEFT JOIN` belongs in `ON`, not `WHERE`. For \"rows without a match\" use `NOT EXISTS`, never `NOT IN` on a nullable column."
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: Join
+description: "Kết hợp các dòng từ nhiều bảng: inner, outer, semi-join và anti-join, cùng những cái bẫy xoay quanh NULL."
+reminder: "`INNER JOIN` chỉ giữ các dòng khớp ở cả hai phía; `LEFT JOIN` giữ mọi dòng của bảng bên trái và điền NULL cho phía bên phải; `FULL JOIN` giữ cả hai. Điều kiện trên bảng bên phải của `LEFT JOIN` phải đặt trong `ON`, không phải `WHERE`. Để tìm \"các dòng không có bản khớp\", hãy dùng `NOT EXISTS`, không bao giờ dùng `NOT IN` trên cột có thể NULL."
 explanation:
-  intro: "Relational data is split across tables, and joins put it back together. Most join bugs do not raise errors: they return too few rows (an outer join turned inner), too many rows (fan-out), or none at all (`NOT IN` with a NULL)."
+  intro: "Dữ liệu quan hệ được chia ra nhiều bảng, và join ghép chúng lại. Phần lớn lỗi join không báo lỗi gì: chúng trả về quá ít dòng (outer join bị biến thành inner), quá nhiều dòng (fan-out), hoặc không dòng nào (`NOT IN` gặp NULL)."
   details:
-    - "A join conceptually forms all pairs of rows (the cross product) and keeps the pairs where the `ON` condition is true. `INNER JOIN` returns only those pairs. `LEFT JOIN` also returns each left row that had no partner, with NULLs for the right columns. `RIGHT JOIN` is the mirror; `FULL JOIN` is both."
-    - "`ON` decides which rows match; `WHERE` filters the result after the join. For an inner join the two are equivalent, but for an outer join a `WHERE` condition on the right table removes the NULL-filled rows and silently turns it into an inner join."
-    - "A semi-join returns left rows that have at least one match, without duplicating them: `EXISTS`. An anti-join returns left rows with no match: `NOT EXISTS` or `LEFT JOIN ... WHERE right.id IS NULL`. PostgreSQL plans both as efficient hash or merge anti-joins."
-    - "`NOT IN (subquery)` follows SQL's three-valued logic: comparing with NULL is unknown, so a single NULL in the subquery makes the whole condition unknown for every row, and the query returns nothing."
-    - "Joining a parent to two child tables multiplies rows: 2 orders × 3 payments = 6 rows per customer, so `SUM` and `COUNT` are wrong. Aggregate each child separately first, or use subqueries."
+    - "Về mặt khái niệm, join tạo ra mọi cặp dòng (tích Descartes) và giữ lại các cặp có điều kiện `ON` đúng. `INNER JOIN` chỉ trả về các cặp đó. `LEFT JOIN` còn trả về mỗi dòng bên trái không có cặp, với NULL cho các cột bên phải. `RIGHT JOIN` là phiên bản đối xứng; `FULL JOIN` là cả hai."
+    - "`ON` quyết định dòng nào khớp; `WHERE` lọc kết quả sau khi join. Với inner join hai cách là tương đương, nhưng với outer join, một điều kiện `WHERE` trên bảng bên phải sẽ loại bỏ các dòng được điền NULL và âm thầm biến nó thành inner join."
+    - "Semi-join trả về các dòng bên trái có ít nhất một bản khớp, mà không nhân bản chúng: `EXISTS`. Anti-join trả về các dòng bên trái không có bản khớp nào: `NOT EXISTS` hoặc `LEFT JOIN ... WHERE right.id IS NULL`. PostgreSQL lập plan cho cả hai thành hash anti-join hoặc merge anti-join hiệu quả."
+    - "`NOT IN (subquery)` tuân theo logic ba giá trị của SQL: so sánh với NULL cho kết quả unknown, nên chỉ một NULL trong subquery cũng khiến cả điều kiện thành unknown với mọi dòng, và truy vấn không trả về gì."
+    - "Join một bảng cha với hai bảng con làm nhân số dòng: 2 đơn hàng × 3 lần thanh toán = 6 dòng cho mỗi khách hàng, nên `SUM` và `COUNT` bị sai. Hãy aggregate từng bảng con riêng trước, hoặc dùng subquery."
   rules:
-    - "Put conditions on the optional (right) side of a `LEFT JOIN` in `ON`."
-    - "Use `NOT EXISTS` for anti-joins; avoid `NOT IN` unless the column is `NOT NULL`."
-    - "Use `EXISTS` instead of `JOIN` + `DISTINCT` when you only need to know that a match exists."
-    - "Never join two one-to-many relations and aggregate in the same query."
+    - "Đặt điều kiện trên phía tùy chọn (bên phải) của `LEFT JOIN` vào `ON`."
+    - "Dùng `NOT EXISTS` cho anti-join; tránh `NOT IN` trừ khi cột là `NOT NULL`."
+    - "Dùng `EXISTS` thay vì `JOIN` + `DISTINCT` khi bạn chỉ cần biết có bản khớp hay không."
+    - "Không bao giờ join hai quan hệ một-nhiều rồi aggregate trong cùng một truy vấn."
   takeaways:
-    - "Before writing a join, decide what one result row means (one customer? one order?), then check the row count."
-    - "Index the foreign key columns used in joins; PostgreSQL does not create them automatically."
-    - "Prefer `LEFT JOIN` over `RIGHT JOIN`; reorder the tables instead, so queries read left to right."
-  note: "PostgreSQL chooses the physical join algorithm itself: nested loop (small inputs, indexed lookups), hash join (large unsorted inputs) or merge join (sorted inputs). `EXPLAIN` shows which one it picked."
+    - "Trước khi viết join, hãy xác định một dòng kết quả nghĩa là gì (một khách hàng? một đơn hàng?), rồi kiểm tra số dòng."
+    - "Đánh index các cột foreign key dùng trong join; PostgreSQL không tự tạo chúng."
+    - "Ưu tiên `LEFT JOIN` hơn `RIGHT JOIN`; hãy đổi thứ tự các bảng, để truy vấn đọc từ trái sang phải."
+  note: "PostgreSQL tự chọn thuật toán join vật lý: nested loop (đầu vào nhỏ, tra cứu có index), hash join (đầu vào lớn chưa sắp xếp) hoặc merge join (đầu vào đã sắp xếp). `EXPLAIN` cho biết nó đã chọn cái nào."
 examples:
-  - title: Join types on the same data
-    description: "Inner, left, right, full and cross joins on three customers and three orders."
+  - title: Các kiểu join trên cùng dữ liệu
+    description: "Inner, left, right, full và cross join trên ba khách hàng và ba đơn hàng."
     code: joinTypes
-  - title: Anti-joins and the NOT IN trap
-    description: "`NOT EXISTS`, `LEFT JOIN ... IS NULL`, and why `NOT IN` returns nothing when a NULL appears."
+  - title: Anti-join và cái bẫy NOT IN
+    description: "`NOT EXISTS`, `LEFT JOIN ... IS NULL`, và vì sao `NOT IN` không trả về gì khi xuất hiện NULL."
     code: antiJoin
-  - title: Fan-out when joining two child tables
-    description: "Why sums double, and how to aggregate first."
+  - title: Fan-out khi join hai bảng con
+    description: "Vì sao tổng bị nhân đôi, và cách aggregate trước."
     code: fanOut
 pitfalls:
-  - title: Filtering the right table in WHERE
-    why: "Rows without a match have NULL in the right columns; `WHERE o.status = 'PAID'` is not true for them, so they are removed and the `LEFT JOIN` behaves like an `INNER JOIN`."
-    fix: "Move the condition into the `ON` clause, or use `WHERE o.id IS NULL OR o.status = 'PAID'` if that is what you mean."
+  - title: Lọc bảng bên phải trong WHERE
+    why: "Các dòng không có bản khớp có NULL ở các cột bên phải; `WHERE o.status = 'PAID'` không đúng với chúng, nên chúng bị loại và `LEFT JOIN` hoạt động như `INNER JOIN`."
+    fix: "Chuyển điều kiện vào mệnh đề `ON`, hoặc dùng `WHERE o.id IS NULL OR o.status = 'PAID'` nếu đó đúng là ý bạn."
     code: leftJoinFilter
-  - title: NOT IN with a nullable column
-    why: "`x NOT IN (1, NULL)` is `x <> 1 AND x <> NULL`, which is never true; one NULL row makes the query return zero rows, without an error."
-    fix: "Use `NOT EXISTS`, which is NULL-safe and usually plans better."
+  - title: NOT IN với cột có thể NULL
+    why: "`x NOT IN (1, NULL)` tương đương `x <> 1 AND x <> NULL`, không bao giờ đúng; chỉ một dòng NULL cũng khiến truy vấn trả về không dòng nào, mà không có lỗi."
+    fix: "Dùng `NOT EXISTS`, an toàn với NULL và thường có plan tốt hơn."
     code: antiJoin
   - title: Fan-out
-    why: "Joining two independent one-to-many relations creates every combination, so aggregates are multiplied."
-    fix: "Aggregate each child table in a subquery or CTE, then join one row per parent."
+    why: "Join hai quan hệ một-nhiều độc lập tạo ra mọi tổ hợp, nên các giá trị aggregate bị nhân lên."
+    fix: "Aggregate từng bảng con trong một subquery hoặc CTE, rồi join một dòng cho mỗi bảng cha."
     code: fanOut
 useCases:
-  - title: Reports that must show zeros
-    scenario: "A sales report must list every product, including those with no sales this month."
-    why: "`LEFT JOIN` from products to sales with the month condition in `ON`, then `COALESCE(SUM(...), 0)`."
+  - title: Báo cáo phải hiển thị số 0
+    scenario: "Báo cáo doanh số phải liệt kê mọi sản phẩm, kể cả những sản phẩm không bán được trong tháng này."
+    why: "`LEFT JOIN` từ products sang sales với điều kiện tháng trong `ON`, rồi `COALESCE(SUM(...), 0)`."
     code: leftJoinFilter
-  - title: Finding orphans and inactive users
-    scenario: "Find users who have not logged in this year, or orders whose customer was deleted."
-    why: "An anti-join with `NOT EXISTS` expresses \"no matching row\" directly and handles NULLs correctly."
+  - title: Tìm dòng mồ côi và người dùng không hoạt động
+    scenario: "Tìm người dùng chưa đăng nhập trong năm nay, hoặc đơn hàng có khách hàng đã bị xóa."
+    why: "Anti-join bằng `NOT EXISTS` diễn đạt trực tiếp \"không có dòng khớp\" và xử lý NULL đúng."
     code: antiJoin
 questions:
   common:
-    - question: What is the difference between INNER JOIN and LEFT JOIN?
+    - question: Khác nhau giữa INNER JOIN và LEFT JOIN là gì?
       answer:
-        - "`INNER JOIN` returns only rows that have a match in both tables."
-        - "`LEFT JOIN` returns every row of the left table; where there is no match, the right columns are NULL."
-        - "So `LEFT JOIN` can return more rows, and counting with it needs `COUNT(right.id)`, not `COUNT(*)`."
+        - "`INNER JOIN` chỉ trả về các dòng có bản khớp ở cả hai bảng."
+        - "`LEFT JOIN` trả về mọi dòng của bảng bên trái; nơi không có bản khớp, các cột bên phải là NULL."
+        - "Vì vậy `LEFT JOIN` có thể trả về nhiều dòng hơn, và đếm với nó cần `COUNT(right.id)`, không phải `COUNT(*)`."
       code: joinTypes
-    - question: How do you find rows in one table with no match in another?
+    - question: Làm sao tìm các dòng trong một bảng không có bản khớp ở bảng khác?
       answer:
-        - "`NOT EXISTS (SELECT 1 FROM b WHERE b.a_id = a.id)`, or `LEFT JOIN b ... WHERE b.id IS NULL`."
-        - "Both become an anti-join in PostgreSQL."
-        - "Avoid `NOT IN`: a NULL in the subquery makes it return nothing."
+        - "`NOT EXISTS (SELECT 1 FROM b WHERE b.a_id = a.id)`, hoặc `LEFT JOIN b ... WHERE b.id IS NULL`."
+        - "Cả hai đều trở thành anti-join trong PostgreSQL."
+        - "Tránh `NOT IN`: một NULL trong subquery khiến nó không trả về gì."
       code: antiJoin
-    - question: What is the difference between putting a condition in ON and in WHERE?
+    - question: Khác nhau giữa đặt điều kiện trong ON và trong WHERE là gì?
       answer:
-        - "`ON` decides which rows match during the join; `WHERE` filters the joined result."
-        - "For inner joins the result is the same."
-        - "For outer joins, a `WHERE` condition on the optional side removes the unmatched rows and turns the join into an inner join."
+        - "`ON` quyết định dòng nào khớp trong lúc join; `WHERE` lọc kết quả đã join."
+        - "Với inner join, kết quả như nhau."
+        - "Với outer join, một điều kiện `WHERE` trên phía tùy chọn sẽ loại các dòng không khớp và biến join thành inner join."
       code: leftJoinFilter
-    - question: Why did my SUM double after adding a join?
+    - question: Vì sao SUM của tôi bị nhân đôi sau khi thêm một join?
       answer:
-        - "The new join is one-to-many, so each parent row now appears once per child row, and the summed column repeats."
-        - "Aggregate in a subquery before joining, or use `EXISTS` if you only needed to filter."
+        - "Join mới là một-nhiều, nên mỗi dòng cha giờ xuất hiện một lần cho mỗi dòng con, và cột được cộng bị lặp lại."
+        - "Aggregate trong một subquery trước khi join, hoặc dùng `EXISTS` nếu bạn chỉ cần lọc."
       code: fanOut
   deep:
-    - question: Why does NOT IN return no rows when the subquery contains NULL?
+    - question: Vì sao NOT IN không trả về dòng nào khi subquery chứa NULL?
       answer:
-        - "`x NOT IN (a, b, NULL)` expands to `x <> a AND x <> b AND x <> NULL`."
-        - "`x <> NULL` is unknown, and `true AND unknown` is unknown, so the condition is never true."
-        - "`NOT EXISTS` compares row by row with `=`, where NULL simply does not match, so it returns the expected rows."
+        - "`x NOT IN (a, b, NULL)` được khai triển thành `x <> a AND x <> b AND x <> NULL`."
+        - "`x <> NULL` là unknown, và `true AND unknown` là unknown, nên điều kiện không bao giờ đúng."
+        - "`NOT EXISTS` so sánh từng dòng bằng `=`, ở đó NULL đơn giản là không khớp, nên nó trả về đúng các dòng mong đợi."
       code: antiJoin
-    - question: What join algorithms does PostgreSQL use, and when?
+    - question: PostgreSQL dùng những thuật toán join nào, và khi nào?
       answer:
-        - "Nested loop: for each outer row, look up matching inner rows, ideally with an index; best when one side is small."
-        - "Hash join: build a hash table on the smaller input, then probe it with the other; good for large unsorted inputs and equality joins."
-        - "Merge join: walk two inputs sorted on the join key; good when both are already sorted, for example by an index."
-    - question: When is EXISTS better than JOIN with DISTINCT?
+        - "Nested loop: với mỗi dòng ngoài, tra các dòng trong khớp, tốt nhất là qua index; hiệu quả nhất khi một phía nhỏ."
+        - "Hash join: dựng hash table trên đầu vào nhỏ hơn, rồi dò nó bằng đầu vào còn lại; tốt cho đầu vào lớn chưa sắp xếp và join theo phép bằng."
+        - "Merge join: duyệt song song hai đầu vào đã sắp xếp theo join key; tốt khi cả hai đã được sắp xếp sẵn, ví dụ nhờ index."
+    - question: Khi nào EXISTS tốt hơn JOIN kèm DISTINCT?
       answer:
-        - "When you only need the parent rows that have a match: `EXISTS` stops at the first match and never duplicates rows."
-        - "`JOIN` produces one row per match and `DISTINCT` then sorts or hashes them away, which costs more and hides intent."
+        - "Khi bạn chỉ cần các dòng cha có bản khớp: `EXISTS` dừng ở bản khớp đầu tiên và không bao giờ nhân bản dòng."
+        - "`JOIN` tạo một dòng cho mỗi bản khớp rồi `DISTINCT` phải sort hoặc hash để loại bỏ chúng, tốn hơn và che mất ý định."
       code: antiJoin

@@ -1,99 +1,99 @@
-# Vietnamese text (English copy, to translate). Format: content/schema/lesson.schema.json
-title: Connection Pooling with HikariCP
-description: "Why applications reuse database connections, how to size the pool, and how pools fail under load."
-reminder: "Opening a PostgreSQL connection is expensive (a TCP and TLS handshake, authentication and a new server process), so applications keep a pool of open connections and borrow them. Spring Boot uses HikariCP with 10 connections by default. The pool size limits how many transactions can run at once, so it must be small, shared fairly across instances, and never held during slow non-database work."
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: Connection pooling với HikariCP
+description: "Vì sao ứng dụng tái sử dụng connection tới database, cách chọn kích thước pool, và pool hỏng ra sao khi tải cao."
+reminder: "Mở một connection PostgreSQL rất tốn kém (bắt tay TCP và TLS, xác thực và một process mới trên server), nên ứng dụng giữ một pool các connection đang mở và mượn chúng. Spring Boot dùng HikariCP với 10 connection theo mặc định. Kích thước pool giới hạn số transaction chạy cùng lúc, nên nó phải nhỏ, được chia công bằng giữa các instance, và không bao giờ bị giữ trong lúc làm các việc chậm không liên quan đến database."
 explanation:
-  intro: "Every query needs a connection. Opening one per request would add milliseconds of latency and overload PostgreSQL, which starts a new operating-system process for each connection. A pool opens connections once and lends them out; when they are all in use, callers wait."
+  intro: "Mỗi truy vấn đều cần một connection. Mở một connection cho mỗi request sẽ thêm vài mili giây độ trễ và làm quá tải PostgreSQL, vốn khởi động một process hệ điều hành mới cho mỗi connection. Pool mở connection một lần rồi cho mượn; khi tất cả đều đang dùng, bên gọi phải chờ."
   details:
-    - "`DataSource.getConnection()` takes an idle connection from the pool, or waits up to `connection-timeout` for one to be returned; `close()` gives it back. In Spring, a connection is taken when a transaction starts (or the first query runs) and returned when it ends."
-    - "Bigger pools are not faster. A database server can only run as many queries in parallel as it has CPU cores and I/O capacity; past that, more connections add contention, context switching and memory use. HikariCP's guideline is about cores × 2 plus disks, for the whole database, which is far smaller than most people expect."
-    - "All application instances share PostgreSQL's `max_connections` (100 by default). Six instances with 30 connections each need 180, so scaling out can suddenly fail with \"too many clients\". For many instances, use a server-side pooler such as PgBouncer in transaction mode."
-    - "Pool exhaustion is usually not a pool-size problem but a holding-time problem: transactions that include HTTP calls, file processing or waiting for locks, leaked connections, or Open Session in View keeping a connection for the whole web request."
-    - "`max-lifetime` retires connections periodically so that network devices or the database do not close them silently; `leak-detection-threshold` logs where a connection was borrowed if it is held too long."
+    - "`DataSource.getConnection()` lấy một connection rảnh từ pool, hoặc chờ tối đa `connection-timeout` cho đến khi có connection được trả về; `close()` trả nó lại. Trong Spring, connection được lấy khi transaction bắt đầu (hoặc khi truy vấn đầu tiên chạy) và được trả khi transaction kết thúc."
+    - "Pool lớn hơn không có nghĩa là nhanh hơn. Một database server chỉ chạy song song được số truy vấn tương ứng với số core CPU và khả năng I/O của nó; vượt quá đó, thêm connection chỉ thêm tranh chấp, context switch và tốn bộ nhớ. Hướng dẫn của HikariCP là khoảng số core × 2 cộng số đĩa, cho toàn bộ database, nhỏ hơn nhiều so với điều hầu hết mọi người nghĩ."
+    - "Mọi instance của ứng dụng dùng chung `max_connections` của PostgreSQL (mặc định là 100). Sáu instance, mỗi cái 30 connection, cần 180, nên việc scale out có thể đột nhiên thất bại với lỗi \"too many clients\". Khi có nhiều instance, hãy dùng pooler phía server như PgBouncer ở chế độ transaction."
+    - "Cạn pool thường không phải do kích thước pool mà do thời gian giữ connection: transaction bao cả lời gọi HTTP, xử lý file hay chờ lock, connection bị rò rỉ, hoặc Open Session in View giữ connection suốt cả web request."
+    - "`max-lifetime` định kỳ loại bỏ connection cũ để thiết bị mạng hoặc database không âm thầm đóng chúng; `leak-detection-threshold` ghi log nơi connection được mượn nếu nó bị giữ quá lâu."
   rules:
-    - "Start with a small fixed-size pool (10–20) and size it from measurements, not guesses."
-    - "Keep `instances × pool size` well below PostgreSQL's `max_connections`."
-    - "Never hold a connection (an open transaction) during remote calls or slow computation."
-    - "Set a short `connection-timeout` so overload fails fast instead of piling up requests."
+    - "Bắt đầu với một pool nhỏ, kích thước cố định (10–20) và điều chỉnh dựa trên đo đạc, không dựa trên phỏng đoán."
+    - "Giữ `số instance × kích thước pool` thấp hơn hẳn `max_connections` của PostgreSQL."
+    - "Không bao giờ giữ connection (một transaction đang mở) trong lúc gọi remote hoặc tính toán chậm."
+    - "Đặt `connection-timeout` ngắn để khi quá tải thì lỗi nhanh thay vì dồn ứ request."
   takeaways:
-    - "Disable `spring.jpa.open-in-view` so connections are held only for transactions."
-    - "Watch Hikari's active, pending and acquire-time metrics; pending > 0 for long periods means callers are queuing."
-    - "With virtual threads, many more requests can wait for the pool at once; the pool becomes the main throttle, so keep it sized for the database."
-  note: "HikariCP recommends a fixed-size pool (`minimum-idle` equal to `maximum-pool-size`) so the application does not create connections during load spikes, when it can least afford it."
+    - "Tắt `spring.jpa.open-in-view` để connection chỉ bị giữ trong transaction."
+    - "Theo dõi các metric active, pending và acquire time của Hikari; pending > 0 trong thời gian dài nghĩa là bên gọi đang xếp hàng."
+    - "Với virtual thread, nhiều request hơn có thể cùng chờ pool; pool trở thành chốt chặn chính, nên hãy giữ kích thước của nó phù hợp với database."
+  note: "HikariCP khuyến nghị pool có kích thước cố định (`minimum-idle` bằng `maximum-pool-size`) để ứng dụng không phải tạo connection trong lúc tải tăng vọt, thời điểm nó ít chịu nổi nhất."
 examples:
-  - title: HikariCP configuration in Spring Boot
-    description: "The settings that matter, and the error when the pool is exhausted."
+  - title: Cấu hình HikariCP trong Spring Boot
+    description: "Các cấu hình quan trọng, và lỗi khi pool bị cạn."
     code: hikariConfig
-  - title: Sizing the pool
-    description: "The core-count guideline, the shared `max_connections` budget, and PgBouncer."
+  - title: Chọn kích thước pool
+    description: "Hướng dẫn theo số core, ngân sách `max_connections` dùng chung, và PgBouncer."
     code: poolSizing
-  - title: What holds a connection
-    description: "A checkout that holds a connection during an HTTP call, and the shorter version."
+  - title: Điều gì giữ connection
+    description: "Một luồng checkout giữ connection trong lúc gọi HTTP, và phiên bản ngắn gọn hơn."
     code: holdingConnections
 pitfalls:
-  - title: Making the pool bigger to fix timeouts
-    why: "If requests wait because each one holds a connection for seconds, more connections only move the queue into PostgreSQL and make every query slower."
-    fix: "Shorten what holds connections: transactions only around SQL, no remote calls inside, Open Session in View disabled, slow queries fixed."
+  - title: Tăng kích thước pool để sửa timeout
+    why: "Nếu request phải chờ vì mỗi request giữ connection hàng giây, thêm connection chỉ dời hàng đợi vào PostgreSQL và làm mọi truy vấn chậm hơn."
+    fix: "Rút ngắn những gì giữ connection: transaction chỉ bao quanh SQL, không gọi remote bên trong, tắt Open Session in View, sửa các truy vấn chậm."
     code: holdingConnections
-  - title: Exceeding max_connections when scaling out
-    why: "Each new instance adds a full pool; at some point new connections are refused with \"sorry, too many clients already\"."
-    fix: "Budget connections per instance, reduce the pool size, or put PgBouncer in front."
+  - title: Vượt max_connections khi scale out
+    why: "Mỗi instance mới thêm vào cả một pool đầy đủ; đến một lúc connection mới bị từ chối với \"sorry, too many clients already\"."
+    fix: "Phân bổ ngân sách connection cho mỗi instance, giảm kích thước pool, hoặc đặt PgBouncer ở phía trước."
     code: poolSizing
-  - title: Connection leaks
-    why: "Manual JDBC code that does not close connections on every path, or long streams of results never closed, drain the pool until everything times out."
-    fix: "Use try-with-resources or Spring's templates, and enable `leak-detection-threshold` to find the borrower."
+  - title: Rò rỉ connection
+    why: "Code JDBC thủ công không đóng connection trên mọi nhánh, hoặc các stream kết quả dài không bao giờ được đóng, rút cạn pool cho đến khi mọi thứ đều timeout."
+    fix: "Dùng try-with-resources hoặc các template của Spring, và bật `leak-detection-threshold` để tìm ra nơi mượn."
     code: hikariConfig
 useCases:
-  - title: Kubernetes deployment with autoscaling
-    scenario: "A service scales from 3 to 20 pods during peaks."
-    why: "Pool size × maximum pods must fit `max_connections`; a small pool per pod or PgBouncer keeps the database safe."
+  - title: Triển khai trên Kubernetes có autoscaling
+    scenario: "Một service scale từ 3 lên 20 pod vào giờ cao điểm."
+    why: "Kích thước pool × số pod tối đa phải nằm trong `max_connections`; pool nhỏ cho mỗi pod hoặc PgBouncer giữ cho database an toàn."
     code: poolSizing
-  - title: "Diagnosing \"Connection is not available\""
-    scenario: "Under load, requests fail after 30 seconds with Hikari timeout errors."
-    why: "The error message shows active, idle and waiting counts; leak detection and transaction timing show what holds the connections."
+  - title: "Chẩn đoán lỗi \"Connection is not available\""
+    scenario: "Khi tải cao, request thất bại sau 30 giây với lỗi timeout của Hikari."
+    why: "Thông báo lỗi cho biết số connection active, idle và đang chờ; leak detection và đo thời gian transaction cho thấy cái gì đang giữ connection."
     code: hikariConfig
 questions:
   common:
-    - question: Why do we use a connection pool?
+    - question: Vì sao chúng ta dùng connection pool?
       answer:
-        - "Creating a database connection is slow: network handshake, TLS, authentication and, in PostgreSQL, a new server process."
-        - "A pool keeps connections open and reuses them, so each request only borrows one."
-        - "It also limits the number of concurrent database sessions, protecting the database."
+        - "Tạo connection tới database rất chậm: bắt tay mạng, TLS, xác thực và, với PostgreSQL, một process mới trên server."
+        - "Pool giữ các connection luôn mở và tái sử dụng chúng, nên mỗi request chỉ cần mượn một cái."
+        - "Nó còn giới hạn số session database chạy đồng thời, bảo vệ database."
       code: hikariConfig
-    - question: How do you choose the pool size?
+    - question: Chọn kích thước pool như thế nào?
       answer:
-        - "Start small: roughly CPU cores × 2 of the database server, shared across all application instances."
-        - "Make sure instances × pool size stays below `max_connections`."
-        - "Adjust from metrics: acquire time, pending threads and database CPU."
+        - "Bắt đầu nhỏ: khoảng số core CPU của database server × 2, chia cho tất cả instance của ứng dụng."
+        - "Đảm bảo số instance × kích thước pool luôn thấp hơn `max_connections`."
+        - "Điều chỉnh dựa trên metric: acquire time, số thread đang chờ và CPU của database."
       code: poolSizing
-    - question: What happens when all connections in the pool are busy?
+    - question: Điều gì xảy ra khi mọi connection trong pool đều bận?
       answer:
-        - "New requests wait up to `connection-timeout` (30 s by default in HikariCP)."
-        - "Then they fail with `SQLTransientConnectionException: Connection is not available, request timed out`."
-        - "The usual cause is connections held too long, not a pool that is too small."
+        - "Request mới chờ tối đa `connection-timeout` (mặc định 30 giây trong HikariCP)."
+        - "Sau đó chúng thất bại với `SQLTransientConnectionException: Connection is not available, request timed out`."
+        - "Nguyên nhân thường gặp là connection bị giữ quá lâu, không phải pool quá nhỏ."
       code: hikariConfig
-    - question: What is a connection leak and how do you find one?
+    - question: Rò rỉ connection là gì và tìm nó thế nào?
       answer:
-        - "A connection borrowed and never returned, usually because it was not closed on an exception path."
-        - "The pool slowly runs dry and requests start timing out."
-        - "HikariCP's `leakDetectionThreshold` logs the stack trace of the code that borrowed it."
+        - "Một connection được mượn nhưng không bao giờ được trả, thường vì không được đóng trên nhánh exception."
+        - "Pool cạn dần và request bắt đầu timeout."
+        - "`leakDetectionThreshold` của HikariCP ghi log stack trace của đoạn code đã mượn nó."
       code: hikariConfig
   deep:
-    - question: Why can a larger pool make the application slower?
+    - question: Vì sao pool lớn hơn lại có thể làm ứng dụng chậm hơn?
       answer:
-        - "The database can only execute as many queries in parallel as it has cores and I/O capacity."
-        - "Extra connections add context switching, lock contention and memory per backend process, so each query takes longer."
-        - "A small pool with a short queue in the application usually gives better throughput and latency."
+        - "Database chỉ thực thi song song được số truy vấn tương ứng với số core và khả năng I/O của nó."
+        - "Connection thừa làm tăng context switch, tranh chấp lock và bộ nhớ cho mỗi backend process, nên mỗi truy vấn mất nhiều thời gian hơn."
+        - "Một pool nhỏ với hàng đợi ngắn trong ứng dụng thường cho throughput và độ trễ tốt hơn."
       code: poolSizing
-    - question: How does @Transactional affect connection usage?
+    - question: "@Transactional ảnh hưởng thế nào đến việc dùng connection?"
       answer:
-        - "The connection is bound to the thread for the whole transactional method, including time spent outside SQL."
-        - "Remote calls or heavy processing inside it hold the connection idle and reduce throughput to pool size divided by method duration."
-        - "Open Session in View extends this to the whole web request; disable it."
+        - "Connection được gắn với thread trong suốt method transactional, kể cả thời gian không chạy SQL."
+        - "Lời gọi remote hoặc xử lý nặng bên trong nó giữ connection nhàn rỗi và giảm throughput xuống còn kích thước pool chia cho thời gian chạy method."
+        - "Open Session in View kéo dài điều này ra cả web request; hãy tắt nó."
       code: holdingConnections
-    - question: When do you need PgBouncer?
+    - question: Khi nào bạn cần PgBouncer?
       answer:
-        - "When many application instances or short-lived processes would need more connections than PostgreSQL should run."
-        - "In transaction mode it shares a few server connections among many clients, assigning one only for the duration of a transaction."
-        - "Session-level features (session `SET`, advisory session locks, `LISTEN`) do not work across transactions in that mode."
+        - "Khi nhiều instance ứng dụng hoặc các process sống ngắn cần nhiều connection hơn mức PostgreSQL nên chạy."
+        - "Ở chế độ transaction, nó chia sẻ một số ít connection server cho nhiều client, chỉ cấp một connection trong thời gian của một transaction."
+        - "Các tính năng mức session (`SET` cho session, advisory lock mức session, `LISTEN`) không hoạt động xuyên transaction ở chế độ này."
       code: poolSizing

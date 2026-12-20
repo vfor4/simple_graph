@@ -1,22 +1,33 @@
 # Vietnamese text. Format: content/schema/lesson.schema.json
 title: Iterator fail-fast
-description: Vì sao sửa collection trong lúc duyệt lại ném lỗi.
-reminder: "Iterator của `ArrayList`, `HashMap` và hầu hết collection trong `java.util` là fail-fast: nếu collection bị thay đổi cấu trúc sau khi tạo iterator, không qua chính iterator, lời gọi tiếp theo sẽ ném `ConcurrentModificationException`. Điều này xảy ra cả trong một thread, và chỉ là cố gắng hết mức, không được đảm bảo."
+description: Vì sao sửa collection trong lúc duyệt lại có thể gây lỗi.
+reminder: "Iterator của `ArrayList`, `HashMap` và hầu hết collection trong `java.util` là fail-fast: nếu collection bị thay đổi cấu trúc sau khi tạo iterator, mà không thông qua chính iterator, lời gọi tiếp theo có thể ném `ConcurrentModificationException`. Điều này xảy ra ngay cả trong một thread. Tuy nhiên, cơ chế này chỉ cố gắng phát hiện lỗi, không đảm bảo phát hiện mọi trường hợp."
+
 explanation:
-  intro: "Iterator fail-fast phát hiện collection của nó đã bị thay đổi và dừng ngay, thay vì tiếp tục với hành vi không xác định."
+  intro: "Hãy tưởng tượng bạn đang duyệt một danh sách gồm A, B, C. Bạn vừa xử lý A thì lại xóa B khỏi danh sách. Lúc này, danh sách đã thay đổi trong khi Iterator vẫn đang duyệt. Iterator có thể không còn duyệt đúng như mong đợi. Fail-fast giúp phát hiện tình huống này bằng cách ném `ConcurrentModificationException`, thay vì âm thầm tiếp tục."
+
   details:
-    - "Collection giữ bộ đếm `modCount` tăng lên ở mỗi thay đổi cấu trúc (add, remove, clear, resize). Iterator ghi lại giá trị lúc tạo và so sánh ở `next()` và `remove()`. Không khớp thì ném `ConcurrentModificationException`."
-    - "Cái tên dễ gây hiểu lầm: exception thường do chính một thread sửa collection bên trong vòng for-each, vốn dùng iterator phía sau."
-    - "Đổi giá trị bằng `set` hoặc `Map.put` với key đã có không phải thay đổi cấu trúc, nên không gây exception."
-    - "Việc phát hiện là cố gắng hết mức và không được đảm bảo, nhất là giữa các thread không đồng bộ. Chương trình không được dựa vào nó để chạy đúng."
-    - "Collection đồng thời dùng chiến lược khác: `CopyOnWriteArrayList` duyệt trên snapshot (fail-safe), và `ConcurrentHashMap` có iterator weakly consistent. Cả hai không ném lỗi."
+    - "Khi viết `for (String s : list)`, Java thực chất sử dụng `Iterator` ở bên dưới. Iterator dùng `hasNext()` để kiểm tra còn phần tử không và `next()` để lấy phần tử tiếp theo."
+    - "Collection như `ArrayList` có một bộ đếm tên là `modCount`. Mỗi khi thêm hoặc xóa phần tử, bộ đếm này tăng lên. Khi Iterator được tạo, nó ghi nhớ giá trị hiện tại vào `expectedModCount`. Khi gọi `next()`, Iterator so sánh hai giá trị này. Nếu chúng khác nhau, nghĩa là collection đã bị thay đổi ngoài dự kiến, nên Iterator ném `ConcurrentModificationException`."
+    - "Tại sao cần cơ chế này? Vì khi thêm hoặc xóa phần tử, vị trí các phần tử có thể thay đổi. Iterator có thể bỏ sót phần tử hoặc hoạt động không như mong đợi. Fail-fast giúp phát hiện vấn đề sớm để lập trình viên sửa code."
+    - "Tên `ConcurrentModificationException` dễ gây hiểu lầm: không cần nhiều thread mới xảy ra lỗi. Chỉ một thread cũng có thể gặp lỗi nếu đang duyệt bằng for-each nhưng lại gọi `list.remove()` trực tiếp."
+    - "Không phải mọi thay đổi đều gây lỗi. Ví dụ `list.set(index, value)` chỉ thay thế giá trị tại một vị trí, không làm thay đổi cấu trúc danh sách. Tương tự, `map.put(key, value)` với key đã tồn tại chỉ cập nhật value, không thêm key mới."
+    - "Một điểm dễ gây bất ngờ: không phải cứ sửa collection trong lúc duyệt là chắc chắn có CME. Ví dụ, với `ArrayList`, nếu xóa phần tử khiến vòng lặp kết thúc ngay sau đó, Iterator có thể không gọi `next()` thêm lần nào để kiểm tra `modCount`. Khi đó không có exception, nhưng một số phần tử có thể bị bỏ qua."
+    - "Fail-fast chỉ là cơ chế best-effort (cố gắng phát hiện lỗi hết mức có thể), không đảm bảo phát hiện mọi thay đổi. Đặc biệt, khi nhiều thread truy cập collection mà không đồng bộ, không được dựa vào CME để đảm bảo chương trình chạy đúng."
+    - "Các collection đồng thời có cách xử lý khác. `CopyOnWriteArrayList` cho Iterator duyệt trên một bản sao dữ liệu tại thời điểm tạo Iterator (snapshot). `ConcurrentHashMap` sử dụng weakly consistent iterator: Iterator có thể nhìn thấy một số thay đổi xảy ra trong lúc duyệt, nhưng không đảm bảo nhìn thấy tất cả. Cả hai không ném CME theo cơ chế fail-fast thông thường."
+
   rules:
-    - "Chỉ xóa trong lúc duyệt bằng `Iterator.remove()`, `ListIterator`, hoặc `removeIf`."
-    - "Không thêm vào collection khi đang duyệt nó; gom các phần tử cần thêm và áp dụng sau."
-    - "Với collection dùng chung, dùng collection đồng thời hoặc khóa quanh toàn bộ việc duyệt."
+    - "Nếu cần xóa phần tử trong lúc duyệt, dùng `Iterator.remove()` hoặc `ListIterator.remove()` thay vì gọi `list.remove()` trực tiếp."
+    - "Nếu chỉ cần xóa các phần tử thỏa mãn điều kiện, ưu tiên `removeIf()` vì code ngắn gọn và dễ đọc."
+    - "Không thêm phần tử trực tiếp vào collection đang được duyệt. Hãy lưu các phần tử cần thêm vào một danh sách khác rồi thêm sau khi duyệt xong."
+    - "Nếu nhiều thread cùng truy cập collection, cần có cơ chế đồng bộ phù hợp. Có thể dùng collection đồng thời hoặc khóa quanh toàn bộ quá trình duyệt và sửa đổi."
+    - "`Collections.synchronizedList` vẫn cần `synchronized (list)` thủ công khi duyệt để đảm bảo toàn bộ quá trình duyệt được bảo vệ."
+
   takeaways:
-    - "Coi `ConcurrentModificationException` là công cụ phát hiện lỗi, không phải cơ chế an toàn luồng."
-    - "`Collections.synchronizedList` vẫn cần `synchronized (list)` thủ công khi duyệt."
+    - "Fail-fast giúp phát hiện sớm việc collection bị thay đổi không đúng cách trong lúc Iterator đang duyệt."
+    - "`ConcurrentModificationException` không có nghĩa là phải có nhiều thread. Một thread cũng có thể gây ra lỗi này."
+    - "Không có CME không có nghĩa là code an toàn hoặc đúng."
+    - "Coi fail-fast là công cụ phát hiện lỗi, không phải cơ chế đảm bảo thread-safety."
 examples:
   - title: Cách phát hiện hoạt động
     description: Phép kiểm tra modCount bên trong iterator.

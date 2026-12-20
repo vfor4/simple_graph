@@ -61,8 +61,11 @@ questions:
       code: api
     - question: "`TreeMap` có key null được không?"
       answer:
-        - "Không, khi dùng thứ tự tự nhiên: `compareTo` trên null ném `NullPointerException`."
-        - "Có, với comparator xử lý null như `Comparator.nullsFirst(...)`. Value null thì được phép."
+        - "Mặc định không. `TreeMap` sử dụng thứ tự tự nhiên của key để sắp xếp. Khi gặp key null, Java không thể gọi `compareTo()` trên null nên ném `NullPointerException`."
+        - "Có thể cho phép key null nếu cung cấp `Comparator` xử lý null, ví dụ `Comparator.nullsFirst(Comparator.naturalOrder())`. Khi đó null được xếp trước các key khác."
+        - "Nếu muốn null đứng cuối, sử dụng `Comparator.nullsLast(Comparator.naturalOrder())`."
+        - "Value null vẫn được phép vì `TreeMap` chỉ cần so sánh key để sắp xếp, không cần so sánh value."
+      code: treeMapNull
   deep:
     - question: Cài đặt LRU cache bằng JDK thế nào?
       answer:

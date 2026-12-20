@@ -1,0 +1,14 @@
+/* The item a shared link points at: leaves room above it when scrolled to, and flashes once. */
+.is-link-target {
+  scroll-margin-top: 16px;
+  animation: link-target-flash 2.6s ease-out .45s both;
+}
+
+@keyframes link-target-flash {
+  0%, 35% { box-shadow: 0 0 0 3px var(--accent-pale); }
+  100% { box-shadow: 0 0 0 3px transparent; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .is-link-target { animation: none; box-shadow: 0 0 0 2px var(--accent-pale); }
+}
