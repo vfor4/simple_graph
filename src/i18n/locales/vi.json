@@ -11,9 +11,12 @@
     "vi": "Tiếng Việt"
   },
   "theme": {
-    "switchTo": {
-      "light": "Chuyển sang giao diện sáng",
-      "dark": "Chuyển sang giao diện tối"
+    "label": "Giao diện",
+    "name": {
+      "light": "Sáng",
+      "sepia": "Giấy (sepia)",
+      "dark": "Tối",
+      "claude": "Claude"
     }
   },
   "tree": {

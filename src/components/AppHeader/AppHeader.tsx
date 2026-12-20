@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { LanguageSwitcher } from '../LanguageSwitcher/LanguageSwitcher'
-import { ThemeToggle } from '../ThemeToggle/ThemeToggle'
+import { ThemeMenu } from '../ThemeMenu/ThemeMenu'
 import './AppHeader.css'
 
 export function AppHeader() {
@@ -13,7 +13,7 @@ export function AppHeader() {
       </a>
       <div className="topbar-right">
         <LanguageSwitcher />
-        <ThemeToggle />
+        <ThemeMenu />
       </div>
     </header>
   )

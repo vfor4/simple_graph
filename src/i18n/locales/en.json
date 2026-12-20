@@ -11,9 +11,12 @@
     "vi": "Tiếng Việt"
   },
   "theme": {
-    "switchTo": {
-      "light": "Switch to light mode",
-      "dark": "Switch to dark mode"
+    "label": "Theme",
+    "name": {
+      "light": "Light",
+      "sepia": "Sepia (paper)",
+      "dark": "Dark",
+      "claude": "Claude"
     }
   },
   "tree": {

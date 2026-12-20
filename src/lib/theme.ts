@@ -1,17 +1,21 @@
 import { useSyncExternalStore } from 'react'
 
-export type Theme = 'light' | 'dark'
+export type Theme = 'light' | 'sepia' | 'dark' | 'claude'
+
+/** The themes in the order the theme menu lists them. */
+export const THEMES: readonly Theme[] = ['light', 'sepia', 'dark', 'claude']
 
 // Keep in sync with the inline script in index.html, which applies the theme before first paint.
 const STORAGE_KEY = 'knowledge-garden.theme'
-const THEME_COLOR: Record<Theme, string> = { light: '#f5f4fc', dark: '#121120' }
+const THEME_COLOR: Record<Theme, string> = { light: '#f5f4fc', sepia: '#f4ecd8', dark: '#121120', claude: '#191919' }
 
 const media = window.matchMedia('(prefers-color-scheme: dark)')
 const listeners = new Set<() => void>()
 
 const stored = (): Theme | null => {
   const value = localStorage.getItem(STORAGE_KEY)
-  return value === 'light' || value === 'dark' ? value : null
+  if (value === 'clay') return 'claude' // the Claude theme's old id
+  return value === 'light' || value === 'sepia' || value === 'dark' || value === 'claude' ? value : null
 }
 
 let current: Theme = stored() ?? (media.matches ? 'dark' : 'light')
