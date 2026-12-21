@@ -18,7 +18,11 @@ public interface PaymentMethod {
         return amount -> { throw new UnsupportedOperationException(); };
     }
 
-    private void log(Exception e) {              // private (Java 9)
-        System.err.println("retrying: " + e.getMessage());
+    private void log(Exception e) {              // private (Java 9): a helper for the default
+        System.err.println(describe(e));         // methods, invisible to implementing classes
+    }
+
+    private static String describe(Exception e) { // private static (Java 9): callable from
+        return "retrying: " + e.getMessage();     // static and default methods alike
     }
 }

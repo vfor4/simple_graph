@@ -1,0 +1,109 @@
+# English text. Format: content/schema/lesson.schema.json
+title: Graceful Shutdown
+description: "Stopping a Spring Boot service without failing requests: what happens on SIGTERM, the timeouts involved, and draining background work."
+reminder: "On SIGTERM, Spring Boot closes the context: the web server stops accepting new requests, lets the ones in progress finish within `spring.lifecycle.timeout-per-shutdown-phase` (30 s by default), then lifecycle beans stop and beans are destroyed. `server.shutdown=graceful` turns this on (the default since Boot 3.4). In Kubernetes, add a short `preStop` sleep so traffic stops arriving first, and keep `terminationGracePeriodSeconds` longer than the whole shutdown. `kill -9` skips all of it."
+explanation:
+  intro: "Every deploy, scale-in and node drain stops running instances. Stopping a process abruptly fails the requests it is handling and loses the work in its queues; a graceful shutdown stops taking new work, finishes what is in progress within a time limit, and then releases its resources."
+  details:
+    - "The trigger is a signal: Kubernetes, Docker, systemd and Ctrl+C send SIGTERM (or SIGINT). The JVM then runs its shutdown hooks, and the hook Spring Boot registers calls `context.close()`. SIGKILL (`kill -9`, or Kubernetes after the grace period) ends the process at once, and no Java code runs."
+    - "`close()` publishes `ContextClosedEvent`, switches readiness to `REFUSING_TRAFFIC`, and stops `SmartLifecycle` beans in phase order. With `server.shutdown=graceful`, the web server is one of them: Tomcat, Jetty and Reactor Netty stop accepting requests at the network layer (Undertow answers 503), and requests already in progress run to completion."
+    - "Each phase waits at most `spring.lifecycle.timeout-per-shutdown-phase` (30 s by default). Requests still running after that are cut off, so the timeout should be longer than your slowest normal request, and long jobs belong in a queue, not in a request."
+    - "After the lifecycle phases, singletons are destroyed: `@PreDestroy` methods run, executors shut down and the connection pool closes. Anything still working at that point fails, which is why background work must be stopped and drained in the earlier, lifecycle step."
+    - "In Kubernetes, removing a pod from the Service endpoints and sending it SIGTERM happen at the same time, not one after the other. Load balancers and kube-proxy need a few seconds to notice, so they keep sending requests to a pod that has already stopped listening. A `preStop` hook that sleeps 5 to 10 seconds delays SIGTERM until routing has caught up."
+    - "Background work needs its own draining: a `ThreadPoolTaskExecutor` is shut down with `shutdownNow()` unless told to wait, and a hand-written queue poller keeps polling unless something stops it. Make pollers `SmartLifecycle` beans that stop taking messages in `stop()` and finish the current one."
+  rules:
+    - "Keep `server.shutdown=graceful` (set it explicitly before Boot 3.4)."
+    - "Set the shutdown phase timeout longer than your slowest normal request."
+    - "In Kubernetes, add a `preStop` sleep and make `terminationGracePeriodSeconds` larger than preStop + shutdown timeout + resource cleanup."
+    - "Let executors and consumers finish their current work on shutdown, and make that work idempotent for the cases where they cannot."
+  takeaways:
+    - "Graceful shutdown is a sequence: stop routing, stop accepting, finish in-flight work, release resources, exit."
+    - "Most errors during deploys come from timing: traffic still arriving after the server stopped listening, or SIGKILL arriving before shutdown finished."
+    - "A crash or `kill -9` skips everything, so graceful shutdown reduces failures but never replaces retries and idempotency."
+  note: "Spring Boot 3.4 made graceful shutdown the default for all embedded web servers; set `server.shutdown=immediate` to get the old behavior. On older versions it is off unless you set `server.shutdown=graceful` (available since Boot 2.3)."
+examples:
+  - title: Configuration
+    description: "The Spring Boot properties, and the Kubernetes settings that must match them."
+    code: configuration
+  - title: What happens on SIGTERM
+    description: "The shutdown sequence step by step, from the signal to the JVM exiting."
+    code: shutdownSequence
+  - title: Draining an executor
+    description: "Letting `@Async` and your own executors finish their tasks instead of interrupting them."
+    code: executorShutdown
+  - title: Stopping a queue poller
+    description: "A `SmartLifecycle` poller that stops taking messages and finishes the current one."
+    code: lifecycleWorker
+pitfalls:
+  - title: No preStop delay in Kubernetes
+    why: "The pod gets SIGTERM while load balancers still route to it, so it stops listening too early and every rolling deploy produces a few connection errors or `502` responses."
+    fix: "Add a `preStop` hook that sleeps 5 to 10 seconds, so routing stops before the application starts shutting down."
+    code: configuration
+  - title: Grace period shorter than the shutdown
+    why: "`terminationGracePeriodSeconds` is 30 s by default. If preStop plus the shutdown phases take longer, Kubernetes sends SIGKILL in the middle: requests are cut off and `@PreDestroy` never runs."
+    fix: "Add up the preStop sleep, the phase timeout and the time to close resources, and set the grace period above the total."
+    code: configuration
+  - title: Background work killed on shutdown
+    why: "Executors are shut down with `shutdownNow()` by default, which interrupts running tasks and drops queued ones; a poller that is not a lifecycle bean keeps working until its beans are destroyed under it."
+    fix: "Enable await-termination on executors, make pollers `SmartLifecycle` beans that stop in `stop()`, and acknowledge messages only after processing."
+    code: executorShutdown
+  - title: Long-lived connections holding up shutdown
+    why: "Server-sent events, WebSockets and long polling never complete on their own, so the web server waits the whole phase timeout and then cuts them anyway."
+    fix: "Close them yourself on `ContextClosedEvent`, and make clients reconnect with backoff to another instance."
+useCases:
+  - title: Rolling deploys without errors
+    scenario: "A service is deployed ten times a day by replacing pods one at a time, under constant traffic."
+    why: "With a preStop delay, graceful shutdown and a matching grace period, each old pod finishes its requests before it exits, so users see no failed requests."
+    code: configuration
+  - title: Autoscaling scale-in
+    scenario: "At night the autoscaler removes half of the instances while they are still serving requests."
+    why: "Each instance drains like during a deploy, so scaling in costs no failed requests."
+    code: shutdownSequence
+  - title: Queue consumers
+    scenario: "A worker processes payment messages from a queue and is restarted during a deploy."
+    why: "It stops polling, finishes the current message and acknowledges it, so nothing is lost; idempotent handling covers the case where it is killed before the ack."
+    code: lifecycleWorker
+questions:
+  common:
+    - question: What is graceful shutdown, and how do you enable it in Spring Boot?
+      answer:
+        - "Stopping an instance so that it takes no new work, finishes the work in progress within a time limit, and then releases its resources."
+        - "`server.shutdown=graceful` makes the embedded web server finish in-flight requests; it is the default since Boot 3.4."
+        - "`spring.lifecycle.timeout-per-shutdown-phase` (30 s by default) limits how long each shutdown phase waits."
+      code: configuration
+    - question: What happens step by step when a Spring Boot application receives SIGTERM?
+      answer:
+        - "The JVM runs shutdown hooks; Spring Boot's hook calls `context.close()`."
+        - "`ContextClosedEvent` is published and readiness becomes `REFUSING_TRAFFIC`."
+        - "Lifecycle beans stop in phase order: the web server stops accepting requests and waits for the current ones, listener containers and pollers stop."
+        - "Singletons are destroyed (`@PreDestroy`, executors, connection pool), then the JVM exits."
+      code: shutdownSequence
+    - question: Why do some requests still fail during deploys on Kubernetes, even with graceful shutdown?
+      answer:
+        - "Kubernetes sends SIGTERM and removes the pod from the endpoints at the same time; routers need a few seconds to notice."
+        - "In those seconds requests still reach a pod that has stopped listening, and fail."
+        - "A `preStop` sleep of 5 to 10 seconds delays SIGTERM until routing has caught up."
+      code: configuration
+    - question: How do you make sure @Async tasks finish when the application stops?
+      answer:
+        - "By default the executor is shut down with `shutdownNow()`: running tasks are interrupted, queued ones dropped."
+        - "Set `spring.task.execution.shutdown.await-termination=true` and a period, or `setWaitForTasksToCompleteOnShutdown(true)` and `setAwaitTerminationSeconds` on your own executor."
+        - "Tasks longer than the wait still die, so long work should be resumable or moved to a durable queue."
+      code: executorShutdown
+  deep:
+    - question: What happens to a request that takes longer than the shutdown timeout?
+      answer:
+        - "When the phase timeout ends, shutdown continues and the request is cut off; the client sees a reset connection or an error."
+        - "If Kubernetes' grace period ends first, SIGKILL stops everything at once, including cleanup."
+        - "Size the timeout above the slowest normal request, move long work to background jobs, and make clients retry idempotent requests."
+    - question: When does Spring's shutdown logic not run at all, and how do you design for that?
+      answer:
+        - "SIGKILL (`kill -9`, the end of the grace period), the Linux OOM killer, a JVM crash or a lost machine run no Java code."
+        - "So graceful shutdown only reduces failures; the system must still survive an instance disappearing at any moment."
+        - "Design for it with retries on the client, idempotent operations, at-least-once messaging with acknowledgement after processing, and no state that lives only in memory."
+    - question: How does a queue consumer shut down without losing or duplicating messages?
+      answer:
+        - "It stops polling first, so it takes no new messages."
+        - "It finishes the message in progress and acknowledges it only after the work is committed."
+        - "If it is killed before the ack, the broker redelivers the message, so processing must be idempotent: shutdown prevents most duplicates, not all."
+      code: lifecycleWorker

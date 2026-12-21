@@ -6,6 +6,7 @@ explanation:
   intro: Cả hai đều không thể tạo đối tượng trực tiếp và đều có thể khai báo phương thức trừu tượng. Chúng khác nhau ở những gì được phép chứa và số lượng mà một lớp có thể dùng.
   details:
     - "Interface có thể có phương thức trừu tượng, phương thức `default` và `static` (Java 8), phương thức `private` (Java 9), và hằng số (ngầm định `public static final`). Nó không có trường instance hay constructor. Phương thức của nó ngầm định là `public` trừ khi khai báo `private`."
+    - "Phương thức private (Java 9, JEP 213) ra đời để các phương thức `default` và `static` dùng chung code mà không biến hàm trợ giúp thành một phần của API công khai; trước Java 9, cách duy nhất là thêm một phương thức `default` khác mà mọi lớp hiện thực đều thấy và override được. Cả phương thức private instance lẫn `private static` đều được phép. Chúng phải có thân hàm, không kết hợp được với `default`, và lớp hiện thực không nhìn thấy chúng. Phương thức private instance chỉ gọi được từ phương thức default và các phương thức private instance khác; phương thức `private static` thì gọi được từ mọi phương thức của interface. Trường của interface không thay đổi: vẫn là `public static final`."
     - "Abstract class là lớp bình thường được đánh dấu `abstract`: nó có thể có trường instance, constructor, phương thức với mọi mức truy cập, phương thức `final` và phương thức trừu tượng."
     - "Một lớp kế thừa tối đa một lớp nhưng cài đặt được bao nhiêu interface cũng được. Interface còn có thể thêm vào lớp có sẵn mà không đổi cây kế thừa, nên phù hợp hơn cho các kiểu như `Comparable` hay `AutoCloseable`."
     - "Từ Java 17, cả hai đều có thể là `sealed` để giới hạn lớp nào được cài đặt hoặc kế thừa."
@@ -65,6 +66,12 @@ questions:
       answer:
         - "Abstract class có được và thường là có: lớp con gọi nó qua `super(...)` để khởi tạo các trường. Không thể gọi trực tiếp bằng `new`."
         - "Interface thì không: nó không có trạng thái instance để khởi tạo."
+    - question: Vì sao từ Java 9 interface có thể có phương thức private?
+      answer:
+        - "Các phương thức default của Java 8 thường dùng chung logic, và khi chưa có phương thức private, phần code chung phải là một phương thức `default` khác, công khai và bị mọi lớp hiện thực override được."
+        - "Một phương thức `private` (hoặc `private static`, gọi được cả từ phương thức static) giữ hàm trợ giúp đó bên trong interface: lớp hiện thực không thấy, không gọi và không override được nó."
+        - "Nó phải có thân hàm và không thể là `default` hay abstract; trường của interface vẫn chỉ là hằng số `public static final`."
+      code: interfaceFeatures
   deep:
     - question: Interface đã có default method. Còn lý do gì để dùng abstract class?
       answer:

@@ -6,6 +6,7 @@ explanation:
   intro: Both cannot be instantiated and both can declare abstract methods. They differ in what they may contain and in how many a class can use.
   details:
     - "An interface can have abstract methods, `default` and `static` methods (Java 8), `private` methods (Java 9), and constants (implicitly `public static final`). It cannot have instance fields or constructors. Its methods are implicitly `public` unless declared `private`."
+    - "Private methods (Java 9, JEP 213) exist so that `default` and `static` methods can share code without making the helper part of the public API; before Java 9 the only option was another `default` method that every implementation could see and override. Both private instance and `private static` methods are allowed. They must have a body, cannot be combined with `default`, and are invisible to implementing classes. A private instance method can be called only from default and other private instance methods; a `private static` one from any method of the interface. Interface fields did not change: they are still `public static final`."
     - "An abstract class is a normal class marked `abstract`: it can have instance fields, constructors, methods of any access level, `final` methods and abstract methods."
     - "A class extends at most one class but can implement any number of interfaces. Interfaces also can be added to existing classes without changing their hierarchy, which makes them better for types like `Comparable` or `AutoCloseable`."
     - "Since Java 17, both can be `sealed` to restrict which classes may implement or extend them."
@@ -65,6 +66,12 @@ questions:
       answer:
         - "An abstract class can and usually does: subclasses call it through `super(...)` to initialize its fields. It cannot be called with `new` directly."
         - "An interface cannot: it has no instance state to initialize."
+    - question: Why can interfaces have private methods since Java 9?
+      answer:
+        - "Java 8 default methods often share logic, and without private methods the shared code had to be another `default` method, public and overridable by every implementation."
+        - "A `private` method (or `private static`, usable from static methods too) keeps that helper inside the interface: implementations cannot see, call or override it."
+        - "It must have a body and cannot be `default` or abstract; interface fields are still only `public static final` constants."
+      code: interfaceFeatures
   deep:
     - question: Interfaces now have default methods. Is there still a reason to use abstract classes?
       answer:

@@ -1,0 +1,109 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: Graceful Shutdown
+description: "Dừng một service Spring Boot mà không làm hỏng request: điều gì xảy ra khi nhận SIGTERM, các timeout liên quan, và xử lý nốt công việc chạy nền."
+reminder: "Khi nhận SIGTERM, Spring Boot đóng context: web server ngừng nhận request mới, để các request đang chạy hoàn tất trong `spring.lifecycle.timeout-per-shutdown-phase` (mặc định 30 s), sau đó các lifecycle bean dừng và các bean bị hủy. `server.shutdown=graceful` bật cơ chế này (mặc định từ Boot 3.4). Trong Kubernetes, thêm một lệnh `preStop` sleep ngắn để traffic ngừng đến trước, và đặt `terminationGracePeriodSeconds` dài hơn toàn bộ quá trình shutdown. `kill -9` bỏ qua tất cả."
+explanation:
+  intro: "Mỗi lần deploy, scale-in hay drain node đều dừng các instance đang chạy. Dừng tiến trình đột ngột sẽ làm hỏng các request nó đang xử lý và mất công việc trong hàng đợi của nó; graceful shutdown ngừng nhận việc mới, làm xong việc đang dở trong một giới hạn thời gian, rồi mới giải phóng tài nguyên."
+  details:
+    - "Điểm bắt đầu là một tín hiệu: Kubernetes, Docker, systemd và Ctrl+C gửi SIGTERM (hoặc SIGINT). JVM khi đó chạy các shutdown hook, và hook mà Spring Boot đăng ký sẽ gọi `context.close()`. SIGKILL (`kill -9`, hoặc Kubernetes sau khi hết grace period) kết thúc tiến trình ngay lập tức, không đoạn code Java nào được chạy."
+    - "`close()` phát `ContextClosedEvent`, chuyển readiness sang `REFUSING_TRAFFIC`, và dừng các `SmartLifecycle` bean theo thứ tự phase. Với `server.shutdown=graceful`, web server là một trong số đó: Tomcat, Jetty và Reactor Netty ngừng nhận request ở tầng mạng (Undertow trả về 503), và các request đang chạy được làm cho xong."
+    - "Mỗi phase chờ tối đa `spring.lifecycle.timeout-per-shutdown-phase` (mặc định 30 s). Request vẫn còn chạy sau đó sẽ bị cắt, nên timeout cần dài hơn request bình thường chậm nhất, và công việc dài nên nằm trong hàng đợi, không nằm trong một request."
+    - "Sau các phase lifecycle, các singleton bị hủy: phương thức `@PreDestroy` chạy, executor bị shutdown và connection pool đóng lại. Thứ gì vẫn còn đang chạy lúc đó sẽ lỗi, vì vậy công việc nền phải được dừng và làm nốt ở bước lifecycle trước đó."
+    - "Trong Kubernetes, việc gỡ pod khỏi endpoint của Service và việc gửi SIGTERM cho nó diễn ra cùng lúc, không phải lần lượt. Load balancer và kube-proxy cần vài giây để nhận ra, nên chúng vẫn gửi request tới một pod đã ngừng lắng nghe. Một `preStop` hook sleep 5 đến 10 giây sẽ hoãn SIGTERM cho đến khi việc định tuyến cập nhật xong."
+    - "Công việc nền cần được xử lý nốt theo cách riêng: `ThreadPoolTaskExecutor` bị shutdown bằng `shutdownNow()` nếu không được bảo phải chờ, và một vòng poll hàng đợi tự viết sẽ tiếp tục poll nếu không có gì dừng nó. Hãy biến vòng poll thành `SmartLifecycle` bean, ngừng nhận message trong `stop()` và làm xong message hiện tại."
+  rules:
+    - "Giữ `server.shutdown=graceful` (đặt rõ ràng nếu dùng bản trước Boot 3.4)."
+    - "Đặt timeout của phase shutdown dài hơn request bình thường chậm nhất."
+    - "Trong Kubernetes, thêm `preStop` sleep và đặt `terminationGracePeriodSeconds` lớn hơn tổng preStop + timeout shutdown + thời gian dọn tài nguyên."
+    - "Để executor và consumer làm xong việc hiện tại khi shutdown, và làm cho công việc đó idempotent cho những trường hợp không làm xong được."
+  takeaways:
+    - "Graceful shutdown là một chuỗi bước: ngừng định tuyến, ngừng nhận, làm xong việc đang dở, giải phóng tài nguyên, thoát."
+    - "Phần lớn lỗi khi deploy đến từ thời điểm: traffic vẫn đến sau khi server đã ngừng lắng nghe, hoặc SIGKILL đến trước khi shutdown xong."
+    - "Crash hoặc `kill -9` bỏ qua mọi thứ, nên graceful shutdown giảm lỗi nhưng không bao giờ thay thế được retry và idempotency."
+  note: "Spring Boot 3.4 đặt graceful shutdown làm mặc định cho mọi embedded web server; đặt `server.shutdown=immediate` để có lại hành vi cũ. Ở các bản cũ hơn, nó tắt trừ khi bạn đặt `server.shutdown=graceful` (có từ Boot 2.3)."
+examples:
+  - title: Cấu hình
+    description: "Các property của Spring Boot, và các thiết lập Kubernetes phải khớp với chúng."
+    code: configuration
+  - title: Điều gì xảy ra khi nhận SIGTERM
+    description: "Quá trình shutdown từng bước, từ tín hiệu đến khi JVM thoát."
+    code: shutdownSequence
+  - title: Xử lý nốt executor
+    description: "Để `@Async` và các executor của bạn làm xong task thay vì bị ngắt."
+    code: executorShutdown
+  - title: Dừng một vòng poll hàng đợi
+    description: "Một vòng poll dạng `SmartLifecycle` ngừng nhận message và làm xong message hiện tại."
+    code: lifecycleWorker
+pitfalls:
+  - title: Không có preStop delay trong Kubernetes
+    why: "Pod nhận SIGTERM trong khi load balancer vẫn định tuyến tới nó, nên nó ngừng lắng nghe quá sớm và mỗi lần rolling deploy đều sinh ra vài lỗi kết nối hoặc phản hồi `502`."
+    fix: "Thêm một `preStop` hook sleep 5 đến 10 giây, để việc định tuyến dừng trước khi ứng dụng bắt đầu shutdown."
+    code: configuration
+  - title: Grace period ngắn hơn thời gian shutdown
+    why: "`terminationGracePeriodSeconds` mặc định là 30 s. Nếu preStop cộng các phase shutdown lâu hơn, Kubernetes gửi SIGKILL giữa chừng: request bị cắt và `@PreDestroy` không bao giờ chạy."
+    fix: "Cộng thời gian preStop sleep, timeout của phase và thời gian đóng tài nguyên, rồi đặt grace period lớn hơn tổng đó."
+    code: configuration
+  - title: Công việc nền bị giết khi shutdown
+    why: "Mặc định executor bị shutdown bằng `shutdownNow()`, ngắt các task đang chạy và bỏ các task đang chờ; một vòng poll không phải lifecycle bean vẫn tiếp tục chạy cho đến khi các bean nó dùng bị hủy."
+    fix: "Bật await-termination cho executor, biến vòng poll thành `SmartLifecycle` bean dừng trong `stop()`, và chỉ ack message sau khi xử lý xong."
+    code: executorShutdown
+  - title: Kết nối dài làm chậm shutdown
+    why: "Server-sent events, WebSocket và long polling không bao giờ tự kết thúc, nên web server chờ hết timeout của phase rồi vẫn cắt chúng."
+    fix: "Tự đóng chúng khi nhận `ContextClosedEvent`, và cho client kết nối lại tới instance khác với backoff."
+useCases:
+  - title: Rolling deploy không lỗi
+    scenario: "Một service được deploy mười lần mỗi ngày bằng cách thay từng pod một, trong khi traffic vẫn liên tục."
+    why: "Với preStop delay, graceful shutdown và grace period phù hợp, mỗi pod cũ làm xong các request của nó trước khi thoát, nên người dùng không thấy request nào lỗi."
+    code: configuration
+  - title: Autoscaling scale-in
+    scenario: "Ban đêm autoscaler gỡ bỏ một nửa số instance trong khi chúng vẫn đang phục vụ request."
+    why: "Mỗi instance được xử lý nốt như khi deploy, nên scale-in không làm hỏng request nào."
+    code: shutdownSequence
+  - title: Consumer của hàng đợi
+    scenario: "Một worker xử lý message thanh toán từ hàng đợi và bị khởi động lại khi deploy."
+    why: "Nó ngừng poll, làm xong message hiện tại và ack nó, nên không mất gì; xử lý idempotent lo cho trường hợp nó bị giết trước khi ack."
+    code: lifecycleWorker
+questions:
+  common:
+    - question: Graceful shutdown là gì, và bật nó trong Spring Boot thế nào?
+      answer:
+        - "Dừng một instance sao cho nó không nhận việc mới, làm xong việc đang dở trong một giới hạn thời gian, rồi giải phóng tài nguyên."
+        - "`server.shutdown=graceful` khiến embedded web server làm xong các request đang chạy; đây là mặc định từ Boot 3.4."
+        - "`spring.lifecycle.timeout-per-shutdown-phase` (mặc định 30 s) giới hạn thời gian chờ của mỗi phase shutdown."
+      code: configuration
+    - question: Điều gì xảy ra từng bước khi một ứng dụng Spring Boot nhận SIGTERM?
+      answer:
+        - "JVM chạy các shutdown hook; hook của Spring Boot gọi `context.close()`."
+        - "`ContextClosedEvent` được phát và readiness chuyển sang `REFUSING_TRAFFIC`."
+        - "Các lifecycle bean dừng theo thứ tự phase: web server ngừng nhận request và chờ các request hiện tại, listener container và vòng poll dừng lại."
+        - "Các singleton bị hủy (`@PreDestroy`, executor, connection pool), rồi JVM thoát."
+      code: shutdownSequence
+    - question: Vì sao vẫn có request lỗi khi deploy trên Kubernetes, dù đã bật graceful shutdown?
+      answer:
+        - "Kubernetes gửi SIGTERM và gỡ pod khỏi endpoint cùng lúc; các router cần vài giây để nhận ra."
+        - "Trong vài giây đó request vẫn tới một pod đã ngừng lắng nghe, và bị lỗi."
+        - "Một `preStop` sleep 5 đến 10 giây hoãn SIGTERM cho đến khi việc định tuyến cập nhật xong."
+      code: configuration
+    - question: Làm sao đảm bảo các task @Async chạy xong khi ứng dụng dừng?
+      answer:
+        - "Mặc định executor bị shutdown bằng `shutdownNow()`: task đang chạy bị ngắt, task đang chờ bị bỏ."
+        - "Đặt `spring.task.execution.shutdown.await-termination=true` cùng một khoảng thời gian, hoặc `setWaitForTasksToCompleteOnShutdown(true)` và `setAwaitTerminationSeconds` cho executor của bạn."
+        - "Task dài hơn thời gian chờ vẫn bị dừng, nên công việc dài cần có thể chạy tiếp hoặc được chuyển sang một hàng đợi bền vững."
+      code: executorShutdown
+  deep:
+    - question: Điều gì xảy ra với một request chạy lâu hơn timeout shutdown?
+      answer:
+        - "Khi timeout của phase kết thúc, shutdown tiếp tục và request bị cắt; client thấy kết nối bị reset hoặc một lỗi."
+        - "Nếu grace period của Kubernetes hết trước, SIGKILL dừng mọi thứ ngay lập tức, kể cả bước dọn dẹp."
+        - "Đặt timeout lớn hơn request bình thường chậm nhất, chuyển việc dài sang job chạy nền, và để client retry các request idempotent."
+    - question: Khi nào logic shutdown của Spring hoàn toàn không chạy, và thiết kế thế nào cho trường hợp đó?
+      answer:
+        - "SIGKILL (`kill -9`, hết grace period), OOM killer của Linux, JVM crash hoặc mất máy đều không chạy đoạn code Java nào."
+        - "Vì vậy graceful shutdown chỉ giảm lỗi; hệ thống vẫn phải chịu được việc một instance biến mất bất cứ lúc nào."
+        - "Thiết kế cho điều đó bằng retry ở client, thao tác idempotent, messaging at-least-once với ack sau khi xử lý, và không có trạng thái chỉ nằm trong bộ nhớ."
+    - question: Consumer của hàng đợi shutdown thế nào để không mất hay trùng message?
+      answer:
+        - "Nó ngừng poll trước, nên không nhận message mới."
+        - "Nó làm xong message đang xử lý và chỉ ack sau khi công việc đã được commit."
+        - "Nếu nó bị giết trước khi ack, broker gửi lại message, nên xử lý phải idempotent: shutdown ngăn được phần lớn trùng lặp, không phải tất cả."
+      code: lifecycleWorker
