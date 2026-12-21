@@ -1,6 +1,7 @@
 import type { ComponentType } from 'react'
 import { StringPoolScene } from './StringPoolScene'
 import { SynchronizedScene } from './SynchronizedScene'
+import { ThreadMemoryScene } from './ThreadMemoryScene'
 
 export interface SceneProps { step: number }
 
@@ -8,4 +9,5 @@ export interface SceneProps { step: number }
 export const SCENES: Record<string, ComponentType<SceneProps>> = {
   synchronized: SynchronizedScene,
   stringPool: StringPoolScene,
+  threadMemory: ThreadMemoryScene,
 }

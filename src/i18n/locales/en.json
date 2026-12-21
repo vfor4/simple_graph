@@ -132,6 +132,14 @@
       "stack": "Stack",
       "heap": "Heap",
       "pool": "String pool"
+    },
+    "threadMemory": {
+      "label": "Two threads, each with its own stack, both pointing to one object on the shared heap",
+      "thread": "Thread {{n}}",
+      "stack": "Stack",
+      "heap": "Heap",
+      "private": "Private",
+      "shared": "Shared by all threads"
     }
   },
   "content": {

@@ -132,6 +132,14 @@
       "stack": "Stack",
       "heap": "Heap",
       "pool": "String pool"
+    },
+    "threadMemory": {
+      "label": "Hai thread, mỗi thread có stack riêng, cùng trỏ tới một object trên heap dùng chung",
+      "thread": "Thread {{n}}",
+      "stack": "Stack",
+      "heap": "Heap",
+      "private": "Riêng",
+      "shared": "Dùng chung cho mọi thread"
     }
   },
   "content": {

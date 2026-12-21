@@ -1,0 +1,44 @@
+/* Scales with the stage; the viewBox keeps the drawing's proportions. */
+.tm-scene { display: block; width: 100%; max-width: 480px; height: auto; margin: 0 auto; }
+
+.tm-scene text { dominant-baseline: central; }
+
+.tm-zone-label,
+.tm-tag {
+  font: 700 8.5px var(--font-sans);
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+
+.tm-zone-label { fill: var(--text-faint); }
+.tm-tag { fill: var(--text-subtle); text-anchor: end; }
+.tm-tag.is-shared { fill: var(--amber-text); }
+
+/* Heap and its one object. */
+.tm-heap { fill: var(--amber-soft); stroke: var(--amber-border); stroke-width: 1.2; stroke-dasharray: 5 4; }
+
+.tm-object rect { fill: var(--surface); stroke: var(--border-strong); stroke-width: 1.2; transition: fill .25s, stroke .25s; }
+.tm-object.is-shared rect { stroke: var(--amber); }
+.tm-object.is-changed rect { fill: var(--amber-soft); }
+.tm-object-type { font: 600 10px var(--font-sans); fill: var(--code-type); text-anchor: middle; }
+.tm-object-value { font: 600 11px var(--font-mono); fill: var(--text-strong); text-anchor: middle; }
+
+/* A thread: its name and its private stack. */
+.tm-pill { fill: var(--surface); stroke: var(--border); stroke-width: 1; transition: stroke .25s, fill .25s; }
+.tm-pill-name { font: 600 11px var(--font-sans); fill: var(--text-strong); }
+.thread-1 .tm-dot { fill: var(--accent-mid); }
+.thread-2 .tm-dot { fill: var(--orange); }
+.tm-thread.is-running .tm-pill { fill: var(--accent-soft); stroke: var(--accent-pale); }
+
+.tm-stack { fill: var(--surface-subtle); stroke: var(--border-strong); stroke-width: 1.2; transition: stroke .25s; }
+.tm-thread.is-running .tm-stack { stroke: var(--accent-pale); }
+
+.tm-slot rect,
+.tm-slot-box { fill: var(--surface); stroke: var(--border); stroke-width: 1; transition: fill .25s, stroke .25s; }
+.tm-slot.is-changed rect { fill: var(--accent-soft); stroke: var(--accent-pale); }
+.tm-slot-name { font: 500 10.5px var(--font-mono); fill: var(--text); }
+.tm-slot-value { font: 600 11px var(--font-mono); fill: var(--code-number); text-anchor: end; }
+
+/* Reference: dot in the stack slot, arrow down to the heap object. */
+.tm-arrow { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.tm-ref-dot { fill: var(--accent); }
