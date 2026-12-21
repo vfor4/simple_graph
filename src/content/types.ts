@@ -49,6 +49,6 @@ export interface TopicAnimation {
   /** Code file shown next to the animation; `line` (1-based) is highlighted per step. */
   code?: string
   steps: { line?: number }[]
-  /** Per language: a title and one caption per step. */
-  text: Record<Language, { title: string; steps: string[] }>
+  /** Per language: a title and one caption per step; `name` labels it in the switcher when a topic has several. */
+  text: Record<Language, { name?: string; title: string; steps: string[] }>
 }

@@ -18,14 +18,14 @@ export function useTopicText() {
   }
 }
 
-/** Lesson of a topic in the current language: its text, its code files and its animation, if any. */
+/** Lesson of a topic in the current language: its text, its code files and its animations (often none or one). */
 export function useTopicContent(id: string) {
   const language = useLanguage()
   const topic = topics[id]
-  const animation = ANIMATIONS[id]
+  const animations = [ANIMATIONS[id] ?? []].flat()
   return {
     code: topic?.code ?? {},
     text: topic?.text[language] ?? topic?.text.en,
-    animation: animation && { ...animation, text: animation.text[language] ?? animation.text.en },
+    animations: animations.map((animation) => ({ ...animation, text: animation.text[language] ?? animation.text.en })),
   }
 }

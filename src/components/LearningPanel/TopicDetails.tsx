@@ -31,7 +31,10 @@ export function TopicDetails({ trail, focusMode, onFocusModeChange, onClose, onN
   const topic = useTopicText()
   const current = trail[trail.length - 1]
   const ancestors = trail.slice(0, -1)
-  const { code, text, animation } = useTopicContent(current.id)
+  const { code, text, animations } = useTopicContent(current.id)
+  // A topic can have several animations (e.g. one per algorithm); one is shown at a time.
+  const [animationIndex, setAnimationIndex] = useState(0)
+  const animation = animations[animationIndex] ?? animations[0]
   const [section, setSection] = useState<SectionId>(target?.section ?? 'explanation')
   // The linked item is shown once, on arrival: choosing another section forgets it.
   const [targetItem, setTargetItem] = useState(target?.section ? target.item : undefined)
@@ -68,7 +71,14 @@ export function TopicDetails({ trail, focusMode, onFocusModeChange, onClose, onN
           {animation && (
             <section className="panel-animation">
               <h3 className="panel-subheading">{t('panel.sections.animation')}</h3>
-              <AnimationSection animation={animation} text={animation.text} code={code} step={step} onStepChange={setStep} />
+              <AnimationSection
+                animations={animations}
+                index={animationIndex}
+                onIndexChange={(index) => { setAnimationIndex(index); setStep(0) }}
+                code={code}
+                step={step}
+                onStepChange={setStep}
+              />
             </section>
           )}
           {text?.explanation && <ExplanationSection explanation={text.explanation} />}

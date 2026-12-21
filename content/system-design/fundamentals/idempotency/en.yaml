@@ -42,8 +42,9 @@ pitfalls:
     why: "If the process crashes after charging but before saving the key, the retry sees no key and charges again."
     fix: "Claim the key before the work and record the result in the same transaction. For calls to external systems, pass the same key on to them so they deduplicate too."
   - title: Generating the key on the server
-    why: "A key created per request is new on every retry, so it never matches and protects nothing."
-    fix: "The client creates the key once per logical operation and reuses it for every retry of that operation."
+    why: "A retry is a new HTTP request with the same body, so a key the server creates per request is new on every attempt and never matches. Example: the server charges $50 under key K1, the response is lost in a timeout, the client retries, the server creates K2, sees no duplicate and charges $50 again. Only the client knows that two requests are the same operation, because it is the one retrying."
+    fix: "The client creates the key (a UUID) once per logical operation, when the user starts it, keeps it (on disk if retries can outlive an app restart) and sends the same key with every retry: timeouts, `5xx` errors, a crash halfway. A payment the user really makes again, such as a second purchase, gets a new key. If the server can't rely on the client, it can derive the key from business data instead (`orderId` + \"capture\", or a unique `(account, invoiceNumber)`): such a natural key is the same on every retry."
+    code: serverKey
   - title: Retrying non-idempotent operations automatically
     why: "HTTP clients, proxies and message consumers retry on timeouts; a `POST` or a `balance + amount` update is then applied twice."
     fix: "Make the operation idempotent first, or disable automatic retries for it."
@@ -81,11 +82,13 @@ questions:
         - "Insert the id and apply the side effects in the same database transaction; if the insert finds a duplicate, skip the message."
         - "Where possible, make the side effect itself idempotent (upsert, conditional update), so a duplicate is harmless even without the table."
       code: dedupConsumer
-    - question: What is the difference between PUT and POST in terms of idempotency?
+    - question: What is the difference between PUT, PATCH and POST in terms of idempotency?
       answer:
         - "`PUT` replaces the resource at a URL the client knows with the given state, so repeating it leaves the same state."
         - "`POST` asks the server to create something or run an action; each call can create a new resource."
-        - "To make a `POST` safe to retry, add an idempotency key, or let the client choose the id and use `PUT`."
+        - "`PATCH` sends changes to apply, not the final state, so it is not idempotent by definition: an `add` of 50 to `/balance` or an append to `/items/-` changes the result again on every repeat. A patch that only sets fields to fixed values (`{ \"email\": \"a@b.com\" }`) happens to be idempotent, but the server cannot assume that of every `PATCH`."
+        - "This matters because clients and proxies treat idempotent methods as safe to retry automatically, and do not retry `POST` or `PATCH`."
+        - "To make a `POST` or `PATCH` safe to retry, add an idempotency key. For `POST` you can also let the client choose the id and use `PUT`; for `PATCH`, send absolute values or make it conditional with `If-Match: <etag>`, so a repeat fails with `412 Precondition Failed` instead of applying twice."
   deep:
     - question: Two retries with the same key arrive at the same time. What happens in your design?
       answer:

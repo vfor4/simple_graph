@@ -115,7 +115,8 @@
     "next": "Next step",
     "reset": "Reset",
     "step": "Step {{current}} of {{total}}",
-    "goTo": "Go to step {{step}}"
+    "goTo": "Go to step {{step}}",
+    "choose": "Choose an animation"
   },
   "scenes": {
     "synchronized": {
@@ -210,6 +211,28 @@
     "tokenBucket": {
       "label": "Requests taking tokens from a bucket that refills over time",
       "bucket": "Bucket · max 5 · +1/s"
+    },
+    "leakyBucket": {
+      "label": "A burst of requests queued in a leaky bucket and let out at a constant rate",
+      "queue": "Queue · 4 slots · 2/s out"
+    },
+    "slidingWindow": {
+      "label": "A burst at a window boundary, counted by a fixed window and by a sliding window counter",
+      "firstWindow": "Window 0–1 s",
+      "secondWindow": "Window 1–2 s",
+      "lastSecond": "last 1 s"
+    },
+    "loadBalancing": {
+      "balancer": "Load balancer",
+      "serverA": "Server A",
+      "serverB": "Server B",
+      "serverC": "Server C"
+    },
+    "roundRobin": {
+      "label": "Round robin sending requests to servers A, B and C in turn, whatever their load"
+    },
+    "leastConnections": {
+      "label": "Least connections sending each request to the server with the fewest requests in flight"
     }
   },
   "content": {

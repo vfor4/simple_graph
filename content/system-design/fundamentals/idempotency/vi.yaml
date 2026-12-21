@@ -42,8 +42,9 @@ pitfalls:
     why: "Nếu tiến trình crash sau khi trừ tiền nhưng trước khi lưu key, lần thử lại không thấy key và trừ tiền lần nữa."
     fix: "Giành key trước khi làm việc và ghi kết quả trong cùng transaction. Với lời gọi tới hệ thống bên ngoài, chuyển cùng key đó cho họ để họ cũng loại bỏ trùng lặp."
   - title: Tạo key ở phía server
-    why: "Key tạo theo từng request sẽ mới ở mỗi lần thử lại, nên không bao giờ khớp và không bảo vệ được gì."
-    fix: "Client tạo key một lần cho mỗi thao tác logic và dùng lại nó cho mọi lần thử lại của thao tác đó."
+    why: "Lần thử lại là một HTTP request mới với cùng body, nên key mà server tạo theo từng request sẽ mới ở mỗi lần thử và không bao giờ khớp. Ví dụ: server trừ $50 với key K1, phản hồi bị mất do timeout, client thử lại, server tạo K2, không thấy trùng và trừ $50 lần nữa. Chỉ client biết hai request là cùng một thao tác, vì chính nó là bên thử lại."
+    fix: "Client tạo key (một UUID) một lần cho mỗi thao tác logic, ngay khi người dùng bắt đầu thao tác, giữ lại nó (lưu xuống đĩa nếu việc thử lại có thể kéo dài qua lần khởi động lại ứng dụng) và gửi cùng key đó ở mọi lần thử lại: timeout, lỗi `5xx`, crash giữa chừng. Một lần thanh toán mà người dùng thật sự muốn làm thêm, như mua món thứ hai, sẽ có key mới. Nếu server không thể tin client, nó có thể suy ra key từ dữ liệu nghiệp vụ (`orderId` + \"capture\", hoặc cặp unique `(account, invoiceNumber)`): key tự nhiên như vậy giống nhau ở mọi lần thử lại."
+    code: serverKey
   - title: Tự động thử lại các thao tác không idempotent
     why: "HTTP client, proxy và message consumer thử lại khi timeout; một `POST` hay cập nhật `balance + amount` khi đó bị áp dụng hai lần."
     fix: "Làm cho thao tác idempotent trước, hoặc tắt tự động thử lại cho nó."
@@ -81,11 +82,13 @@ questions:
         - "Insert id và áp dụng các tác dụng phụ trong cùng một transaction database; nếu insert gặp bản trùng, bỏ qua message."
         - "Khi có thể, làm cho chính tác dụng phụ idempotent (upsert, cập nhật có điều kiện), để bản trùng vô hại ngay cả khi không có bảng."
       code: dedupConsumer
-    - question: PUT và POST khác nhau thế nào về idempotency?
+    - question: PUT, PATCH và POST khác nhau thế nào về idempotency?
       answer:
         - "`PUT` thay thế resource tại một URL mà client biết bằng trạng thái cho trước, nên lặp lại nó vẫn để lại cùng trạng thái."
         - "`POST` yêu cầu server tạo một thứ gì đó hoặc chạy một hành động; mỗi lần gọi có thể tạo một resource mới."
-        - "Để `POST` an toàn khi thử lại, thêm idempotency key, hoặc để client chọn id và dùng `PUT`."
+        - "`PATCH` gửi các thay đổi cần áp dụng, không phải trạng thái cuối, nên theo định nghĩa nó không idempotent: một thao tác `add` 50 vào `/balance` hoặc thêm phần tử vào `/items/-` lại đổi kết quả ở mỗi lần lặp. Một patch chỉ gán giá trị cố định cho các trường (`{ \"email\": \"a@b.com\" }`) tình cờ là idempotent, nhưng server không thể giả định điều đó với mọi `PATCH`."
+        - "Điều này quan trọng vì client và proxy coi các method idempotent là an toàn để tự động thử lại, và không tự thử lại `POST` hay `PATCH`."
+        - "Để `POST` hoặc `PATCH` an toàn khi thử lại, thêm idempotency key. Với `POST` cũng có thể để client chọn id và dùng `PUT`; với `PATCH`, gửi giá trị tuyệt đối hoặc làm nó có điều kiện bằng `If-Match: <etag>`, để lần lặp thất bại với `412 Precondition Failed` thay vì áp dụng hai lần."
   deep:
     - question: Hai lần thử lại với cùng key đến cùng lúc. Thiết kế của bạn xử lý thế nào?
       answer:

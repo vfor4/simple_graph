@@ -25,6 +25,12 @@ examples:
   - title: Token bucket
     description: "Token bucket trong bộ nhớ, nạp lại lười ở mỗi lần gọi; cho phép burst tới sức chứa."
     code: tokenBucket
+  - title: Leaky bucket
+    description: "Một hàng đợi có giới hạn được worker rút ra với tốc độ cố định: burst phải chờ trong hàng đợi, và request không còn chỗ thì bị từ chối."
+    code: leakyBucket
+  - title: Sliding window counter
+    description: "Hai bộ đếm fixed window, bộ đếm trước được nhân với phần còn trùng với cửa sổ gần nhất: không còn burst gấp đôi giới hạn tại ranh giới cửa sổ."
+    code: slidingWindow
   - title: Fixed window trong Redis
     description: "Bộ đếm dùng chung theo client theo cửa sổ, tăng nguyên tử bằng Lua script."
     code: redisFixedWindow

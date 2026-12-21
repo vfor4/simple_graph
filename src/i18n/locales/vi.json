@@ -115,7 +115,8 @@
     "next": "Bước sau",
     "reset": "Đặt lại",
     "step": "Bước {{current}}/{{total}}",
-    "goTo": "Đến bước {{step}}"
+    "goTo": "Đến bước {{step}}",
+    "choose": "Chọn một animation"
   },
   "scenes": {
     "synchronized": {
@@ -210,6 +211,28 @@
     "tokenBucket": {
       "label": "Request lấy token từ một bucket được nạp lại theo thời gian",
       "bucket": "Bucket · tối đa 5 · +1/s"
+    },
+    "leakyBucket": {
+      "label": "Một burst request xếp vào hàng đợi của leaky bucket và được đưa ra với tốc độ cố định",
+      "queue": "Hàng đợi · 4 chỗ · ra 2/s"
+    },
+    "slidingWindow": {
+      "label": "Một burst tại ranh giới cửa sổ, được đếm bởi fixed window và bởi sliding window counter",
+      "firstWindow": "Cửa sổ 0–1 s",
+      "secondWindow": "Cửa sổ 1–2 s",
+      "lastSecond": "1 s gần nhất"
+    },
+    "loadBalancing": {
+      "balancer": "Load balancer",
+      "serverA": "Server A",
+      "serverB": "Server B",
+      "serverC": "Server C"
+    },
+    "roundRobin": {
+      "label": "Round robin gửi request lần lượt tới server A, B và C, bất kể tải của chúng"
+    },
+    "leastConnections": {
+      "label": "Least connections gửi mỗi request tới server đang xử lý ít request nhất"
     }
   },
   "content": {

@@ -25,6 +25,12 @@ examples:
   - title: Token bucket
     description: "An in-memory token bucket that refills lazily on each call; it allows bursts up to the capacity."
     code: tokenBucket
+  - title: Leaky bucket
+    description: "A bounded queue drained by a worker at a fixed rate: bursts wait in the queue, and requests that do not fit are rejected."
+    code: leakyBucket
+  - title: Sliding window counter
+    description: "Two fixed-window counts, the previous one weighted by how much it still overlaps the last window: no double-limit burst at window boundaries."
+    code: slidingWindow
   - title: Fixed window in Redis
     description: "A shared counter per client per window, incremented atomically with a Lua script."
     code: redisFixedWindow

@@ -7,6 +7,10 @@ import { SKIP_LOCKED } from './diagrams/skipLocked'
 import { STREAMS_LAZINESS } from './diagrams/streamsLaziness'
 import { THREAD_STATES } from './diagrams/threadStates'
 import { TOKEN_BUCKET } from './diagrams/tokenBucket'
+import { LEAKY_BUCKET } from './diagrams/leakyBucket'
+import { LEAST_CONNECTIONS } from './diagrams/leastConnections'
+import { ROUND_ROBIN } from './diagrams/roundRobin'
+import { SLIDING_WINDOW } from './diagrams/slidingWindow'
 import { HashMapScene } from './HashMapScene'
 import { MvccScene } from './MvccScene'
 import { ProxyScene } from './ProxyScene'
@@ -33,4 +37,8 @@ export const SCENES: Record<string, ComponentType<SceneProps>> = {
   skipLocked: diagram(SKIP_LOCKED),
   anomalies: diagram(ANOMALIES),
   tokenBucket: diagram(TOKEN_BUCKET),
+  leakyBucket: diagram(LEAKY_BUCKET),
+  slidingWindow: diagram(SLIDING_WINDOW),
+  roundRobin: diagram(ROUND_ROBIN),
+  leastConnections: diagram(LEAST_CONNECTIONS),
 }

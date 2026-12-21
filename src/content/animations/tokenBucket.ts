@@ -7,6 +7,7 @@ export const tokenBucketAnimation: TopicAnimation = {
   steps: [{ line: 13 }, { line: 21 }, { line: 21 }, { line: 20 }, { line: 18 }],
   text: {
     en: {
+      name: 'Token bucket',
       title: 'A token bucket: capacity 5, refill 1 per second',
       steps: [
         'The bucket starts full: 5 tokens.',
@@ -17,6 +18,7 @@ export const tokenBucketAnimation: TopicAnimation = {
       ],
     },
     vi: {
+      name: 'Token bucket',
       title: 'Token bucket: sức chứa 5, nạp lại 1 mỗi giây',
       steps: [
         'Bucket bắt đầu đầy: 5 token.',

@@ -2,11 +2,15 @@ import type { TopicAnimation } from '../types'
 import { anomaliesAnimation } from './anomalies'
 import { casLoopAnimation } from './casLoop'
 import { hashMapAnimation } from './hashMap'
+import { leakyBucketAnimation } from './leakyBucket'
+import { leastConnectionsAnimation } from './leastConnections'
 import { mvccAnimation } from './mvcc'
 import { proxyAnimation } from './proxy'
 import { raceConditionAnimation } from './raceCondition'
+import { roundRobinAnimation } from './roundRobin'
 import { requiresNewAnimation } from './requiresNew'
 import { skipLockedAnimation } from './skipLocked'
+import { slidingWindowAnimation } from './slidingWindow'
 import { streamsLazinessAnimation } from './streamsLaziness'
 import { stringPoolAnimation } from './stringPool'
 import { synchronizedAnimation } from './synchronized'
@@ -14,8 +18,11 @@ import { threadMemoryAnimation } from './threadMemory'
 import { threadStatesAnimation } from './threadStates'
 import { tokenBucketAnimation } from './tokenBucket'
 
-/** Topic id → animation. Animations stay in code for now; everything else comes from content/. */
-export const ANIMATIONS: Record<string, TopicAnimation> = {
+/**
+ * Topic id → animation, or several (shown with a switcher; each needs a `name`).
+ * Animations stay in code for now; everything else comes from content/.
+ */
+export const ANIMATIONS: Record<string, TopicAnimation | TopicAnimation[]> = {
   synchronized: synchronizedAnimation,
   string: stringPoolAnimation,
   'java-memory-model': threadMemoryAnimation,
@@ -29,5 +36,6 @@ export const ANIMATIONS: Record<string, TopicAnimation> = {
   transactional: requiresNewAnimation,
   'row-locking': skipLockedAnimation,
   'isolation-levels': anomaliesAnimation,
-  'rate-limiting': tokenBucketAnimation,
+  'rate-limiting': [tokenBucketAnimation, leakyBucketAnimation, slidingWindowAnimation],
+  'load-balancing': [roundRobinAnimation, leastConnectionsAnimation],
 }
