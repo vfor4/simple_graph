@@ -44,10 +44,12 @@ pitfalls:
 useCases:
   - title: I/O có thể phục hồi
     scenario: Tải file lên thất bại vì đầy ổ đĩa hoặc thư mục mạng không truy cập được.
-    why: "`IOException` là checked, nên bên gọi buộc phải quyết định: retry, báo lỗi, hoặc dùng phương án dự phòng."
+    why: "Lỗi đến từ bên ngoài chương trình (ổ đĩa, mạng, quyền truy cập), không phải do bug, và bên gọi có thể làm gì đó với nó. Vì vậy `saveUpload` khai báo checked exception `IOException`, và trình biên dịch buộc mọi bên gọi phải quyết định: bắt một lớp con cụ thể như `FileAlreadyExistsException` rồi báo cho người dùng, bắt `IOException` rồi retry hoặc dùng phương án dự phòng, hoặc tự khai báo nó trong `throws` của mình. Các trường hợp checked cùng loại: `SQLException` (database không truy cập được), `TimeoutException`, `InterruptedException`."
+    code: recoverableIo
   - title: Kiểm tra đầu vào
     scenario: Một service nhận số lượng âm.
-    why: "Ném `IllegalArgumentException` báo hiệu lỗi của bên gọi mà không buộc mọi bên gọi phải viết khối catch."
+    why: "Vi phạm tiền điều kiện là bug của bên gọi, khối catch không sửa được, nên các exception này là unchecked và không ai bị buộc phải bắt. Chọn theo cái sai: đối số null → `NullPointerException` (`Objects.requireNonNull`); giá trị đối số sai như số lượng -1 → `IllegalArgumentException`; đối số đúng nhưng đối tượng đang ở trạng thái sai, như thêm dòng vào đơn đã giao → `IllegalStateException`; chỉ số ngoài phạm vi → `IndexOutOfBoundsException` (`Objects.checkIndex`). Báo lỗi sớm ngay đầu phương thức, kèm thông điệp ghi rõ giá trị sai."
+    code: validateInput
 questions:
   common:
     - question: Khác nhau giữa checked và unchecked exception?
@@ -97,6 +99,21 @@ questions:
         - "Nếu nuốt nó, yêu cầu bị mất: `shutdownNow` của executor hay `Future` bị hủy không dừng được tác vụ."
         - "Hoặc ném lại, hoặc khôi phục cờ bằng `Thread.currentThread().interrupt()` và thoát khỏi công việc hiện tại."
       code: interrupted
+    - question: "Nguyên nhân gây `OutOfMemoryError` là gì, và xử lý thế nào?"
+      answer:
+        - "JVM ném lỗi này khi không cấp phát được bộ nhớ dù đã chạy garbage collection. Thông điệp cho biết vùng nào bị hết: `Java heap space` (đối tượng còn sống vượt quá `-Xmx`), `GC overhead limit exceeded` (GC chạy gần như liên tục mà gần như không giải phóng được gì), `Metaspace` (nạp quá nhiều class), `unable to create native thread` (vượt giới hạn thread của OS hoặc container), `Direct buffer memory` (buffer ngoài heap)."
+        - "Nguyên nhân thường gặp: rò rỉ bộ nhớ, tức là đối tượng vẫn còn được tham chiếu nên GC không được phép giải phóng (cache static hoặc không giới hạn, listener không bao giờ gỡ, `ThreadLocal` trong thread của pool); nạp quá nhiều dữ liệu một lúc (`findAll()` trên bảng lớn, đọc cả file vào bộ nhớ); hoặc heap đơn giản là quá nhỏ so với tải thực tế."
+        - "Chẩn đoán bằng heap dump lấy ngay lúc lỗi xảy ra (`-XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=...`) rồi mở bằng Eclipse MAT hoặc VisualVM: dominator tree cho thấy ai đang giữ bộ nhớ. Mức dùng heap sau mỗi lần GC cứ tăng dần theo thời gian là dấu hiệu rò rỉ."
+        - "Đừng bắt nó rồi chạy tiếp: nó có thể xảy ra ở bất kỳ thread nào, ở bất kỳ lần cấp phát nào, để lại dữ liệu cập nhật dở dang, và heap vẫn đầy. Hãy để process chết và khởi động lại (`-XX:+ExitOnOutOfMemoryError`), rồi sửa nguyên nhân: giới hạn cache (ví dụ Caffeine với `maximumSize`), phân trang hoặc stream dữ liệu, gỡ chỗ rò rỉ. Chỉ tăng `-Xmx` khi tải thật sự cần thêm bộ nhớ."
+      code: outOfMemory
+    - question: "Nguyên nhân gây `StackOverflowError` là gì, và sửa thế nào?"
+      answer:
+        - "Mỗi thread có call stack riêng với kích thước cố định (`-Xss`, thường 1 MB trên 64-bit). Mỗi lần gọi phương thức đẩy một frame chứa tham số, biến cục bộ và địa chỉ trả về; khi frame mới không còn chỗ, thread đó nhận `StackOverflowError`. Heap không liên quan."
+        - "Nguyên nhân thường gặp: đệ quy thiếu điều kiện dừng hoặc không bao giờ tới được điều kiện dừng; đệ quy ngầm qua lại, như `toString`, `equals`, `hashCode` hay serialize JSON đi theo quan hệ hai chiều (Lombok `@Data` hoặc Jackson trên cả hai entity JPA); và đệ quy đúng nhưng quá sâu, vì Java không tối ưu tail call."
+        - "Stack trace tố cáo ngay: cùng vài frame lặp đi lặp lại. Những frame đó chính là vòng lặp cần phá."
+        - "Sửa điều kiện dừng, phá vòng (bỏ một phía khỏi `toString`/`equals`, dùng `@JsonIgnore` hoặc `@JsonManagedReference`/`@JsonBackReference`), hoặc đổi đệ quy sâu thành vòng lặp với `ArrayDeque` tường minh, vốn nằm trên heap. Tăng `-Xss` chỉ dời giới hạn đi và tốn bộ nhớ ở mọi thread."
+        - "Khác với `OutOfMemoryError`, nó chỉ ảnh hưởng một thread, và stack được giải phóng dần khi lỗi lan ngược lên; dù vậy đừng bắt nó như luồng xử lý bình thường, vì đoạn code bị cắt ngang có thể để trạng thái dở dang."
+      code: stackOverflow
     - question: Exception có tốn kém không? Vì sao?
       answer:
         - "Tạo exception khá tốn vì constructor gọi `fillInStackTrace`, vốn duyệt stack. Bản thân việc ném và bắt rẻ hơn, và JIT có thể tối ưu các đường ném/bắt nóng."

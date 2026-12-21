@@ -42,6 +42,10 @@ useCases:
     scenario: Tìm thuế suất hoặc giá có hiệu lực tại một ngày.
     why: "`TreeMap.floorEntry(date)` trả về entry mới nhất tại hoặc trước ngày đó trong O(log n)."
     code: treeMap
+  - title: "Key có thứ tự và tìm key gần nhất: TreeSet/TreeMap làm được gì mà HashSet/HashMap không làm được"
+    scenario: "Tìm khung giờ hẹn trống đầu tiên sau 10:15, liệt kê các khung giờ từ 10:00 đến 15:00, hoặc chỉ giữ lại các sự kiện trong 5 phút gần nhất."
+    why: "`HashSet`/`HashMap` chỉ trả lời được \"key này có đúng là có không?\" (O(1)); key không có thứ tự, nên \"key gần nhất\", \"các key từ A đến B\" hay \"key nhỏ nhất\" đều phải duyệt hoặc sắp xếp cả n key mỗi lần hỏi. `TreeSet`/`TreeMap` giữ key luôn được sắp xếp trong cây đỏ-đen và cài đặt `NavigableSet`/`NavigableMap`: `floor`/`ceiling`/`lower`/`higher` tìm key gần nhất, `first`/`last`/`pollFirst` lấy hai đầu, `subSet`/`headMap`/`tailMap` lấy một khoảng (là view sống, có thể `clear()` để xóa luôn trong map gốc), mỗi thao tác O(log n), và duyệt luôn theo thứ tự key. Cái giá: O(log n) thay vì O(1), key phải `Comparable` hoặc có `Comparator`, và hai key được coi là trùng khi `compare` trả về 0, không phải theo `equals`. Vậy: chỉ tra cứu đúng key thì dùng bản hash, cần thứ tự hoặc khoảng thì dùng bản tree."
+    code: sortedNavigation
 questions:
   common:
     - question: Chọn giữa `HashMap`, `LinkedHashMap` và `TreeMap` thế nào?

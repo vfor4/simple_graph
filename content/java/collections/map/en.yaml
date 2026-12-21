@@ -42,6 +42,10 @@ useCases:
     scenario: Find the tax rate or price valid on a given date.
     why: "`TreeMap.floorEntry(date)` returns the latest entry at or before the date in O(log n)."
     code: treeMap
+  - title: "Sorted keys and nearest-key queries: what TreeSet/TreeMap add over HashSet/HashMap"
+    scenario: "Find the first free appointment slot after 10:15, list the slots between 10:00 and 15:00, or keep only the events of the last 5 minutes."
+    why: "A `HashSet`/`HashMap` only answers \"is this exact key here?\" (O(1)); its keys have no order, so \"nearest key\", \"keys between A and B\" or \"smallest key\" means scanning or sorting all n keys on every query. `TreeSet`/`TreeMap` keep keys sorted in a red-black tree and implement `NavigableSet`/`NavigableMap`: `floor`/`ceiling`/`lower`/`higher` find the nearest key, `first`/`last`/`pollFirst` the extremes, `subSet`/`headMap`/`tailMap` a range (live views you can even `clear()`), each in O(log n), and iteration is always in key order. The price: O(log n) instead of O(1), keys must be `Comparable` or get a `Comparator`, and key equality comes from `compare` returning 0, not `equals`. So use the hash versions for plain lookups and the tree versions when order or ranges matter."
+    code: sortedNavigation
 questions:
   common:
     - question: How do you choose between `HashMap`, `LinkedHashMap` and `TreeMap`?

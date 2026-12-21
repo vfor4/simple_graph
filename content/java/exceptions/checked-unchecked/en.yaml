@@ -44,10 +44,12 @@ pitfalls:
 useCases:
   - title: Recoverable I/O
     scenario: A file upload fails because the disk is full or a network share is unavailable.
-    why: "`IOException` is checked, so the caller is forced to decide: retry, show an error, or fall back."
+    why: "The failure comes from outside the program (disk, network, permissions), not from a bug, and the caller can do something about it. So `saveUpload` declares the checked `IOException`, and the compiler forces every caller to decide: catch a specific subclass such as `FileAlreadyExistsException` and tell the user, catch `IOException` and retry or fall back, or declare it in its own `throws`. Other checked cases of the same kind: `SQLException` (database unavailable), `TimeoutException`, `InterruptedException`."
+    code: recoverableIo
   - title: Validating input
     scenario: A service receives a negative quantity.
-    why: "Throwing `IllegalArgumentException` signals a caller bug without forcing every caller to write a catch block."
+    why: "A broken precondition is a bug in the caller, which a catch block cannot repair, so the exceptions are unchecked and nobody is forced to catch them. Pick by what is wrong: a null argument → `NullPointerException` (`Objects.requireNonNull`); a bad argument value such as a quantity of -1 → `IllegalArgumentException`; valid arguments but the object is in the wrong state, such as adding a line to a shipped order → `IllegalStateException`; an index out of range → `IndexOutOfBoundsException` (`Objects.checkIndex`). Fail fast at the start of the method, with a message that shows the bad value."
+    code: validateInput
 questions:
   common:
     - question: What is the difference between checked and unchecked exceptions?
@@ -97,6 +99,21 @@ questions:
         - "If you swallow it, the request is lost: an executor's `shutdownNow` or a cancelled `Future` cannot stop the task."
         - "Either rethrow it, or restore the flag with `Thread.currentThread().interrupt()` and exit the current work."
       code: interrupted
+    - question: "What causes an `OutOfMemoryError`, and how do you deal with it?"
+      answer:
+        - "The JVM throws it when it cannot allocate memory even after garbage collection. The message names the area that ran out: `Java heap space` (live objects outgrow `-Xmx`), `GC overhead limit exceeded` (GC runs almost all the time and frees almost nothing), `Metaspace` (too many loaded classes), `unable to create native thread` (OS or container thread limit), `Direct buffer memory` (off-heap buffers)."
+        - "Common causes: a leak, meaning objects that stay reachable so the GC may not free them (static or unbounded caches, listeners never removed, `ThreadLocal`s in pooled threads); loading too much data at once (`findAll()` on a big table, reading a whole file into memory); or a heap simply too small for the real load."
+        - "Diagnose with a heap dump taken when it happens (`-XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=...`) and open it in Eclipse MAT or VisualVM: the dominator tree shows who holds the memory. Heap usage after each GC that keeps rising over time is the sign of a leak."
+        - "Do not catch it and continue: it can hit any thread at any allocation, leaving data half-updated, and the heap is still full. Let the process die and restart (`-XX:+ExitOnOutOfMemoryError`), then fix the cause: bound caches (for example Caffeine with `maximumSize`), page or stream data, remove the leak. Raise `-Xmx` only when the load really needs more memory."
+      code: outOfMemory
+    - question: "What causes a `StackOverflowError`, and how do you fix it?"
+      answer:
+        - "Each thread has its own call stack of fixed size (`-Xss`, typically 1 MB on 64-bit). Every method call pushes a frame with its parameters, locals and return address; when a new frame no longer fits, that thread gets a `StackOverflowError`. The heap is not involved."
+        - "Common causes: recursion with a missing or unreachable base case; hidden mutual recursion, such as `toString`, `equals`, `hashCode` or JSON serialization following a two-way relation (Lombok `@Data` or Jackson on both JPA entities); and correct recursion that is simply too deep, since Java does no tail-call optimization."
+        - "The stack trace gives it away: the same few frames repeat over and over. Those frames are the loop to break."
+        - "Fix the base case, break the cycle (exclude one side from `toString`/`equals`, use `@JsonIgnore` or `@JsonManagedReference`/`@JsonBackReference`), or turn deep recursion into a loop with an explicit `ArrayDeque`, which lives on the heap. Increasing `-Xss` only moves the limit and costs memory in every thread."
+        - "Unlike an `OutOfMemoryError`, it affects only one thread, and the stack is freed as the error unwinds it; still, do not catch it as normal flow, because code it interrupted may have left state half-done."
+      code: stackOverflow
     - question: Are exceptions expensive? Why?
       answer:
         - "Creating one is relatively costly because the constructor calls `fillInStackTrace`, which walks the stack. Throwing and catching itself is cheaper, and the JIT can optimize hot throw/catch paths."
