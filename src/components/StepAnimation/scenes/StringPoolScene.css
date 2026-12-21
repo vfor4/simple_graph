@@ -1,0 +1,50 @@
+/* Scales with the stage; the viewBox keeps the drawing's proportions. */
+.pool-scene { display: block; width: 100%; max-width: 480px; height: auto; margin: 0 auto; }
+
+.pool-scene text { dominant-baseline: central; }
+
+.pool-zone-label {
+  font: 700 9px var(--font-sans);
+  letter-spacing: 1.1px;
+  text-transform: uppercase;
+  fill: var(--text-faint);
+}
+
+.pool-zone-label.is-pool { fill: var(--accent-muted); }
+
+.pool-heap { fill: none; stroke: var(--border-strong); stroke-width: 1.5; stroke-dasharray: 5 4; }
+.pool-pool { fill: var(--accent-faint); stroke: var(--border-accent); stroke-width: 1.5; stroke-dasharray: 5 4; }
+
+.pool-object rect,
+.pool-variable rect {
+  fill: var(--surface);
+  stroke: var(--border-strong);
+  stroke-width: 1.2;
+  transition: fill .25s, stroke .25s;
+}
+
+.pool-object text { font: 600 12px var(--font-mono); fill: var(--code-string); text-anchor: middle; }
+.pool-object.is-pooled rect { stroke: var(--border-accent); }
+.pool-object.is-compared rect { fill: var(--accent-soft); stroke: var(--accent); }
+
+.pool-variable text { font: 600 12px var(--font-mono); fill: var(--text-strong); text-anchor: middle; }
+.pool-variable.is-active rect { fill: var(--accent-soft); stroke: var(--accent-pale); }
+
+.pool-arrow,
+.pool-arrow-head {
+  fill: none;
+  stroke: var(--line-faint);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: stroke .25s;
+}
+
+.pool-ref.is-active .pool-arrow,
+.pool-ref.is-active .pool-arrow-head { stroke: var(--accent); }
+
+.pool-result text { font: 600 11px var(--font-mono); text-anchor: middle; }
+.pool-result.is-true rect { fill: var(--green-soft); stroke: var(--green-border); }
+.pool-result.is-true text { fill: var(--green-text); }
+.pool-result.is-false rect { fill: var(--red-soft); stroke: var(--red-border); }
+.pool-result.is-false text { fill: var(--red); }

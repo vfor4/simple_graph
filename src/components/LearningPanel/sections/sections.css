@@ -97,3 +97,43 @@
 .item-fields dt.is-positive { color: var(--green-label); }
 .item-fields dd { margin: 0 0 6px; font-size: 15px; line-height: 1.6; color: var(--text-soft); }
 .item-fields dd:last-child { margin-bottom: 0; }
+
+/* The explanation folds into a dropdown under the animation. */
+.explanation-dropdown { border: 1px solid var(--border); border-radius: 14px; background: var(--surface-subtle); }
+
+.explanation-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 12px 16px;
+  border: 0;
+  border-radius: 14px;
+  background: none;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1.1px;
+  text-transform: uppercase;
+  color: var(--text-subtle);
+  cursor: pointer;
+}
+
+.explanation-trigger:hover { color: var(--accent-strong); }
+.explanation-trigger:focus-visible { outline: 2px solid var(--accent-bright); outline-offset: -2px; }
+
+.explanation-chevron {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin-bottom: 3px;
+  border-right: 1.6px solid var(--accent-muted);
+  border-bottom: 1.6px solid var(--accent-muted);
+  transform: rotate(45deg);
+  transition: transform .25s, margin .25s;
+}
+
+.explanation-dropdown.is-open .explanation-chevron { margin: 3px 0 0; transform: rotate(225deg); }
+
+.explanation-body { overflow: hidden; }
+.explanation-body > .section-stack { padding: 4px 16px 16px; }

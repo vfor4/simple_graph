@@ -126,6 +126,12 @@
       "threadB": "Thread B",
       "entry": "Chờ vào",
       "done": "Xong"
+    },
+    "stringPool": {
+      "label": "Các biến trên stack trỏ tới các object String trong heap và string pool",
+      "stack": "Stack",
+      "heap": "Heap",
+      "pool": "String pool"
     }
   },
   "content": {

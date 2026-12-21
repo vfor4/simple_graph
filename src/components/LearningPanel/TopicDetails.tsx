@@ -57,7 +57,7 @@ export function TopicDetails({ trail, focusMode, onFocusModeChange, onClose, onN
 
   const sections: { id: SectionId; body?: ReactNode }[] = [
     {
-      // Quick reminder, explanation and animation together: the reminder is always there, so this tab is never disabled.
+      // Quick reminder, animation and (folded) explanation together: the reminder is always there, so this tab is never disabled.
       id: 'explanation',
       body: (
         <>
@@ -65,13 +65,13 @@ export function TopicDetails({ trail, focusMode, onFocusModeChange, onClose, onN
             <h3 className="quick-reminder-label">{t('panel.reminder')}</h3>
             <p><RichText text={text?.reminder ?? topic.description(current.id)} /></p>
           </section>
-          {text?.explanation && <ExplanationSection explanation={text.explanation} />}
           {animation && (
             <section className="panel-animation">
               <h3 className="panel-subheading">{t('panel.sections.animation')}</h3>
               <AnimationSection animation={animation} text={animation.text} code={code} step={step} onStepChange={setStep} />
             </section>
           )}
+          {text?.explanation && <ExplanationSection explanation={text.explanation} />}
         </>
       ),
     },

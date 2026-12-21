@@ -126,6 +126,12 @@
       "threadB": "Thread B",
       "entry": "Entry",
       "done": "Done"
+    },
+    "stringPool": {
+      "label": "Variables on the stack pointing to String objects in the heap and the string pool",
+      "stack": "Stack",
+      "heap": "Heap",
+      "pool": "String pool"
     }
   },
   "content": {
