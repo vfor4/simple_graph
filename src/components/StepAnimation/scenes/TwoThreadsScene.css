@@ -1,0 +1,4 @@
+.tt-thread.thread-a .tt-dot { fill: var(--accent-mid); }
+.tt-thread.thread-b .tt-dot { fill: var(--orange); }
+
+.tt-memory { stroke-dasharray: 5 4; }

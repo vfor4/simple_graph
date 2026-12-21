@@ -140,6 +140,76 @@
       "heap": "Heap",
       "private": "Private",
       "shared": "Shared by all threads"
+    },
+    "twoThreads": {
+      "label": "Two threads reading and writing one shared variable",
+      "threadA": "Thread A",
+      "threadB": "Thread B",
+      "shared": "Shared",
+      "read": "Read",
+      "write": "Write",
+      "cas": "CAS"
+    },
+    "hashMap": {
+      "label": "A key's hash choosing a bucket in the HashMap table",
+      "table": "Table"
+    },
+    "proxy": {
+      "label": "A call passing through a Spring proxy and its advice to the target object",
+      "caller": "Caller",
+      "proxy": "Proxy",
+      "advice": "Advice",
+      "output": "Output",
+      "noAdvice": "{{method}}: no advice"
+    },
+    "mvcc": {
+      "label": "Row versions with xmin and xmax, and the snapshots that see them",
+      "txn": "Txn {{id}}",
+      "oldSnapshot": "Old snapshot",
+      "newSnapshot": "New snapshot",
+      "live": "Live",
+      "new": "New",
+      "old": "Old",
+      "dead": "Dead",
+      "free": "Free space"
+    },
+    "streamsLaziness": {
+      "label": "A stream pipeline pulling elements one at a time through filter, map and findFirst",
+      "elements": "Elements",
+      "output": "Output"
+    },
+    "threadStates": {
+      "label": "A thread moving between its states: new, runnable, blocked, waiting, timed waiting, terminated"
+    },
+    "words": {
+      "client": "Client",
+      "database": "Database",
+      "waiting": "Waiting",
+      "active": "Active",
+      "suspended": "Suspended",
+      "committed": "Committed",
+      "rolledBack": "Rolled back"
+    },
+    "requiresNew": {
+      "label": "The caller's transaction suspended while a REQUIRES_NEW transaction commits on its own",
+      "outer": "Caller's transaction",
+      "inner": "New transaction"
+    },
+    "skipLocked": {
+      "label": "Two workers locking job rows, with and without SKIP LOCKED",
+      "workerA": "Worker A",
+      "workerB": "Worker B",
+      "jobs": "Jobs table",
+      "crashed": "Crashed"
+    },
+    "anomalies": {
+      "label": "Two transactions reading and writing the same data under different isolation levels",
+      "t1": "T1",
+      "t2": "T2"
+    },
+    "tokenBucket": {
+      "label": "Requests taking tokens from a bucket that refills over time",
+      "bucket": "Bucket · max 5 · +1/s"
     }
   },
   "content": {

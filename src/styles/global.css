@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+/* Fonts are requested from index.html (early, so text doesn't reflow when they arrive). */
 
 /*
  * Theme tokens. Every color in the app's CSS is one of these variables.

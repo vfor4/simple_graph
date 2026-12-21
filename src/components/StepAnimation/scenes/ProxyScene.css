@@ -1,0 +1,4 @@
+.px-proxy { fill: var(--accent-faint); stroke: var(--border-accent); stroke-width: 1.5; stroke-dasharray: 5 4; }
+.kit-label.px-proxy-label { fill: var(--accent-muted); }
+.px-annotation { fill: var(--code-annotation); font-weight: 600; }
+.px-type { fill: var(--code-type); font-size: 10px; font-weight: 600; }

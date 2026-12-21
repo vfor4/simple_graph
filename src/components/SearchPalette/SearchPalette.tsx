@@ -1,10 +1,11 @@
 import { motion } from 'motion/react'
-import { useDeferredValue, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Language } from '../../i18n'
 import { isSearchShortcut } from '../../lib/keyboard'
 import { useLearned } from '../../lib/learned'
-import { prepareSearch, searchTopics, type Section, type SnippetPart } from './searchIndex'
+import { prepareSearch, searchTopics } from './searchClient'
+import type { SearchResult, Section, SnippetPart } from './searchIndex'
 import './SearchPalette.css'
 
 interface Props {
@@ -42,8 +43,16 @@ function SearchDialog({ onClose, onSelect }: { onClose: () => void; onSelect: (i
   const listId = useId()
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
-  const deferredQuery = useDeferredValue(query)
-  const results = useMemo(() => searchTopics(deferredQuery, language), [deferredQuery, language])
+  // Results arrive from the search worker; the previous ones stay until then. `query` = the query they answer.
+  const [found, setFound] = useState<{ query: string; results: SearchResult[] }>({ query: '', results: [] })
+  const results = found.results
+  useEffect(() => {
+    let current = true
+    void searchTopics(query, language).then((results) => current && setFound({ query, results }))
+    return () => {
+      current = false
+    }
+  }, [query, language])
   const learned = useLearned()
 
   // Modal: the rest of the page is inert while it is open; focus goes back where it was on close.
@@ -158,7 +167,7 @@ function SearchDialog({ onClose, onSelect }: { onClose: () => void; onSelect: (i
             })}
           </ul>
         ) : (
-          <p className="search-palette-empty">{deferredQuery.trim() ? t('search.empty', { query: deferredQuery.trim() }) : t('search.hint')}</p>
+          <p className="search-palette-empty">{found.query.trim() ? t('search.empty', { query: found.query.trim() }) : t('search.hint')}</p>
         )}
 
         <div className="search-palette-footer" aria-hidden="true">

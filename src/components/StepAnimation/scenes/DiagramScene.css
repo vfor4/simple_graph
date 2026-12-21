@@ -1,0 +1,5 @@
+.dg-zone { fill: none; stroke: var(--border-strong); stroke-width: 1; stroke-dasharray: 4 4; transition: stroke .25s; }
+.dg-zone.tone-accent { stroke: var(--accent); }
+.dg-zone.tone-ok { stroke: var(--green); }
+.dg-zone.tone-bad { stroke: var(--red-border); }
+.dg-zone.tone-muted { stroke: var(--border); }

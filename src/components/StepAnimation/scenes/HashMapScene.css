@@ -1,0 +1,8 @@
+.hm-row rect { fill: transparent; transition: fill .25s; }
+.hm-row.is-current rect { fill: var(--accent-soft); }
+.hm-row.is-current .hm-value { fill: var(--accent-strong); }
+.hm-value { font-weight: 600; }
+
+.hm-index { font: 500 8px var(--font-mono); fill: var(--text-faint); text-anchor: middle; }
+.hm-cell.is-target .kit-box { fill: var(--accent-soft); stroke: var(--accent); }
+.hm-cell.is-target .hm-index { fill: var(--accent-strong); font-weight: 700; }

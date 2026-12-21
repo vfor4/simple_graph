@@ -1,0 +1,16 @@
+.mv-header { font-size: 10px; }
+
+.mv-row-box { fill: var(--surface); stroke: var(--border-strong); stroke-width: 1.2; transition: fill .25s, stroke .25s; }
+.mv-row.is-new .mv-row-box { fill: var(--accent-soft); stroke: var(--accent-pale); }
+.mv-row.is-live .mv-row-box { fill: var(--green-faint); stroke: var(--green); }
+.mv-row.is-old .mv-row-box { fill: var(--amber-soft); stroke: var(--amber-border); }
+.mv-row.is-dead .mv-row-box { fill: var(--surface-subtle); stroke: var(--border); stroke-dasharray: 4 3; }
+.mv-row.is-dead .mv-cell { fill: var(--text-faint); }
+
+.mv-cell.is-changed { fill: var(--accent-strong); font-weight: 700; }
+
+.mv-row.is-new .mv-status { fill: var(--accent); }
+.mv-row.is-live .mv-status { fill: var(--green-text); }
+.mv-row.is-old .mv-status { fill: var(--amber-text); }
+
+.mv-free { fill: none; stroke: var(--line-faint); stroke-width: 1.2; stroke-dasharray: 4 3; }

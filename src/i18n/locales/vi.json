@@ -140,6 +140,76 @@
       "heap": "Heap",
       "private": "Riêng",
       "shared": "Dùng chung cho mọi thread"
+    },
+    "twoThreads": {
+      "label": "Hai thread đọc và ghi một biến dùng chung",
+      "threadA": "Thread A",
+      "threadB": "Thread B",
+      "shared": "Dùng chung",
+      "read": "Đọc",
+      "write": "Ghi",
+      "cas": "CAS"
+    },
+    "hashMap": {
+      "label": "Hash của key chọn bucket trong table của HashMap",
+      "table": "Table"
+    },
+    "proxy": {
+      "label": "Lời gọi đi qua proxy của Spring và advice tới object target",
+      "caller": "Caller",
+      "proxy": "Proxy",
+      "advice": "Advice",
+      "output": "Output",
+      "noAdvice": "{{method}}: không có advice"
+    },
+    "mvcc": {
+      "label": "Các phiên bản row với xmin và xmax, và các snapshot thấy chúng",
+      "txn": "Txn {{id}}",
+      "oldSnapshot": "Snapshot cũ",
+      "newSnapshot": "Snapshot mới",
+      "live": "Hiện hành",
+      "new": "Mới",
+      "old": "Cũ",
+      "dead": "Dead",
+      "free": "Chỗ trống"
+    },
+    "streamsLaziness": {
+      "label": "Pipeline của stream kéo từng phần tử qua filter, map và findFirst",
+      "elements": "Phần tử",
+      "output": "Đầu ra"
+    },
+    "threadStates": {
+      "label": "Một thread chuyển giữa các trạng thái: new, runnable, blocked, waiting, timed waiting, terminated"
+    },
+    "words": {
+      "client": "Client",
+      "database": "Cơ sở dữ liệu",
+      "waiting": "Đang chờ",
+      "active": "Đang chạy",
+      "suspended": "Tạm dừng",
+      "committed": "Đã commit",
+      "rolledBack": "Đã rollback"
+    },
+    "requiresNew": {
+      "label": "Transaction của caller bị tạm dừng trong khi transaction REQUIRES_NEW tự commit",
+      "outer": "Transaction của caller",
+      "inner": "Transaction mới"
+    },
+    "skipLocked": {
+      "label": "Hai worker lock các row job, có và không có SKIP LOCKED",
+      "workerA": "Worker A",
+      "workerB": "Worker B",
+      "jobs": "Bảng jobs",
+      "crashed": "Bị crash"
+    },
+    "anomalies": {
+      "label": "Hai transaction đọc và ghi cùng dữ liệu ở các isolation level khác nhau",
+      "t1": "T1",
+      "t2": "T2"
+    },
+    "tokenBucket": {
+      "label": "Request lấy token từ một bucket được nạp lại theo thời gian",
+      "bucket": "Bucket · tối đa 5 · +1/s"
     }
   },
   "content": {

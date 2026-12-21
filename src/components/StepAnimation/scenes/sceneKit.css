@@ -1,0 +1,47 @@
+/* Shared by the SVG scenes. Each scales with the stage; the viewBox keeps its proportions. */
+.kit-scene { display: block; width: 100%; max-width: 480px; height: auto; margin: 0 auto; }
+.kit-scene text { dominant-baseline: central; }
+
+.kit-label {
+  font: 700 8.5px var(--font-sans);
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  fill: var(--text-faint);
+}
+
+.kit-name { font: 600 11px var(--font-sans); fill: var(--text-strong); }
+.kit-mono { font: 500 11px var(--font-mono); fill: var(--text-strong); }
+.kit-mono.is-faint { fill: var(--text-subtle); }
+.kit-middle { text-anchor: middle; }
+.kit-end { text-anchor: end; }
+
+.kit-box { fill: var(--surface); stroke: var(--border-strong); stroke-width: 1.2; transition: fill .25s, stroke .25s, opacity .25s; }
+.kit-box.tone-accent { fill: var(--accent-soft); stroke: var(--accent-pale); }
+.kit-box.tone-ok { fill: var(--green-soft); stroke: var(--green); }
+.kit-box.tone-bad { fill: var(--red-soft); stroke: var(--red-border); }
+.kit-box.tone-muted { fill: var(--surface-subtle); stroke: var(--border); }
+
+.kit-text.tone-accent { fill: var(--accent-strong); }
+.kit-text.tone-ok { fill: var(--green-text); }
+.kit-text.tone-bad { fill: var(--red); }
+.kit-text.tone-muted { fill: var(--text-subtle); }
+
+.kit-arrow path { fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.kit-arrow.tone-neutral path { stroke: var(--text-subtle); }
+.kit-arrow.tone-accent path { stroke: var(--accent); }
+.kit-arrow.tone-ok path { stroke: var(--green); }
+.kit-arrow.tone-bad path { stroke: var(--red); }
+.kit-arrow.tone-muted path { stroke: var(--line-faint); }
+.kit-arrow.is-dashed path:first-child { stroke-dasharray: 4 4; }
+
+.kit-chip rect { fill: var(--surface); stroke: var(--border-strong); stroke-width: 1; }
+.kit-chip text { font: 600 11px var(--font-mono); fill: var(--text); text-anchor: middle; }
+.kit-chip.tone-accent rect { fill: var(--accent-soft); stroke: var(--accent-pale); }
+.kit-chip.tone-accent text { fill: var(--accent-strong); }
+.kit-chip.tone-ok rect { fill: var(--green-soft); stroke: var(--green-border); }
+.kit-chip.tone-ok text { fill: var(--green-text); }
+.kit-chip.tone-bad rect { fill: var(--red-soft); stroke: var(--red-border); }
+.kit-chip.tone-bad text { fill: var(--red); }
+.kit-chip.tone-muted rect { fill: var(--surface-subtle); stroke: var(--border); }
+.kit-chip.tone-muted text { fill: var(--text-subtle); }
+.kit-chip rect, .kit-chip text { transition: fill .25s, stroke .25s; }

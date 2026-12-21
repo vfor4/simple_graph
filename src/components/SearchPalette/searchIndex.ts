@@ -1,8 +1,7 @@
 import MiniSearch from 'minisearch'
-import { topics } from 'virtual:knowledge-content'
-import { findPath, knowledgeTree } from '../../content/tree'
-import type { TopicText } from '../../content/types'
-import type { Language } from '../../i18n'
+import type { TopicText, TreeNode } from '../../content/types'
+
+// Pure search logic, run in searchWorker.ts (indexing takes a few hundred ms): no content or DOM imports here.
 
 /** Where in a lesson a match was found. Order = priority when picking the snippet. */
 export const SECTIONS = ['description', 'reminder', 'explanation', 'examples', 'pitfalls', 'useCases', 'questions'] as const
@@ -83,9 +82,11 @@ function passages(text: TopicText): Passage[] {
   return list
 }
 
-interface Index {
+export interface Index {
   search: MiniSearch<Record<Field | 'id', string>>
   titles: Record<string, string>
+  /** Ancestor ids of each topic, root excluded. */
+  ancestors: Record<string, string[]>
   passages: Record<string, Passage[]>
   /** Each passage as lowercased words joined by single spaces (with a space on both ends), for phrase matches. */
   phrases: Record<string, string[]>
@@ -93,24 +94,24 @@ interface Index {
   foldedPhrases: Record<string, string[]>
 }
 
-const cache = new Map<Language, Index>()
-
-/** Built once per language, the first time the palette searches in it. */
-function indexFor(language: Language): Index {
-  let index = cache.get(language)
-  if (index) return index
+/** The index of one language: `docs` are the topics' texts in it (root excluded). */
+export function buildIndex(tree: TreeNode, docs: [id: string, text: TopicText][]): Index {
   const search = new MiniSearch<Record<Field | 'id', string>>({
     fields: [...FIELDS],
     tokenize,
     processTerm: indexTerms,
   })
   const titles: Record<string, string> = {}
+  const ancestors: Record<string, string[]> = {}
   const all: Record<string, Passage[]> = {}
   const phrases: Record<string, string[]> = {}
   const foldedPhrases: Record<string, string[]> = {}
-  for (const [id, topic] of Object.entries(topics)) {
-    if (id === knowledgeTree.id) continue
-    const text = topic.text[language] ?? topic.text.en
+  const walk = (node: TreeNode, path: string[]) => {
+    ancestors[node.id] = path
+    for (const child of node.children ?? []) walk(child, node === tree ? [] : [...path, node.id])
+  }
+  walk(tree, [])
+  for (const [id, text] of docs) {
     titles[id] = text.title
     all[id] = passages(text)
     const doc: Record<Field | 'id', string> = { id, title: text.title, ...emptySections() }
@@ -119,24 +120,10 @@ function indexFor(language: Language): Index {
     phrases[id] = [text.title, ...all[id].map((passage) => passage.text)].map((value) => phrase(value))
     foldedPhrases[id] = phrases[id].map(fold)
   }
-  index = { search, titles, passages: all, phrases, foldedPhrases }
-  cache.set(language, index)
-  return index
+  return { search, titles, ancestors, passages: all, phrases, foldedPhrases }
 }
 
 const phrase = (text: string, form: (word: string) => string = lower) => ` ${tokenize(text).map(form).join(' ')} `
-
-/** Builds the index of `language` ahead of time, when the browser is idle (building takes a moment). */
-export function prepareSearch(language: Language): () => void {
-  if (cache.has(language)) return () => {}
-  const build = () => void indexFor(language)
-  if ('requestIdleCallback' in window) {
-    const handle = requestIdleCallback(build, { timeout: 3000 })
-    return () => cancelIdleCallback(handle)
-  }
-  const handle = setTimeout(build, 1000)
-  return () => clearTimeout(handle)
-}
 
 const emptySections = () => Object.fromEntries(SECTIONS.map((section) => [section, ''])) as Record<Section, string>
 
@@ -195,9 +182,8 @@ const PREFIX_PHRASE_BONUS = 1.5
  * words of 5+ letters tolerate one typo ("hasmap"), of 9+ two. Short words (most Vietnamese syllables) must be
  * exact, or "dong bo" would also find "long", "boxing"…
  */
-export function searchTopics(query: string, language: Language): SearchResult[] {
+export function searchTopics(query: string, index: Index): SearchResult[] {
   if (!tokenize(query).length) return []
-  const index = indexFor(language)
   // Topics where the words appear together, in order, come first ("lop con" = "lớp con", before "lớp … con…").
   // The exact phrase counts most; one whose last word is still being typed ("lớp config…") counts less.
   const typed = phrase(query, queryTerm).trimEnd()
@@ -237,7 +223,7 @@ export function searchTopics(query: string, language: Language): SearchResult[] 
     return {
       id,
       title: index.titles[id],
-      path: findPath(knowledgeTree, id).slice(1, -1).map((node) => index.titles[node.id] ?? node.id),
+      path: (index.ancestors[id] ?? []).map((ancestor) => index.titles[ancestor] ?? ancestor),
       titleParts: mark(index.titles[id], terms),
       snippet: passage && { section: passage.section, parts: excerpt(mark(passage.text, terms)) },
     }
