@@ -4,6 +4,7 @@ import type { DiagramSpec } from '../DiagramScene'
 // viewBox 420 × 272: the persistence context (entity + snapshot) on top, the database row below.
 
 const CHIP_Y = 254
+const MANAGED = { entity: 'scenes.dirtyChecking.managed' }
 const NEW = ['id = 42', 'status = NEW']
 const PAID = ['id = 42', 'status = PAID']
 const ROW_NEW = 'orders · id = 42 · status = NEW'
@@ -26,22 +27,26 @@ export const DIRTY_CHECKING: DiagramSpec = {
       chips: [{ x: 210, y: CHIP_Y, text: '@Transactional pay(42)', tone: 'accent' }],
     },
     {
+      label: MANAGED,
       tone: { pc: 'accent', entity: 'accent', snapshot: 'muted' },
       arrows: [{ from: 'row.t', to: 'entity.b' }],
       chips: [{ x: 210, y: CHIP_Y, text: 'select … from orders where id = 42', tone: 'accent' }],
     },
     {
+      label: MANAGED,
       tone: { pc: 'accent', entity: 'accent', snapshot: 'muted' },
       text: { entity: PAID },
       chips: [{ x: 210, y: CHIP_Y, text: 'order.setStatus("PAID")', tone: 'accent' }],
     },
     {
+      label: MANAGED,
       tone: { pc: 'accent', entity: 'bad', snapshot: 'bad' },
       text: { entity: PAID },
       arrows: [{ from: 'entity.r', to: 'snapshot.l', tone: 'bad' }],
       chips: [{ x: 210, y: CHIP_Y, text: 'flush: "NEW" ≠ "PAID"', tone: 'bad' }],
     },
     {
+      label: MANAGED,
       tone: { pc: 'accent', entity: 'ok', snapshot: 'muted', row: 'ok' },
       text: { entity: PAID, row: ROW_PAID },
       arrows: [{ from: 'entity.b', to: 'row.t', tone: 'ok' }],

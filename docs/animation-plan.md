@@ -1,6 +1,6 @@
 # Animation plan (Tier 1 + Tier 2)
 
-Done already: synchronized, string, java-memory-model, hashmap, race-condition, atomics-cas, aop-proxies, mvcc, streams, thread (session A), transactional, row-locking, isolation-levels, rate-limiting (session C; later also leaky bucket + sliding window, shown with a switcher).
+Done already: synchronized, string, java-memory-model, hashmap, race-condition, atomics-cas, aop-proxies, mvcc, streams, thread (session A), transactional, row-locking, isolation-levels, rate-limiting (session C; later also leaky bucket + sliding window, shown with a switcher), jpa-hibernate-spring-data (layers + dirty checking, switcher).
 DiagramScene is built: `scenes/DiagramScene.tsx`; specs live in `scenes/diagrams/<name>.ts`, registered as `diagram(SPEC)`. Extras beyond the sketch below: spec-level `arrows` (drawn every step), `align: 'start'` on a box, per-frame `label` overrides (status words such as `scenes.words.committed`; a label stacks above the box's code text), tokens may sit on any `Anchor` (box id = center). Examples: `streamsLaziness.ts`, `threadStates.ts`.
 Patterns to copy: `HashMapScene.tsx` (hand-written SVG), `RaceConditionScene.tsx` (frames on a shared scene).
 

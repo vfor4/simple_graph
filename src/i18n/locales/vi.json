@@ -241,13 +241,14 @@
       "hibernate": "Hibernate",
       "jdbc": "JDBC driver",
       "context": "Persistence context",
-      "queue": "Hàng đợi hành động"
+      "queue": "Action queue"
     },
     "dirtyChecking": {
       "label": "Entity managed được so sánh với snapshot khi flush, tạo ra UPDATE mà không cần save()",
-      "entity": "Entity managed",
+      "entity": "Entity",
       "snapshot": "Snapshot",
-      "detached": "Detached"
+      "detached": "Detached",
+      "managed": "Managed"
     }
   },
   "content": {

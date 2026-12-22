@@ -245,9 +245,10 @@
     },
     "dirtyChecking": {
       "label": "A managed entity compared with its snapshot at flush, producing an UPDATE without save()",
-      "entity": "Managed entity",
+      "entity": "Entity",
       "snapshot": "Snapshot",
-      "detached": "Detached"
+      "detached": "Detached",
+      "managed": "Managed"
     }
   },
   "content": {
