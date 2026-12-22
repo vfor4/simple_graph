@@ -249,6 +249,28 @@
       "snapshot": "Snapshot",
       "detached": "Detached",
       "managed": "Managed"
+    },
+    "txLifecycle": {
+      "label": "Một transaction từ getTransaction tới commit: connection lấy từ pool được gắn vào luồng hiện tại",
+      "thread": "Luồng hiện tại",
+      "bound": "Gắn với luồng này",
+      "manager": "Transaction manager",
+      "pool": "Connection pool"
+    },
+    "txRequired": {
+      "label": "Hai phạm vi REQUIRED dùng chung một transaction vật lý, và cờ rollback-only bên trong làm hỏng commit bên ngoài",
+      "physical": "Một transaction vật lý · conn#1",
+      "outer": "Phạm vi ngoài",
+      "inner": "Phạm vi trong",
+      "joined": "Đã tham gia",
+      "finished": "Đã xong"
+    },
+    "txProxy": {
+      "label": "Một lời gọi qua proxy transactional: interceptor, transaction manager, phương thức target, rồi commit hoặc rollback",
+      "caller": "Caller",
+      "proxy": "Proxy",
+      "interceptor": "TransactionInterceptor",
+      "target": "Target"
     }
   },
   "content": {

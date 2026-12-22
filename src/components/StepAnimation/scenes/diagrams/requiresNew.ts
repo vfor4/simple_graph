@@ -31,7 +31,7 @@ export const REQUIRES_NEW: DiagramSpec = {
       tone: { t1: 'muted', t2: 'accent' },
       label: { t1: SUSPENDED, t2: ACTIVE },
       arrows: [{ from: 't1.r', to: 't2.l' }],
-      chips: [{ x: 210, y: CHIP_Y, text: 'propagation = REQUIRES_NEW', tone: 'accent' }],
+      chips: [{ x: 210, y: CHIP_Y, text: 'PROPAGATION_REQUIRES_NEW', tone: 'accent' }],
     },
     {
       hide: ['order'],

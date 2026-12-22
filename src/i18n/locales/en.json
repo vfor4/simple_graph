@@ -249,6 +249,28 @@
       "snapshot": "Snapshot",
       "detached": "Detached",
       "managed": "Managed"
+    },
+    "txLifecycle": {
+      "label": "One transaction from getTransaction to commit: a pooled connection bound to the current thread",
+      "thread": "Current thread",
+      "bound": "Bound to this thread",
+      "manager": "Transaction manager",
+      "pool": "Connection pool"
+    },
+    "txRequired": {
+      "label": "Two REQUIRED scopes sharing one physical transaction, and an inner rollback-only flag that dooms the outer commit",
+      "physical": "One physical transaction · conn#1",
+      "outer": "Outer scope",
+      "inner": "Inner scope",
+      "joined": "Joined",
+      "finished": "Finished"
+    },
+    "txProxy": {
+      "label": "A call through the transactional proxy: interceptor, transaction manager, target method, then commit or rollback",
+      "caller": "Caller",
+      "proxy": "Proxy",
+      "interceptor": "TransactionInterceptor",
+      "target": "Target"
     }
   },
   "content": {

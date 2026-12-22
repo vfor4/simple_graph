@@ -19,6 +19,9 @@ import { synchronizedAnimation } from './synchronized'
 import { threadMemoryAnimation } from './threadMemory'
 import { threadStatesAnimation } from './threadStates'
 import { tokenBucketAnimation } from './tokenBucket'
+import { txLifecycleAnimation } from './txLifecycle'
+import { txProxyAnimation } from './txProxy'
+import { txRequiredAnimation } from './txRequired'
 
 /**
  * Topic id → animation, or several (shown with a switcher; each needs a `name`).
@@ -35,7 +38,8 @@ export const ANIMATIONS: Record<string, TopicAnimation | TopicAnimation[]> = {
   mvcc: mvccAnimation,
   streams: streamsLazinessAnimation,
   thread: threadStatesAnimation,
-  transactional: requiresNewAnimation,
+  'programmatic-transactions': [txLifecycleAnimation, txRequiredAnimation, requiresNewAnimation],
+  transactional: txProxyAnimation,
   'jpa-hibernate-spring-data': [jpaLayersAnimation, dirtyCheckingAnimation],
   'row-locking': skipLockedAnimation,
   'isolation-levels': anomaliesAnimation,

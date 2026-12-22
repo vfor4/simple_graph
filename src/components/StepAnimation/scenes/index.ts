@@ -9,6 +9,9 @@ import { SKIP_LOCKED } from './diagrams/skipLocked'
 import { STREAMS_LAZINESS } from './diagrams/streamsLaziness'
 import { THREAD_STATES } from './diagrams/threadStates'
 import { TOKEN_BUCKET } from './diagrams/tokenBucket'
+import { TX_LIFECYCLE } from './diagrams/txLifecycle'
+import { TX_PROXY } from './diagrams/txProxy'
+import { TX_REQUIRED } from './diagrams/txRequired'
 import { LEAKY_BUCKET } from './diagrams/leakyBucket'
 import { LEAST_CONNECTIONS } from './diagrams/leastConnections'
 import { ROUND_ROBIN } from './diagrams/roundRobin'
@@ -36,6 +39,9 @@ export const SCENES: Record<string, ComponentType<SceneProps>> = {
   streamsLaziness: diagram(STREAMS_LAZINESS),
   threadStates: diagram(THREAD_STATES),
   requiresNew: diagram(REQUIRES_NEW),
+  txLifecycle: diagram(TX_LIFECYCLE),
+  txRequired: diagram(TX_REQUIRED),
+  txProxy: diagram(TX_PROXY),
   jpaLayers: diagram(JPA_LAYERS),
   dirtyChecking: diagram(DIRTY_CHECKING),
   skipLocked: diagram(SKIP_LOCKED),

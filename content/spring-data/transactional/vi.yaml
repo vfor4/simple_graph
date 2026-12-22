@@ -1,109 +1,112 @@
 # Vietnamese text. Format: content/schema/lesson.schema.json
 title: "@Transactional"
-description: Transaction khai báo, quy tắc rollback và propagation.
-reminder: "`@Transactional` khiến proxy bắt đầu transaction trước phương thức và commit hoặc rollback sau đó. Mặc định nó rollback khi có `RuntimeException` và `Error`, nhưng commit khi có checked exception. `REQUIRED` (mặc định) tham gia transaction đang có; `REQUIRES_NEW` tạm dừng nó và bắt đầu transaction riêng. Lời gọi qua `this` bỏ qua proxy và không có transaction."
+description: Vẫn là các bước transaction đó, được proxy chạy giúp bạn, cùng những quy tắc mà proxy thêm vào.
+reminder: "`@Transactional` là API lõi của chủ đề trước, được gọi thay bạn: một proxy chạy `getTransaction()` trước phương thức của bạn và `commit()` hoặc `rollback()` sau nó. Có hai điều mới. Quy tắc rollback: mặc định `RuntimeException` hoặc `Error` gây rollback, nhưng checked exception thì commit. Giới hạn của proxy: chỉ lời gọi đi qua proxy mới có transaction, nên lời gọi qua `this` không có."
 explanation:
-  intro: "Với transaction khai báo, bạn đánh dấu phương thức là transactional và proxy AOP của Spring bắt đầu, commit hoặc rollback transaction quanh nó, thông qua một `PlatformTransactionManager` như `DataSourceTransactionManager` hoặc `JpaTransactionManager`."
+  intro: "Hãy đọc \"Transaction trong Spring: phần lõi\" trước. Mọi điều nói ở đó (vòng đời, việc gắn với luồng, propagation, transaction logic và vật lý) vẫn đúng ở đây. Chủ đề này chỉ bổ sung những gì annotation mang lại: ai thực hiện các lời gọi, chúng được cấu hình thế nào, và chỗ nào nó ngừng hoạt động."
   details:
-    - "Transaction interceptor lấy một connection, tắt auto-commit, và gắn transaction vào luồng hiện tại. Code được gọi bên trong phương thức, như `JdbcTemplate` hay JPA repository, tìm thấy transaction ở đó. Luồng mới khởi động bên trong phương thức không tham gia transaction."
-    - "Quy tắc rollback: mặc định, transaction chỉ rollback với unchecked exception (`RuntimeException` và `Error`). Checked exception ném ra từ phương thức không gây rollback. Thay đổi bằng `rollbackFor` / `noRollbackFor`."
-    - "Propagation quyết định điều gì xảy ra khi phương thức transactional được gọi trong lúc đã có transaction. `REQUIRED` (mặc định): tham gia vào nó, hoặc bắt đầu mới nếu chưa có. `REQUIRES_NEW`: tạm dừng transaction hiện tại và dùng một transaction vật lý độc lập. `NESTED`: một transaction vật lý với savepoint, để phần bên trong có thể rollback riêng (chỉ JDBC). `SUPPORTS`, `NOT_SUPPORTED`, `MANDATORY` và `NEVER` bao quát các trường hợp còn lại."
-    - "Với `REQUIRED`, phương thức trong và ngoài dùng chung một transaction vật lý. Nếu phương thức bên trong ném exception, transaction bị đánh dấu rollback-only; nếu phương thức bên ngoài bắt exception và trả về bình thường, commit sẽ lỗi `UnexpectedRollbackException`."
-    - "Từ Spring 6.0, phương thức `protected` và phạm vi package có thể transactional với proxy dựa trên lớp (CGLIB); trước đó chỉ phương thức `public`. Phương thức `private` thì không bao giờ. Các thuộc tính khác: `isolation` (mặc định: mức mặc định của database), `timeout`, và `readOnly`, một gợi ý để driver và JPA provider tối ưu."
+    - "Bên dưới (xem animation). Spring bọc bean trong một proxy. Lời gọi đi vào `TransactionInterceptor` của proxy, nó đọc cấu hình `@Transactional` của phương thức (hoặc của lớp, nếu phương thức không có) thành một `TransactionDefinition`, gọi `getTransaction()` trên transaction manager, gọi phương thức thật của bạn, rồi commit hoặc rollback. Đó chính là code template viết tay, được sinh ra tự động."
+    - "Quy tắc rollback là chỗ annotation khác `TransactionTemplate`. Template rollback với mọi exception thoát khỏi callback. Annotation, theo mặc định, rollback với `RuntimeException` và `Error` nhưng commit với checked exception. Thay đổi cho từng phương thức bằng `rollbackFor` / `noRollbackFor`, hoặc, từ Spring 6.2, cho cả ứng dụng bằng `@EnableTransactionManagement(rollbackOn = ALL_EXCEPTIONS)`."
+    - "Giới hạn của proxy. Chỉ lời gọi từ bên ngoài bean mới đi qua proxy: lời gọi qua `this` (self-invocation), phương thức `private` hoặc `final`, hay lời gọi từ `@PostConstruct` không có transaction. Từ Spring 6.0, phương thức `protected` và phạm vi package hoạt động với proxy dựa trên lớp. Chủ đề \"AOP và proxy\" giải thích lý do."
+    - "Các thuộc tính chính là các trường của `TransactionDefinition`: `propagation`, `isolation`, `timeout`, `readOnly`, cộng thêm `transactionManager` (hoặc `value`) để chọn manager theo tên bean khi có nhiều cái. Propagation hoạt động đúng như trong chủ đề lõi: một phương thức `@Transactional` được gọi từ phương thức khác sẽ tham gia transaction của nó theo mặc định."
+    - "Vị trí đặt. Trên lớp, annotation là mặc định cho các phương thức của nó; trên phương thức, nó thay thế annotation của lớp. Nó không áp dụng cho phương thức kế thừa từ lớp cha không có annotation. Nên đặt trên lớp cụ thể thay vì interface. Kiểu trả về quyết định loại transaction: `Mono`, `Flux` hay Kotlin `Flow` có transaction reactive, mọi kiểu khác có transaction gắn với luồng."
   rules:
-    - "Mặc định rollback khi có `RuntimeException` và `Error`; thêm `rollbackFor = Exception.class` nếu checked exception cũng phải rollback."
-    - "Chỉ lời gọi qua proxy mới bắt đầu transaction: không phải self-invocation, không phải phương thức `private`, không phải lời gọi từ `@PostConstruct`."
-    - "Transaction thuộc về một luồng; việc làm trên luồng khác (`@Async`, executor, parallel stream) không thuộc về nó."
-    - "Đừng bắt và nuốt exception từ phương thức `REQUIRED` bên trong rồi mong đợi commit."
+    - "Mặc định chỉ `RuntimeException` và `Error` gây rollback; thêm `rollbackFor = Exception.class`, hoặc đặt `rollbackOn = ALL_EXCEPTIONS` toàn cục, nếu checked exception cũng phải rollback."
+    - "Chỉ lời gọi qua proxy mới bắt đầu transaction: không phải self-invocation, không phải phương thức `private` hay `final`, không phải lời gọi từ `@PostConstruct`."
+    - "`@Transactional` trên phương thức thay thế hoàn toàn annotation của lớp; các thuộc tính không được gộp."
+    - "Đừng bắt và nuốt exception từ phương thức `@Transactional` bên trong rồi mong đợi commit."
   takeaways:
     - "Đặt `@Transactional` trên các phương thức service tạo thành một đơn vị công việc, không đặt trên repository hay controller."
-    - "Giữ transaction ngắn: không gọi dịch vụ từ xa hay chờ người dùng trong khi giữ khóa và connection của database."
-    - "Dùng `@Transactional(readOnly = true)` cho các phương thức truy vấn."
-  note: "`@Transactional` trên phương thức test (với hỗ trợ test của Spring) mặc định rollback khi test kết thúc, giúp các test độc lập nhưng có thể che giấu lỗi chỉ xuất hiện lúc commit, như vi phạm ràng buộc được kiểm tra lúc flush."
+    - "Dùng `@Transactional(readOnly = true)` trên lớp của service chủ yếu đọc, và `@Transactional` thường trên các phương thức ghi."
+    - "Khi annotation không diễn đạt được ranh giới (nhỏ hơn phương thức, quyết định lúc chạy), hãy chuyển sang `TransactionTemplate`."
+  note: "`@Transactional` trên phương thức test (với hỗ trợ test của Spring) mặc định rollback khi test kết thúc, giúp các test độc lập nhưng có thể che giấu vấn đề chỉ xuất hiện khi commit, như vi phạm ràng buộc được kiểm tra lúc flush."
 examples:
+  - title: Proxy làm gì
+    description: "Một `TransactionInterceptor` đơn giản hóa: cùng `getTransaction` / `commit` / `rollback` như code viết tay, cộng thêm quy tắc rollback."
+    code: interceptorFlow
   - title: Quy tắc rollback
-    description: "Unchecked exception rollback, checked exception commit trừ khi `rollbackFor` quy định khác."
+    description: "Unchecked exception gây rollback, checked exception commit trừ khi `rollbackFor` nói khác."
     code: rollbackRules
-  - title: Self-invocation
-    description: Phương thức transactional gọi qua `this` chạy hoàn toàn không có transaction.
-    code: selfInvocation
-  - title: REQUIRES_NEW cho audit log
-    description: Dòng audit được commit dù transaction bên ngoài rollback.
-    code: requiresNew
+  - title: Mức lớp, mức phương thức, và chọn manager
+    description: "Mặc định read-only trên lớp, một phương thức read-write, và một phương thức dùng transaction manager thứ hai."
+    code: placement
   - title: UnexpectedRollbackException
     description: Phương thức REQUIRED bên trong lỗi, phương thức bên ngoài nuốt exception, và commit bị từ chối.
     code: rollbackOnly
 pitfalls:
   - title: Gọi phương thức @Transactional từ cùng lớp
     why: "Lời gọi đi qua `this`, không qua proxy, nên không có transaction nào được bắt đầu; mỗi câu lệnh tự commit và không có gì được rollback khi lỗi."
-    fix: "Gọi phương thức qua bean khác, hoặc đặt `@Transactional` trên phương thức public bên ngoài."
+    fix: "Gọi phương thức qua một bean khác, hoặc đặt `@Transactional` trên phương thức public bên ngoài."
     code: selfInvocation
   - title: Mong đợi rollback khi có checked exception
-    why: "Mặc định chỉ `RuntimeException` và `Error` mới rollback; checked exception như `IOException` để transaction commit, giữ lại các thay đổi dở dang."
-    fix: "Thêm `rollbackFor = Exception.class` (hoặc các kiểu cụ thể), hoặc bọc checked exception trong unchecked exception."
+    why: "Mặc định chỉ `RuntimeException` và `Error` gây rollback; checked exception như `IOException` để transaction commit, giữ lại thay đổi dang dở."
+    fix: "Thêm `rollbackFor = Exception.class`, đặt `rollbackOn = ALL_EXCEPTIONS` toàn cục (Spring 6.2+), hoặc bọc checked exception trong unchecked exception."
     code: rollbackRules
   - title: Nuốt exception từ phương thức REQUIRED bên trong
-    why: "Phương thức bên trong dùng chung transaction và đã đánh dấu nó rollback-only, nên commit bên ngoài ném `UnexpectedRollbackException`."
-    fix: "Để exception lan ra, hoặc cho phương thức bên trong transaction riêng (`REQUIRES_NEW`) hoặc một savepoint (`NESTED`)."
+    why: "Phương thức bên trong dùng chung transaction và proxy của nó đã đánh dấu rollback-only, nên commit bên ngoài ném `UnexpectedRollbackException`."
+    fix: "Để exception lan ra, hoặc cho phương thức bên trong transaction riêng (`REQUIRES_NEW`) hoặc savepoint (`NESTED`)."
     code: rollbackOnly
   - title: Transaction dài bao quanh lời gọi từ xa
-    why: "Transaction giữ một connection database và các khóa suốt thời gian của nó; gọi một dịch vụ HTTP chậm bên trong có thể làm cạn connection pool và chặn các request khác."
-    fix: "Gọi dịch vụ từ xa trước hoặc sau transaction, và chỉ để phần làm việc với database trong phương thức transactional."
+    why: "Cả phương thức giữ một connection và các lock của nó; một lời gọi HTTP chậm bên trong có thể làm cạn connection pool."
+    fix: "Thực hiện lời gọi từ xa bên ngoài phương thức transactional, hoặc dùng `TransactionTemplate` chỉ quanh phần việc database (xem chủ đề lõi)."
 useCases:
   - title: Đặt hàng
-    scenario: Đơn hàng, các dòng của nó và việc cập nhật tồn kho phải được lưu cùng nhau hoặc không lưu gì.
-    why: "Một phương thức service `@Transactional` biến chúng thành một đơn vị: bất kỳ `RuntimeException` nào cũng rollback tất cả."
-  - title: Log audit hoặc log lỗi phải được giữ lại
-    scenario: Các lần thanh toán thất bại phải được ghi lại dù đơn hàng bị rollback.
-    why: "Phương thức ghi log dùng `REQUIRES_NEW`, nên lệnh insert của nó commit độc lập với transaction bên ngoài."
-    code: requiresNew
+    scenario: Đơn hàng, các dòng của nó và việc cập nhật tồn kho phải được lưu cùng nhau hoặc không gì cả.
+    why: "Một phương thức service `@Transactional` biến chúng thành một đơn vị: mọi `RuntimeException` rollback tất cả."
   - title: Truy vấn báo cáo chỉ đọc
-    scenario: Một dashboard chạy nhiều truy vấn cần thấy dữ liệu nhất quán.
-    why: "`@Transactional(readOnly = true)` chạy chúng trong một transaction và cho phép driver hoặc JPA provider bỏ qua các việc chỉ cần cho thao tác ghi, như dirty checking."
+    scenario: Dashboard chạy nhiều truy vấn cần thấy dữ liệu nhất quán.
+    why: "`@Transactional(readOnly = true)` chạy chúng trong một transaction và cho phép driver hoặc JPA provider bỏ qua phần việc chỉ cần cho ghi, như dirty checking."
+    code: placement
+  - title: Hai database trong một ứng dụng
+    scenario: Đơn hàng nằm ở một database và thanh toán ở database khác, mỗi cái có transaction manager riêng.
+    why: "`@Transactional(\"billingTx\")` chọn manager theo tên bean, nên mỗi phương thức chạy trên đúng database."
+    code: placement
 questions:
   common:
     - question: "@Transactional hoạt động thế nào?"
       answer:
-        - "Spring bọc bean trong một proxy AOP. Khi phương thức transactional được gọi qua proxy, transaction interceptor yêu cầu `PlatformTransactionManager` bắt đầu transaction và gắn nó vào luồng hiện tại."
-        - "Phương thức chạy; code truy cập dữ liệu tìm thấy transaction trên luồng đó."
-        - "Nếu phương thức trả về bình thường, transaction commit; nếu nó ném exception khớp với quy tắc rollback, transaction rollback."
+        - "Spring bọc bean trong một proxy. Lời gọi qua proxy đi vào `TransactionInterceptor`."
+        - "Interceptor đọc cấu hình `@Transactional` của phương thức (hoặc của lớp), và gọi `getTransaction()` trên transaction manager, vốn gắn transaction vào luồng."
+        - "Nó gọi phương thức thật, rồi commit khi trả về bình thường, hoặc rollback nếu exception khớp quy tắc rollback."
+      code: interceptorFlow
     - question: Mặc định những exception nào gây rollback?
       answer:
-        - "Unchecked exception: `RuntimeException` và các lớp con của nó, và `Error`."
-        - "Checked exception thì không: transaction commit, dù phương thức thất bại."
-        - "Tùy chỉnh bằng `rollbackFor` và `noRollbackFor`."
+        - "Unchecked exception: `RuntimeException` và các lớp con, và `Error`."
+        - "Checked exception thì không: transaction commit, dù phương thức đã lỗi."
+        - "Tùy chỉnh cho từng phương thức bằng `rollbackFor` và `noRollbackFor`, hoặc toàn cục từ Spring 6.2 bằng `@EnableTransactionManagement(rollbackOn = ALL_EXCEPTIONS)`."
       code: rollbackRules
-    - question: REQUIRED và REQUIRES_NEW khác nhau thế nào?
-      answer:
-        - "`REQUIRED` (mặc định) tham gia transaction của bên gọi nếu có, nên cả hai cùng commit hoặc cùng rollback; nếu không có thì bắt đầu transaction mới."
-        - "`REQUIRES_NEW` tạm dừng transaction của bên gọi và chạy trong một transaction mới, độc lập, tự commit hoặc rollback, với connection riêng."
-        - "Hãy dùng `REQUIRES_NEW` hạn chế, cho việc phải được lưu dù kết quả thế nào, như audit log; nó cần connection thứ hai trong khi connection đầu bị tạm dừng."
-      code: requiresNew
     - question: Vì sao @Transactional không hoạt động khi phương thức được gọi từ cùng lớp?
       answer:
         - "Transaction được bắt đầu bởi proxy, và proxy chỉ thấy lời gọi từ bên ngoài bean."
-        - "Bên trong bean, `this.save()` gọi thẳng đối tượng đích, nên không có transaction nào được bắt đầu."
-        - "Điều tương tự áp dụng cho phương thức `private` và lời gọi từ `@PostConstruct`, vốn chạy trước khi proxy tồn tại."
+        - "Bên trong bean, `this.save()` gọi thẳng target, nên không có transaction nào được bắt đầu."
+        - "Điều tương tự áp dụng cho phương thức `private` và `final` và cho lời gọi từ `@PostConstruct`, vốn chạy trước khi proxy tồn tại."
       code: selfInvocation
+    - question: Nên đặt @Transactional trên lớp hay trên phương thức?
+      answer:
+        - "Trên lớp, nó là mặc định cho mọi phương thức; trên phương thức, nó thay thế hoàn toàn annotation của lớp."
+        - "Mẫu thường gặp: `@Transactional(readOnly = true)` trên lớp, `@Transactional` thường trên các phương thức ghi."
+        - "Nó không bao gồm phương thức kế thừa từ lớp cha không có annotation, và đội Spring khuyên đặt trên lớp cụ thể thay vì interface."
+      code: placement
   deep:
+    - question: "@Transactional liên quan thế nào tới TransactionTemplate?"
+      answer:
+        - "Cả hai rốt cuộc đều gọi cùng các phương thức của `PlatformTransactionManager`: `getTransaction`, rồi `commit` hoặc `rollback`."
+        - "Template làm việc đó quanh callback bạn truyền vào; interceptor làm quanh phương thức được proxy, với cấu hình đọc từ annotation."
+        - "Khác biệt hành vi chính là quy tắc rollback: template rollback với mọi exception, annotation mặc định commit với checked exception."
+      code: interceptorFlow
     - question: Khi nào gặp UnexpectedRollbackException?
       answer:
-        - "Khi phương thức `REQUIRED` bên trong ném exception đánh dấu transaction chung là rollback-only, phương thức bên ngoài bắt exception đó, rồi transaction bên ngoài cố commit."
-        - "Spring không thể commit transaction đã đánh dấu rollback-only, nên nó rollback và ném `UnexpectedRollbackException` để báo cho bên gọi rằng commit đã không xảy ra."
+        - "Khi phương thức `REQUIRED` bên trong ném exception, proxy của nó đánh dấu transaction dùng chung là rollback-only; phương thức bên ngoài bắt exception và trả về bình thường."
+        - "Spring không thể commit transaction đã đánh dấu rollback-only, nên nó rollback và ném `UnexpectedRollbackException` để báo cho caller rằng commit không xảy ra."
         - "Cách sửa: đừng nuốt exception, hoặc tách phần việc bên trong bằng `REQUIRES_NEW` hoặc `NESTED`."
       code: rollbackOnly
-    - question: NESTED và REQUIRES_NEW khác nhau thế nào?
-      answer:
-        - "`REQUIRES_NEW` bắt đầu một transaction vật lý riêng với connection riêng; nó có thể commit dù transaction bên ngoài sau đó rollback."
-        - "`NESTED` ở lại trong cùng transaction vật lý và đặt một savepoint; nếu phần bên trong lỗi, chỉ phần việc từ savepoint được rollback, nhưng không có gì được commit cho tới khi transaction bên ngoài commit."
-        - "`NESTED` dựa vào savepoint của JDBC, nên hoạt động với transaction tài nguyên JDBC như `DataSourceTransactionManager`, không phải với mọi transaction manager."
-    - question: Transaction có tiếp tục trong luồng mới hay phương thức @Async không?
-      answer:
-        - "Không. Transaction và connection của nó gắn với luồng đã bắt đầu chúng."
-        - "Code trên luồng khác không thấy transaction nào đang hoạt động; nếu bản thân nó là transactional, nó bắt đầu transaction riêng, commit hoặc rollback độc lập."
-        - "Vì vậy công việc chia ra nhiều luồng không có tính nguyên tử; để đáng tin cậy, hãy dùng các transaction riêng kèm bù trừ, hoặc một bảng outbox."
     - question: readOnly = true thực sự làm gì?
       answer:
-        - "Đó là một gợi ý truyền cho transaction manager, không phải đảm bảo rằng thao tác ghi bị chặn."
-        - "Với JDBC, nó có thể đặt connection ở chế độ read-only, điều mà một số driver và database dùng để tối ưu hoặc định tuyến tới replica."
-        - "Với JPA và Hibernate, nó có thể tắt dirty checking và flush cho session, tiết kiệm bộ nhớ và CPU với các truy vấn đọc lớn."
+        - "Đó là gợi ý truyền cho transaction manager, không phải đảm bảo chặn việc ghi."
+        - "Với JDBC nó có thể đặt connection ở chế độ read-only, mà một số driver và database dùng để tối ưu hoặc định tuyến tới replica."
+        - "Với JPA và Hibernate nó có thể tắt dirty checking và flush cho session, tiết kiệm bộ nhớ và CPU khi đọc lớn; nó bị bỏ qua khi phương thức tham gia một transaction read-write đang có."
+    - question: "@Transactional hoạt động thế nào với phương thức trả về Mono hoặc Flux?"
+      answer:
+        - "Interceptor nhìn kiểu trả về: kiểu reactive (`Publisher`, Kotlin `Flow`) dùng `ReactiveTransactionManager`, các kiểu khác dùng `PlatformTransactionManager`."
+        - "Transaction reactive nằm trong Reactor context, không phải trên luồng, nên mọi truy cập dữ liệu phải xảy ra trong cùng pipeline reactive."
+        - "Transaction bắt đầu khi kết quả được subscribe, không phải khi phương thức trả về."

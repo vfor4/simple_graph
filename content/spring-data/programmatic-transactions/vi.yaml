@@ -1,115 +1,142 @@
 # Vietnamese text. Format: content/schema/lesson.schema.json
-title: Transaction bằng code
-description: TransactionTemplate và PlatformTransactionManager, để viết ranh giới transaction trong code.
-reminder: "`TransactionTemplate.execute(status -> ...)` bắt đầu transaction, chạy callback, và commit khi callback trả về hoặc rollback khi nó ném `RuntimeException` hay `Error`. Gọi `status.setRollbackOnly()` để rollback mà không cần ném exception. Không có proxy nên không bị vấn đề self-invocation, và ranh giới có thể hẹp hơn một phương thức. Bên dưới là `PlatformTransactionManager` với `getTransaction` / `commit` / `rollback`."
+title: "Transaction trong Spring: phần lõi"
+description: Spring chạy một transaction như thế nào, không che giấu gì; hãy đọc trước @Transactional.
+reminder: "Ba đối tượng làm toàn bộ công việc: `TransactionDefinition` nói bạn muốn gì, `PlatformTransactionManager` bắt đầu và kết thúc transaction, và `TransactionStatus` là handle để bạn điều khiển nó. Connection của transaction được gắn vào luồng hiện tại, nhờ đó repository tìm thấy nó. `TransactionTemplate` bọc phần bắt đầu / commit / rollback cho bạn. Propagation quyết định điều gì xảy ra khi yêu cầu một transaction trong lúc đã có transaction khác đang chạy: tham gia vào nó (`REQUIRED`) hoặc mở một transaction riêng (`REQUIRES_NEW`)."
 explanation:
-  intro: "`@Transactional` khai báo đặt ranh giới lên cả phương thức thông qua proxy. Transaction bằng code đặt ranh giới trong code: bạn quyết định chính xác những dòng nào chạy trong transaction, với cấu hình nào, mà không phụ thuộc vào proxy. Cả hai dùng chung `PlatformTransactionManager` (với Spring Data JPA là `JpaTransactionManager`), nên có thể kết hợp tự do."
+  intro: "Chủ đề này trình bày transaction của Spring bằng code thuần, để mọi bước đều nhìn thấy được. `@Transactional`, chủ đề tiếp theo, làm đúng các bước đó cho bạn thông qua một proxy: khi trang này đã rõ, annotation sẽ không còn gì bất ngờ."
   details:
-    - "`TransactionTemplate` là công cụ thường dùng. `execute(TransactionCallback<T>)` trả về giá trị của callback; `executeWithoutResult(Consumer<TransactionStatus>)` dành cho công việc không trả về. Spring Boot tự cấu hình một bean `TransactionTemplate` khi chỉ có một transaction manager."
-    - "Quy tắc rollback đơn giản hơn `@Transactional`: `RuntimeException` hoặc `Error` ném ra từ callback gây rollback và được ném lại. Callback không thể ném checked exception, nên bạn phải bọc chúng. Không có `rollbackFor`. Nếu callback trả về bình thường, transaction commit, trừ khi đã gọi `status.setRollbackOnly()`."
-    - "Một template mang một transaction definition: propagation (mặc định `PROPAGATION_REQUIRED`), isolation, timeout, read-only và tên. Nó thread-safe sau khi cấu hình xong, nên hãy tạo một bean cho mỗi tổ hợp cấu hình thay vì sửa một template dùng chung."
-    - "Propagation hoạt động y như với `@Transactional`: được gọi trong một transaction đang chạy, template `REQUIRED` tham gia vào nó, và commit xảy ra khi transaction bên ngoài kết thúc. Đánh dấu rollback-only trên transaction đã tham gia khiến commit bên ngoài lỗi `UnexpectedRollbackException`."
-    - "`PlatformTransactionManager` là API mức thấp: `getTransaction(definition)` trả về một `TransactionStatus`, và bạn phải gọi `commit(status)` hoặc `rollback(status)` đúng một lần. `TransactionTemplate` chính là mẫu đó với phần xử lý exception đã viết sẵn."
+    - "Bước 1, ba đối tượng. `TransactionDefinition`: các cấu hình bạn yêu cầu (propagation, isolation, timeout, read-only). `PlatformTransactionManager`: đối tượng bắt đầu, commit và rollback; chọn loại phù hợp với cách truy cập dữ liệu, như `JpaTransactionManager` cho JPA hoặc `DataSourceTransactionManager` cho JDBC thuần (Spring Boot tự cấu hình). `TransactionStatus`: thứ `getTransaction()` trả về, được truyền lại cho `commit()` hoặc `rollback()`."
+    - "Bước 2, vòng đời (xem animation Vòng đời). `getTransaction()` lấy một connection từ pool, tắt auto-commit, và gắn connection vào luồng hiện tại. Code truy cập dữ liệu, như repository hay `JdbcTemplate`, tìm trên luồng và dùng connection đó. `commit()` hoặc `rollback()` kết thúc nó, gỡ connection khỏi luồng và trả về pool."
+    - "Bước 3, một luồng. Vì transaction sống trên luồng, code chạy ở luồng khác (executor, `@Async`, parallel stream) không thấy nó: code đó dùng connection riêng, và công việc của nó không được commit hay rollback cùng với của bạn."
+    - "Bước 4, template. Gọi manager bằng tay nghĩa là luôn phải ghép `getTransaction()` với đúng một `commit()` hoặc `rollback()`. `TransactionTemplate` làm việc đó thay bạn: `execute(status -> ...)` commit khi callback trả về và rollback khi nó ném `RuntimeException` hoặc `Error`. Gọi `status.setRollbackOnly()` để rollback mà không cần ném exception."
+    - "Bước 5, propagation: `getTransaction()` làm gì khi đã có transaction đang chạy. `REQUIRED` (mặc định) tham gia vào nó: hai phạm vi logic, một transaction vật lý và một connection (xem animation REQUIRED). `REQUIRES_NEW` tạm dừng nó và mở một transaction độc lập trên connection thứ hai (xem animation REQUIRES_NEW). `NESTED` giữ một transaction nhưng đặt savepoint, để phần bên trong có thể rollback riêng (chỉ JDBC)."
+    - "Bước 6, tham gia nghĩa là gì. Vì phạm vi tham gia dùng chung transaction vật lý, nó chung số phận: nếu phạm vi bên trong đánh dấu rollback-only, commit bên ngoài sẽ lỗi `UnexpectedRollbackException`. Cấu hình isolation, timeout và read-only riêng của phạm vi tham gia bị bỏ qua mà không báo, vì transaction đã tồn tại."
   rules:
-    - "Mỗi `getTransaction()` cần đúng một `commit()` hoặc `rollback()`, kể cả khi có lỗi; nên dùng `TransactionTemplate`, vốn đảm bảo điều đó."
-    - "Exception bị bắt bên trong callback không gây rollback: hãy ném lại hoặc gọi `status.setRollbackOnly()`."
-    - "Đừng sửa cấu hình của template dùng chung; hãy tạo một instance riêng đã cấu hình."
-    - "Entity JPA trả về từ callback sẽ bị detached sau đó: hãy nạp các liên kết lazy ngay bên trong callback."
+    - "Mỗi `getTransaction()` cần đúng một `commit()` hoặc `rollback()`; nên dùng `TransactionTemplate`, vốn đảm bảo điều đó."
+    - "Một transaction thuộc về một luồng: công việc ở luồng khác không nằm trong nó."
+    - "Trong callback của template, exception bị bắt không gây rollback: hãy ném lại hoặc gọi `status.setRollbackOnly()`."
+    - "Phạm vi `REQUIRED` bên trong một transaction khác sẽ tham gia vào nó: cùng commit, cùng rollback, và cấu hình riêng của nó bị bỏ qua."
+    - "`REQUIRES_NEW` giữ hai connection cùng lúc: kích thước pool phải lớn hơn số luồng chạy đồng thời."
   takeaways:
-    - "Mặc định dùng `@Transactional` trên phương thức service; dùng template khi ranh giới phải nhỏ hơn phương thức, thay đổi trong vòng lặp, hoặc phụ thuộc vào quyết định lúc chạy."
-    - "Dùng template để giữ các lời gọi remote chậm bên ngoài transaction mà vẫn nằm trong một phương thức."
-    - "Dùng nó trong code không có proxy: helper static, đối tượng tạo bằng `new`, hoặc lời gọi trong cùng một lớp."
-  note: "Với code reactive (WebFlux, R2DBC), tương đương là `TransactionalOperator`, với `transactional(mono)` hoặc `execute(...)`; transaction nằm trong Reactor context thay vì trong một luồng."
+    - "Hãy hình dung transaction là: một connection, gắn với một luồng, giữa `getTransaction()` và `commit()`/`rollback()`."
+    - "Dùng template khi ranh giới phải nhỏ hơn một phương thức hoặc được quyết định lúc chạy; ngoài ra `@Transactional` đơn giản hơn."
+    - "Chỉ dùng `REQUIRES_NEW` cho công việc phải tồn tại dù caller rollback, như audit log."
+  note: "Với code reactive (WebFlux, R2DBC), các ý tưởng giống vậy áp dụng với `ReactiveTransactionManager` và `TransactionalOperator`, nhưng transaction nằm trong Reactor context thay vì trên luồng."
 examples:
   - title: Cơ bản về TransactionTemplate
     description: "`execute` trả về giá trị, `executeWithoutResult` thì không, và `setRollbackOnly()` rollback mà không cần exception."
     code: basics
+  - title: Gọi manager bằng tay
+    description: "Vòng đời mà template được xây dựng trên đó: `getTransaction`, rồi đúng một `commit` hoặc `rollback`."
+    code: transactionManager
   - title: Khi nào rollback
     description: Runtime exception gây rollback, checked exception phải được bọc, và exception bị bắt thì commit.
     code: rollbackBehavior
-  - title: Dùng trực tiếp PlatformTransactionManager
-    description: Bắt đầu / commit / rollback mức thấp mà template được xây dựng trên đó.
-    code: transactionManager
-  - title: Một transaction cho mỗi phần
-    description: Vòng lặp commit sau mỗi 500 dòng, để một phần lỗi không hủy các phần khác.
-    code: chunkedBatch
+  - title: REQUIRES_NEW cho audit log
+    description: Row audit được commit dù transaction của caller rollback.
+    code: requiresNew
+  - title: Cấu hình cho từng template
+    description: Một template đã cấu hình cho mỗi tổ hợp cấu hình, không bao giờ sửa một template dùng chung lúc chạy.
+    code: customSettings
 pitfalls:
   - title: Bắt exception bên trong callback
     why: "Callback trả về bình thường, nên template commit mọi thứ đã ghi trước khi lỗi."
     fix: "Ném lại exception, hoặc gọi `status.setRollbackOnly()` trong khối catch."
     code: rollbackBehavior
+  - title: Mong đợi transaction ở luồng khác
+    why: "Connection được gắn với luồng đã bắt đầu transaction; công việc gửi vào executor chạy bên ngoài nó và không được rollback."
+    fix: "Giữ công việc transactional trên một luồng, hoặc cho luồng kia transaction riêng và xử lý lỗi rõ ràng (retry, bù trừ, outbox)."
+    code: threadBinding
+  - title: setRollbackOnly trong transaction đã tham gia
+    why: "Phạm vi `REQUIRED` bên trong dùng chung transaction vật lý, nên đánh dấu rollback-only làm hỏng transaction bên ngoài, và commit của nó ném `UnexpectedRollbackException`."
+    fix: "Dùng template `REQUIRES_NEW` cho công việc độc lập, hoặc trả về kết quả thay vì đánh dấu rollback."
+    code: joinOuter
+  - title: Cấu hình của phạm vi tham gia bị bỏ qua
+    why: "Phạm vi `REQUIRED` bên trong có `readOnly` hoặc isolation chặt hơn sẽ tham gia transaction đang có, vốn giữ cấu hình của chính nó; không có gì cảnh báo bạn."
+    fix: "Đặt cấu hình ở transaction ngoài cùng, hoặc gọi `setValidateExistingTransaction(true)` trên transaction manager để lỗi sớm."
+    code: ignoredSettings
   - title: Cấu hình lại TransactionTemplate dùng chung
     why: "Các setter như `setReadOnly` hay `setPropagationBehavior` thay đổi template cho mọi bean đang dùng nó, và gây tranh chấp với các luồng khác."
     fix: "Khai báo một bean template cho mỗi bộ cấu hình, hoặc tạo cục bộ `new TransactionTemplate(transactionManager)`."
     code: customSettings
-  - title: Dùng liên kết JPA lazy sau callback
-    why: "`EntityManager` đóng cùng transaction (khi tắt open-in-view), nên entity trả về bị detached và collection lazy ném `LazyInitializationException`."
-    fix: "Chuyển entity thành kết quả ngay trong callback, hoặc nạp những gì cần bằng fetch join hay entity graph."
-    code: lazyLoading
-  - title: setRollbackOnly trong transaction đã tham gia
-    why: "Template `REQUIRED` trong một transaction đang có sẽ dùng chung nó, nên `setRollbackOnly()` làm hỏng transaction bên ngoài, và commit của nó ném `UnexpectedRollbackException`."
-    fix: "Dùng template `REQUIRES_NEW` cho công việc độc lập, hoặc trả về kết quả thay vì đánh dấu rollback."
-    code: joinOuter
 useCases:
   - title: Lời gọi remote quanh một transaction ngắn
     scenario: Checkout gọi dịch vụ tính giá và nhà cung cấp thanh toán, và lưu đơn hàng ở giữa.
-    why: "Hai khối template nhỏ chỉ giữ connection database cho phần ghi, còn các lời gọi HTTP chậm chạy bên ngoài, tất cả trong một phương thức dễ đọc."
+    why: "Hai khối template nhỏ chỉ giữ connection cho phần ghi, còn các lời gọi HTTP chậm chạy bên ngoài."
     code: narrowScope
   - title: Import hàng loạt với commit từng phần
     scenario: Import 100.000 dòng mà một dòng sai không được hủy toàn bộ.
-    why: "Một transaction cho mỗi phần trong vòng lặp giải phóng lock và bộ nhớ đều đặn; với `@Transactional` sẽ cần một bean riêng để tránh self-invocation."
+    why: "Một transaction cho mỗi phần trong vòng lặp giải phóng lock và bộ nhớ đều đặn, và phần lỗi chỉ rollback riêng nó."
     code: chunkedBatch
+  - title: Audit log phải được giữ lại
+    scenario: Các lần thanh toán thất bại phải được ghi lại dù đơn hàng bị rollback.
+    why: "Việc ghi audit chạy trong transaction `REQUIRES_NEW`, commit độc lập với transaction của caller."
+    code: requiresNew
   - title: Công việc chỉ chạy sau khi commit
     scenario: Phát một event hoặc gửi email khi đơn hàng thực sự đã được lưu.
-    why: "`TransactionSynchronizationManager.registerSynchronization` thêm hook `afterCommit` vào transaction hiện tại, dù nó được bắt đầu bởi template hay bởi `@Transactional`."
+    why: "`TransactionSynchronizationManager.registerSynchronization` thêm hook `afterCommit` vào transaction hiện tại, dù nó được bắt đầu theo cách nào."
     code: afterCommit
 questions:
   common:
-    - question: Khi nào dùng transaction bằng code thay vì @Transactional?
+    - question: Các thành phần chính trong API transaction của Spring là gì?
       answer:
-        - "Khi ranh giới phải nhỏ hơn một phương thức, ví dụ để giữ lời gọi remote bên ngoài."
-        - "Khi số lượng transaction được quyết định lúc chạy, như một transaction cho mỗi phần trong vòng lặp."
-        - "Khi không có proxy: lời gọi trong cùng một lớp, hoặc đối tượng không do Spring quản lý."
-        - "Ngoài ra, `@Transactional` đơn giản hơn và là lựa chọn mặc định."
+        - "`TransactionDefinition`: các cấu hình được yêu cầu (propagation, isolation, timeout, read-only)."
+        - "`PlatformTransactionManager`: bắt đầu (`getTransaction`), commit và rollback; mỗi công nghệ truy cập dữ liệu có một bản cài đặt, như `JpaTransactionManager`."
+        - "`TransactionStatus`: handle do `getTransaction` trả về, dùng để commit, rollback hoặc đánh dấu rollback-only."
+        - "`TransactionTemplate` và `@Transactional` đều được xây dựng trên ba thành phần này."
+      code: transactionManager
+    - question: Repository tìm thấy transaction hiện tại bằng cách nào?
+      answer:
+        - "Transaction manager gắn connection (hoặc `EntityManager`) của transaction vào luồng hiện tại bằng `TransactionSynchronizationManager`."
+        - "Code truy cập dữ liệu xin một connection và nhận connection đã gắn thay vì một connection mới."
+        - "Đó là lý do transaction không tới được các luồng khác."
+      code: threadBinding
+    - question: REQUIRED và REQUIRES_NEW khác nhau thế nào?
+      answer:
+        - "`REQUIRED` (mặc định) tham gia transaction đang chạy nếu có, nên cả hai cùng commit hoặc rollback; nếu không thì mở transaction mới."
+        - "`REQUIRES_NEW` tạm dừng transaction đang chạy và chạy một transaction mới, độc lập trên connection khác; nó tự commit hoặc rollback."
+        - "Dùng `REQUIRES_NEW` có chừng mực: mỗi lời gọi giữ thêm một connection trong khi connection đầu bị tạm dừng."
+      code: requiresNew
     - question: TransactionTemplate quyết định commit hay rollback như thế nào?
       answer:
         - "`RuntimeException` hoặc `Error` từ callback gây rollback và được ném lại."
         - "Trả về bình thường thì commit, trừ khi đã gọi `status.setRollbackOnly()`."
         - "Checked exception không thể thoát khỏi callback; bọc chúng trong unchecked exception sẽ gây rollback."
       code: rollbackBehavior
-    - question: Làm sao rollback mà không ném exception?
+    - question: Khi nào dùng TransactionTemplate thay vì @Transactional?
       answer:
-        - "Gọi `setRollbackOnly()` trên `TransactionStatus` được truyền vào callback."
-        - "Khi callback trả về, template sẽ rollback thay vì commit."
-        - "Nếu transaction là transaction đã tham gia, việc này cũng đánh dấu transaction bên ngoài, và nó có thể lỗi `UnexpectedRollbackException`."
-      code: basics
-    - question: TransactionTemplate có bị vấn đề self-invocation không?
-      answer:
-        - "Không. Self-invocation làm hỏng `@Transactional` vì transaction được bắt đầu bởi proxy mà `this.method()` bỏ qua."
-        - "Template là một đối tượng bình thường được gọi trực tiếp, nên transaction bắt đầu ở bất cứ đâu `execute` chạy."
+        - "Khi ranh giới phải nhỏ hơn một phương thức, ví dụ để giữ lời gọi remote bên ngoài."
+        - "Khi số lượng transaction được quyết định lúc chạy, như một transaction cho mỗi phần trong vòng lặp."
+        - "Khi không có proxy, ví dụ lời gọi trong cùng một lớp."
+        - "Ngoài ra, `@Transactional` đơn giản hơn và là lựa chọn mặc định."
       code: chunkedBatch
   deep:
-    - question: TransactionTemplate được cài đặt trên PlatformTransactionManager như thế nào?
+    - question: Transaction logic và transaction vật lý là gì?
       answer:
-        - "Nó gọi `getTransaction(this)`: bản thân template là một `TransactionDefinition`."
-        - "Nó chạy callback; khi có `RuntimeException` hoặc `Error` thì gọi `rollback` và ném lại; với `Throwable` khác thì rollback và ném `UndeclaredThrowableException`."
-        - "Khi trả về bình thường thì gọi `commit`, hàm này sẽ rollback thay thế nếu status đã bị đánh dấu rollback-only."
-      code: transactionManager
-    - question: Điều gì xảy ra khi TransactionTemplate chạy bên trong phương thức @Transactional?
-      answer:
-        - "Với propagation mặc định `REQUIRED`, nó tham gia transaction bên ngoài: cùng connection, cùng `EntityManager`, không có gì được commit khi callback trả về."
-        - "Exception hoặc `setRollbackOnly()` bên trong đánh dấu cả transaction là rollback-only."
-        - "Với template `REQUIRES_NEW`, transaction bên ngoài bị tạm dừng và callback tự commit riêng."
+        - "Mỗi phạm vi transactional (một lời gọi template, một phương thức `@Transactional`) là một transaction logic; transaction của database trên một connection là transaction vật lý."
+        - "Với `REQUIRED`, các phạm vi lồng nhau là nhiều transaction logic ánh xạ vào một transaction vật lý."
+        - "Mỗi phạm vi logic có thể đánh dấu rollback-only, nhưng chỉ phạm vi ngoài cùng thực sự commit; nếu phạm vi bên trong đã đánh dấu, commit bên ngoài sẽ rollback và ném `UnexpectedRollbackException`."
       code: joinOuter
+    - question: NESTED và REQUIRES_NEW khác nhau thế nào?
+      answer:
+        - "`REQUIRES_NEW` mở một transaction vật lý riêng với connection riêng; nó có thể commit dù transaction ngoài sau đó rollback."
+        - "`NESTED` ở trong cùng transaction vật lý và đặt savepoint; nếu phần bên trong lỗi, chỉ phần việc từ savepoint bị rollback, nhưng không có gì được commit cho tới khi transaction ngoài commit."
+        - "`NESTED` dựa vào savepoint của JDBC, nên hoạt động với transaction tài nguyên JDBC, không phải với mọi transaction manager."
+    - question: Transaction có tiếp tục trong luồng mới hay phương thức @Async không?
+      answer:
+        - "Không. Transaction và connection của nó gắn với luồng đã bắt đầu chúng."
+        - "Code ở luồng khác không thấy transaction nào đang chạy; nếu bản thân nó transactional, nó mở transaction riêng, commit hoặc rollback độc lập."
+        - "Vì vậy công việc chia ra nhiều luồng không có tính nguyên tử; muốn đáng tin cậy, hãy dùng các transaction riêng cùng cơ chế bù trừ, hoặc bảng outbox."
+      code: threadBinding
+    - question: Tại sao readOnly hay isolation trên phương thức bên trong đôi khi bị bỏ qua?
+      answer:
+        - "Các cấu hình đó được áp dụng khi một transaction vật lý bắt đầu. Phạm vi `REQUIRED` tham gia transaction đang có thì không bắt đầu transaction nào, nên cấu hình của nó không có gì để áp vào."
+        - "Cấu hình của transaction ngoài vẫn giữ hiệu lực, và mặc định không có gì được báo."
+        - "`setValidateExistingTransaction(true)` trên transaction manager khiến isolation không khớp, hoặc phạm vi read-write tham gia phạm vi read-only, ném exception thay vì bỏ qua."
+      code: ignoredSettings
     - question: Tại sao commit() phải nằm ngoài khối try khi dùng trực tiếp PlatformTransactionManager?
       answer:
         - "Nếu `commit` lỗi, transaction manager đã dọn dẹp transaction rồi (rollback nếu có thể)."
         - "Gọi `rollback` trên cùng status sau đó ném `IllegalTransactionStateException`, che mất lỗi ban đầu."
         - "Vì vậy mẫu đúng là: thử công việc, rollback khi có exception, và commit sau khối try."
       code: transactionManager
-    - question: Làm sao chạy code chỉ sau khi một transaction bằng code đã commit?
-      answer:
-        - "Đơn giản nhất: đặt code sau khi `execute` trả về, vì lúc đó transaction riêng của template đã commit."
-        - "Nếu template có thể đã tham gia một transaction bên ngoài, hãy đăng ký `TransactionSynchronization` với phương thức `afterCommit`, chỉ chạy khi commit thực sự thành công."
-        - "`@TransactionalEventListener` là cách khai báo tương đương cho application event."
-      code: afterCommit
