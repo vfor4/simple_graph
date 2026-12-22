@@ -2,6 +2,8 @@ import type { ComponentType } from 'react'
 import { CasLoopScene } from './CasLoopScene'
 import { diagram } from './DiagramScene'
 import { ANOMALIES } from './diagrams/anomalies'
+import { DIRTY_CHECKING } from './diagrams/dirtyChecking'
+import { JPA_LAYERS } from './diagrams/jpaLayers'
 import { REQUIRES_NEW } from './diagrams/requiresNew'
 import { SKIP_LOCKED } from './diagrams/skipLocked'
 import { STREAMS_LAZINESS } from './diagrams/streamsLaziness'
@@ -34,6 +36,8 @@ export const SCENES: Record<string, ComponentType<SceneProps>> = {
   streamsLaziness: diagram(STREAMS_LAZINESS),
   threadStates: diagram(THREAD_STATES),
   requiresNew: diagram(REQUIRES_NEW),
+  jpaLayers: diagram(JPA_LAYERS),
+  dirtyChecking: diagram(DIRTY_CHECKING),
   skipLocked: diagram(SKIP_LOCKED),
   anomalies: diagram(ANOMALIES),
   tokenBucket: diagram(TOKEN_BUCKET),

@@ -1,0 +1,122 @@
+# English text. Format: content/schema/lesson.schema.json
+title: JPA, Hibernate and Spring Data
+description: Three layers of one stack, what each one does, and the behaviors that come from each.
+reminder: "JPA (Jakarta Persistence) is a specification: annotations and the `EntityManager` interface. Hibernate is an implementation of it: it tracks your objects in a persistence context and writes SQL through JDBC. Spring Data JPA sits on top and generates repositories that call the `EntityManager` for you. Most surprises (no SQL at `save()`, updates without `save()`, `LazyInitializationException`) come from the JPA/Hibernate layer, not from Spring Data."
+explanation:
+  intro: "A call like `orders.save(order)` crosses four layers: Spring Data's repository, the JPA `EntityManager`, Hibernate's `Session`, and JDBC. Each layer only adds behavior on top of the one below. When something surprises you, ask which layer it comes from: that tells you where to look in the docs and which API controls it."
+  details:
+    - "JPA, now Jakarta Persistence (`jakarta.persistence.*` since Spring Boot 3, `javax.persistence.*` before), defines the mapping annotations (`@Entity`, `@Id`, `@OneToMany`), the `EntityManager`, JPQL, and the rules of the persistence context. It contains no code that talks to a database."
+    - "Hibernate (Hibernate ORM) is the default JPA provider in Spring Boot. It implements the `EntityManager` (its `Session` extends it), generates SQL for your database dialect, and adds features beyond the spec: its own annotations, `@BatchSize`, filters, statistics, and more. Code that uses only `jakarta.persistence` could switch provider; code that unwraps `Session` cannot."
+    - "The core idea is the persistence context: a map from entity id to one Java instance, kept per `EntityManager`. Entities in it are managed. Loading the same row twice returns the same instance. At load time Hibernate keeps a snapshot of the state; at flush it compares each managed entity with its snapshot and writes an `UPDATE` for what changed (dirty checking)."
+    - "SQL is written at flush, not when you call a method: at commit, before a JPQL/native query that may be affected (flush mode `AUTO`), or on `flush()`. `persist()` usually only schedules an insert, unless the id comes from an `IDENTITY` column, which forces an immediate `INSERT` to get the id."
+    - "Spring Data JPA generates repository implementations at startup: CRUD methods come from `SimpleJpaRepository`, query methods are derived from method names or taken from `@Query`. Its `save()` calls `persist()` for new entities and `merge()` otherwise. In Spring, the persistence context lives as long as the transaction: when the transaction ends, entities become detached."
+  rules:
+    - "Inside a transaction, a loaded entity is managed: setters are enough, changes are flushed at commit."
+    - "Outside a transaction (or after it), entities are detached: changes are ignored and lazy associations cannot load."
+    - "SQL errors such as constraint violations often appear at flush/commit, not at the line that caused them."
+    - "Bulk `@Modifying` queries go straight to the database and bypass the persistence context."
+  takeaways:
+    - "Put the unit of work in a `@Transactional` service method, so repository calls share one persistence context."
+    - "Turn on SQL logging (`spring.jpa.show-sql` or the `org.hibernate.SQL` logger) while learning: it shows exactly when each layer acts."
+    - "Use Spring Data for convenience, but learn the `EntityManager` rules: they decide what actually happens."
+  note: "Spring Boot enables `spring.jpa.open-in-view` by default and logs a warning about it: the `EntityManager` stays open for the whole web request, which hides lazy loading problems by running extra queries late, from controllers or JSON serialization. Many teams set it to `false`."
+examples:
+  - title: One save through every layer
+    description: What `orders.save(order)` becomes at each level, down to the SQL.
+    code: layers
+  - title: Inside save()
+    description: "`persist` for new entities, `merge` for the rest, and why you must use the returned object."
+    code: saveInternals
+  - title: Dirty checking and flush timing
+    description: An update with no `save()`, and an insert that only happens at commit.
+    code: dirtyChecking
+  - title: The persistence context as a cache
+    description: Same row, same instance; queries still run SQL but do not refresh managed objects.
+    code: firstLevelCache
+  - title: Dropping down a layer
+    description: "Using the `EntityManager` directly, and unwrapping Hibernate's `Session` for features JPA does not have."
+    code: unwrap
+pitfalls:
+  - title: Assuming save() runs SQL immediately
+    why: "Hibernate delays writes until flush, so a duplicate key or a not-null violation is thrown by the commit, outside your `try` block, or later than the logs suggest."
+    fix: "Call `saveAndFlush()` (or `flush()`) when you need the error at that point, and catch persistence errors around the transactional call."
+    code: dirtyChecking
+  - title: Ignoring the result of save()
+    why: "For an entity that is not new, `save()` calls `merge()`, which returns a different, managed instance; later changes to the original object are not saved. An id you set by hand also makes the entity look not new, so it costs an extra `SELECT`."
+    fix: "Always continue with the returned object. With assigned ids, add a `@Version` field or implement `Persistable.isNew()`."
+    code: saveInternals
+  - title: Lazy associations outside the transaction
+    why: "Once the transaction ends the entity is detached, and touching a lazy collection throws `LazyInitializationException`, or, with open-in-view, quietly fires one query per access."
+    fix: "Load what you need inside the transaction with a fetch join, `@EntityGraph`, or a DTO projection."
+    code: lazyLoading
+  - title: Stale entities after a bulk update
+    why: "`@Modifying @Query` updates rows directly; managed entities in the persistence context keep their old values, and versions, callbacks and cascades are skipped."
+    fix: "Use `@Modifying(clearAutomatically = true, flushAutomatically = true)`, or run bulk updates in their own transaction."
+    code: bulkUpdate
+  - title: Expecting derived deletes to be one statement
+    why: "`deleteByStatus` loads every matching entity and removes them one by one, which is slow for many rows, and it needs a transaction."
+    fix: "For large deletes, write a `@Modifying @Query(\"delete from Order o where ...\")`, accepting that it skips cascades and callbacks."
+    code: derivedQueries
+useCases:
+  - title: Updating an entity in a service
+    scenario: Mark an order as paid.
+    why: "Load it in a `@Transactional` method and call the setter: dirty checking writes the `UPDATE` at commit, with no `save()` call needed."
+    code: dirtyChecking
+  - title: Simple queries without writing JPQL
+    scenario: Find orders by status and minimum total.
+    why: "A derived query method is parsed at startup into JPQL, which Hibernate turns into SQL; a wrong property name fails at startup instead of in production."
+    code: derivedQueries
+  - title: Features beyond JPA
+    scenario: A large read-only report needs fetch size tuning and no dirty checking.
+    why: "Inject the `EntityManager` and unwrap Hibernate's `Session` for the provider-specific settings, keeping the rest of the code on standard JPA."
+    code: unwrap
+questions:
+  common:
+    - question: What is the difference between JPA, Hibernate and Spring Data JPA?
+      answer:
+        - "JPA is a specification: annotations, the `EntityManager` interface, JPQL and the persistence context rules."
+        - "Hibernate is an implementation of JPA (a provider) that does the real work: mapping, dirty checking, SQL generation, JDBC."
+        - "Spring Data JPA is a layer on top that generates repositories from interfaces; it uses the `EntityManager`, so it needs a provider such as Hibernate underneath."
+      code: layers
+    - question: What is the persistence context?
+      answer:
+        - "The set of managed entities of one `EntityManager`, with at most one instance per entity id."
+        - "It acts as a first-level cache (`find` by id does not query twice) and as a unit of work: changes to managed entities are tracked and flushed together."
+        - "In Spring it is bound to the transaction by default, so it ends at commit or rollback."
+      code: firstLevelCache
+    - question: What does Spring Data's save() do?
+      answer:
+        - "It checks whether the entity is new (id is `null`, or version is `null` if there is a `@Version` field)."
+        - "New: `entityManager.persist(entity)` and returns the same instance."
+        - "Not new: `entityManager.merge(entity)`, which returns a managed copy; the argument stays detached."
+      code: saveInternals
+    - question: Why are changes saved even though I never called save()?
+      answer:
+        - "The entity was loaded inside a transaction, so it is managed."
+        - "At flush, Hibernate compares each managed entity with the snapshot taken at load time and writes an `UPDATE` for changed fields."
+        - "To change an object without saving it, detach it (`entityManager.detach`) or work on a copy or DTO."
+      code: dirtyChecking
+  deep:
+    - question: When does Hibernate actually send SQL to the database?
+      answer:
+        - "At flush: on commit, before a query whose result could be affected by pending changes (flush mode `AUTO`), or when `flush()` is called."
+        - "Exception: with `IDENTITY` ids, `persist()` inserts at once, because the id is only known after the insert; this also disables JDBC insert batching."
+        - "Within a flush Hibernate orders actions by type (inserts, then updates, then deletes), not in the order you made the calls."
+    - question: Why does a JPQL query return an entity with old values?
+      answer:
+        - "The query does run SQL, but if a returned row's entity is already in the persistence context, Hibernate returns the existing instance and ignores the fresh row data."
+        - "This keeps one instance per id, but means changes made in the database by bulk updates or other transactions are not visible."
+        - "Use `entityManager.refresh(entity)`, clear the context, or `@Modifying(clearAutomatically = true)` after bulk updates."
+      code: bulkUpdate
+    - question: How does Spring give a thread-safe EntityManager to a singleton bean?
+      answer:
+        - "`@PersistenceContext` (or constructor injection, which Spring Data JPA supports) injects a shared proxy, not a real `EntityManager`."
+        - "Each call on the proxy goes to the `EntityManager` bound to the current transaction (thread), or to a temporary one if there is none."
+        - "That is why entities loaded in one transaction are detached in the next one, even though the same field is used."
+      code: unwrap
+    - question: What is open-in-view and why is it controversial?
+      answer:
+        - "With it, an interceptor opens the `EntityManager` at the start of each web request and closes it at the end, so lazy loading works in controllers and views."
+        - "Spring Boot enables it by default and logs a warning at startup."
+        - "It hides N+1 queries: lazy loads run late, outside any transaction, from controllers or JSON serialization. Turning it off makes lazy loading fail early, which forces explicit fetching."
+      code: lazyLoading

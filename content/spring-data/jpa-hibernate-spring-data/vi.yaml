@@ -1,0 +1,122 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: JPA, Hibernate và Spring Data
+description: Ba tầng của cùng một stack, mỗi tầng làm gì, và những hành vi đến từ mỗi tầng.
+reminder: "JPA (Jakarta Persistence) là một đặc tả: các annotation và interface `EntityManager`. Hibernate là một bản cài đặt của nó: theo dõi các đối tượng của bạn trong persistence context và ghi SQL qua JDBC. Spring Data JPA nằm trên cùng và sinh ra repository gọi `EntityManager` thay bạn. Phần lớn điều bất ngờ (không có SQL khi `save()`, cập nhật mà không cần `save()`, `LazyInitializationException`) đến từ tầng JPA/Hibernate, không phải Spring Data."
+explanation:
+  intro: "Một lời gọi như `orders.save(order)` đi qua bốn tầng: repository của Spring Data, `EntityManager` của JPA, `Session` của Hibernate, và JDBC. Mỗi tầng chỉ thêm hành vi lên trên tầng bên dưới. Khi gặp điều bất ngờ, hãy hỏi nó đến từ tầng nào: điều đó cho biết nên tra tài liệu ở đâu và API nào điều khiển nó."
+  details:
+    - "JPA, nay là Jakarta Persistence (`jakarta.persistence.*` từ Spring Boot 3, trước đó là `javax.persistence.*`), định nghĩa các annotation ánh xạ (`@Entity`, `@Id`, `@OneToMany`), `EntityManager`, JPQL, và quy tắc của persistence context. Nó không chứa code nào nói chuyện với database."
+    - "Hibernate (Hibernate ORM) là JPA provider mặc định trong Spring Boot. Nó cài đặt `EntityManager` (`Session` của nó kế thừa interface này), sinh SQL theo dialect của database, và thêm các tính năng ngoài đặc tả: annotation riêng, `@BatchSize`, filter, thống kê, và nhiều thứ khác. Code chỉ dùng `jakarta.persistence` có thể đổi provider; code unwrap `Session` thì không."
+    - "Ý tưởng cốt lõi là persistence context: một map từ id của entity tới một instance Java duy nhất, mỗi `EntityManager` có một map. Entity trong đó là managed. Nạp cùng một dòng hai lần trả về cùng một instance. Lúc nạp, Hibernate giữ một snapshot của trạng thái; lúc flush nó so sánh mỗi entity managed với snapshot và ghi `UPDATE` cho phần đã thay đổi (dirty checking)."
+    - "SQL được ghi lúc flush, không phải khi bạn gọi phương thức: lúc commit, trước một truy vấn JPQL/native có thể bị ảnh hưởng (flush mode `AUTO`), hoặc khi gọi `flush()`. `persist()` thường chỉ lên lịch một lệnh insert, trừ khi id đến từ cột `IDENTITY`, buộc phải `INSERT` ngay để lấy id."
+    - "Spring Data JPA sinh bản cài đặt repository lúc khởi động: phương thức CRUD đến từ `SimpleJpaRepository`, phương thức truy vấn được suy ra từ tên phương thức hoặc lấy từ `@Query`. `save()` của nó gọi `persist()` cho entity mới và `merge()` cho các trường hợp còn lại. Trong Spring, persistence context sống bằng transaction: khi transaction kết thúc, các entity trở thành detached."
+  rules:
+    - "Trong transaction, entity đã nạp là managed: chỉ cần gọi setter, thay đổi sẽ được flush lúc commit."
+    - "Ngoài transaction (hoặc sau nó), entity là detached: thay đổi bị bỏ qua và liên kết lazy không thể nạp."
+    - "Lỗi SQL như vi phạm ràng buộc thường xuất hiện lúc flush/commit, không phải ở dòng gây ra nó."
+    - "Truy vấn hàng loạt `@Modifying` đi thẳng tới database và bỏ qua persistence context."
+  takeaways:
+    - "Đặt một đơn vị công việc trong phương thức service `@Transactional`, để các lời gọi repository dùng chung một persistence context."
+    - "Bật log SQL (`spring.jpa.show-sql` hoặc logger `org.hibernate.SQL`) khi học: nó cho thấy chính xác khi nào mỗi tầng hành động."
+    - "Dùng Spring Data cho tiện, nhưng hãy học các quy tắc của `EntityManager`: chúng quyết định điều gì thực sự xảy ra."
+  note: "Spring Boot bật `spring.jpa.open-in-view` theo mặc định và in cảnh báo về nó: `EntityManager` mở suốt cả web request, che giấu vấn đề lazy loading bằng cách chạy thêm truy vấn muộn, từ controller hoặc lúc serialize JSON. Nhiều nhóm đặt nó thành `false`."
+examples:
+  - title: Một lần save qua mọi tầng
+    description: "`orders.save(order)` trở thành gì ở mỗi tầng, xuống tới SQL."
+    code: layers
+  - title: Bên trong save()
+    description: "`persist` cho entity mới, `merge` cho phần còn lại, và tại sao phải dùng đối tượng được trả về."
+    code: saveInternals
+  - title: Dirty checking và thời điểm flush
+    description: Một lần cập nhật không cần `save()`, và một lệnh insert chỉ xảy ra lúc commit.
+    code: dirtyChecking
+  - title: Persistence context như một cache
+    description: Cùng dòng, cùng instance; truy vấn vẫn chạy SQL nhưng không làm mới đối tượng managed.
+    code: firstLevelCache
+  - title: Xuống một tầng
+    description: "Dùng trực tiếp `EntityManager`, và unwrap `Session` của Hibernate cho tính năng JPA không có."
+    code: unwrap
+pitfalls:
+  - title: Cho rằng save() chạy SQL ngay
+    why: "Hibernate hoãn việc ghi tới lúc flush, nên lỗi trùng khóa hay vi phạm not-null được ném ra từ commit, ngoài khối `try` của bạn, hoặc muộn hơn log gợi ý."
+    fix: "Gọi `saveAndFlush()` (hoặc `flush()`) khi cần lỗi ngay tại điểm đó, và bắt lỗi persistence quanh lời gọi transactional."
+    code: dirtyChecking
+  - title: Bỏ qua kết quả của save()
+    why: "Với entity không mới, `save()` gọi `merge()`, trả về một instance managed khác; các thay đổi sau đó trên đối tượng gốc không được lưu. Id tự gán bằng tay cũng khiến entity trông như không mới, nên tốn thêm một `SELECT`."
+    fix: "Luôn tiếp tục với đối tượng được trả về. Với id tự gán, thêm trường `@Version` hoặc cài đặt `Persistable.isNew()`."
+    code: saveInternals
+  - title: Liên kết lazy bên ngoài transaction
+    why: "Khi transaction kết thúc, entity bị detached, và chạm vào collection lazy sẽ ném `LazyInitializationException`, hoặc, với open-in-view, âm thầm chạy một truy vấn cho mỗi lần truy cập."
+    fix: "Nạp những gì cần ngay trong transaction bằng fetch join, `@EntityGraph`, hoặc DTO projection."
+    code: lazyLoading
+  - title: Entity cũ sau cập nhật hàng loạt
+    why: "`@Modifying @Query` cập nhật dòng trực tiếp; entity managed trong persistence context giữ giá trị cũ, và version, callback, cascade bị bỏ qua."
+    fix: "Dùng `@Modifying(clearAutomatically = true, flushAutomatically = true)`, hoặc chạy cập nhật hàng loạt trong transaction riêng."
+    code: bulkUpdate
+  - title: Nghĩ rằng derived delete là một câu lệnh
+    why: "`deleteByStatus` nạp mọi entity khớp và xóa từng cái một, chậm khi có nhiều dòng, và nó cần một transaction."
+    fix: "Với lượng xóa lớn, viết `@Modifying @Query(\"delete from Order o where ...\")`, chấp nhận rằng nó bỏ qua cascade và callback."
+    code: derivedQueries
+useCases:
+  - title: Cập nhật entity trong service
+    scenario: Đánh dấu một đơn hàng là đã thanh toán.
+    why: "Nạp nó trong phương thức `@Transactional` và gọi setter: dirty checking ghi `UPDATE` lúc commit, không cần gọi `save()`."
+    code: dirtyChecking
+  - title: Truy vấn đơn giản không cần viết JPQL
+    scenario: Tìm đơn hàng theo trạng thái và tổng tiền tối thiểu.
+    why: "Phương thức derived query được phân tích lúc khởi động thành JPQL, rồi Hibernate chuyển thành SQL; sai tên thuộc tính sẽ lỗi lúc khởi động thay vì trên production."
+    code: derivedQueries
+  - title: Tính năng ngoài JPA
+    scenario: Một báo cáo chỉ đọc lớn cần chỉnh fetch size và không cần dirty checking.
+    why: "Inject `EntityManager` và unwrap `Session` của Hibernate cho các cấu hình riêng của provider, phần code còn lại vẫn dùng JPA chuẩn."
+    code: unwrap
+questions:
+  common:
+    - question: JPA, Hibernate và Spring Data JPA khác nhau thế nào?
+      answer:
+        - "JPA là một đặc tả: annotation, interface `EntityManager`, JPQL và quy tắc persistence context."
+        - "Hibernate là một bản cài đặt JPA (một provider) làm phần việc thật: ánh xạ, dirty checking, sinh SQL, JDBC."
+        - "Spring Data JPA là tầng bên trên sinh repository từ interface; nó dùng `EntityManager`, nên cần một provider như Hibernate bên dưới."
+      code: layers
+    - question: Persistence context là gì?
+      answer:
+        - "Tập các entity managed của một `EntityManager`, với tối đa một instance cho mỗi id entity."
+        - "Nó đóng vai trò cache cấp một (`find` theo id không truy vấn hai lần) và đơn vị công việc: thay đổi trên entity managed được theo dõi và flush cùng nhau."
+        - "Trong Spring, mặc định nó gắn với transaction, nên kết thúc khi commit hoặc rollback."
+      code: firstLevelCache
+    - question: save() của Spring Data làm gì?
+      answer:
+        - "Nó kiểm tra entity có mới không (id là `null`, hoặc version là `null` nếu có trường `@Version`)."
+        - "Mới: `entityManager.persist(entity)` và trả về chính instance đó."
+        - "Không mới: `entityManager.merge(entity)`, trả về một bản sao managed; đối số vẫn là detached."
+      code: saveInternals
+    - question: Tại sao thay đổi được lưu dù tôi không gọi save()?
+      answer:
+        - "Entity được nạp trong transaction, nên nó là managed."
+        - "Lúc flush, Hibernate so sánh mỗi entity managed với snapshot lấy lúc nạp và ghi `UPDATE` cho các trường đã đổi."
+        - "Để thay đổi đối tượng mà không lưu, hãy detach nó (`entityManager.detach`) hoặc làm việc trên bản sao hay DTO."
+      code: dirtyChecking
+  deep:
+    - question: Khi nào Hibernate thực sự gửi SQL tới database?
+      answer:
+        - "Lúc flush: khi commit, trước một truy vấn mà kết quả có thể bị ảnh hưởng bởi thay đổi đang chờ (flush mode `AUTO`), hoặc khi gọi `flush()`."
+        - "Ngoại lệ: với id `IDENTITY`, `persist()` insert ngay, vì id chỉ biết được sau khi insert; điều này cũng tắt JDBC insert batching."
+        - "Trong một lần flush, Hibernate sắp xếp hành động theo loại (insert, rồi update, rồi delete), không theo thứ tự bạn gọi."
+    - question: Tại sao truy vấn JPQL trả về entity với giá trị cũ?
+      answer:
+        - "Truy vấn có chạy SQL, nhưng nếu entity của một dòng trả về đã có trong persistence context, Hibernate trả về instance có sẵn và bỏ qua dữ liệu mới của dòng."
+        - "Điều này giữ một instance cho mỗi id, nhưng nghĩa là thay đổi trong database do cập nhật hàng loạt hay transaction khác không được thấy."
+        - "Dùng `entityManager.refresh(entity)`, xóa context, hoặc `@Modifying(clearAutomatically = true)` sau cập nhật hàng loạt."
+      code: bulkUpdate
+    - question: Spring đưa EntityManager thread-safe cho một singleton bean bằng cách nào?
+      answer:
+        - "`@PersistenceContext` (hoặc constructor injection, Spring Data JPA hỗ trợ cách này) inject một proxy dùng chung, không phải `EntityManager` thật."
+        - "Mỗi lời gọi trên proxy đi tới `EntityManager` gắn với transaction (luồng) hiện tại, hoặc tới một cái tạm thời nếu không có transaction."
+        - "Đó là lý do entity nạp trong một transaction bị detached ở transaction sau, dù dùng cùng một trường."
+      code: unwrap
+    - question: Open-in-view là gì và tại sao gây tranh cãi?
+      answer:
+        - "Khi bật, một interceptor mở `EntityManager` lúc bắt đầu mỗi web request và đóng nó lúc kết thúc, nên lazy loading chạy được trong controller và view."
+        - "Spring Boot bật nó theo mặc định và in cảnh báo lúc khởi động."
+        - "Nó che giấu truy vấn N+1: lazy load chạy muộn, ngoài mọi transaction, từ controller hoặc lúc serialize JSON. Tắt nó khiến lazy loading lỗi sớm, buộc phải fetch rõ ràng."
+      code: lazyLoading

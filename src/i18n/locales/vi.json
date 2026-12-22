@@ -233,6 +233,21 @@
     },
     "leastConnections": {
       "label": "Least connections gửi mỗi request tới server đang xử lý ít request nhất"
+    },
+    "jpaLayers": {
+      "label": "Một lời gọi save() đi qua Spring Data, JPA, Hibernate và JDBC xuống database",
+      "springData": "Spring Data JPA",
+      "jpa": "JPA (Jakarta Persistence)",
+      "hibernate": "Hibernate",
+      "jdbc": "JDBC driver",
+      "context": "Persistence context",
+      "queue": "Hàng đợi hành động"
+    },
+    "dirtyChecking": {
+      "label": "Entity managed được so sánh với snapshot khi flush, tạo ra UPDATE mà không cần save()",
+      "entity": "Entity managed",
+      "snapshot": "Snapshot",
+      "detached": "Detached"
     }
   },
   "content": {

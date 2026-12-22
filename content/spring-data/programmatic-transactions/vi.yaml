@@ -1,0 +1,115 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: Transaction bằng code
+description: TransactionTemplate và PlatformTransactionManager, để viết ranh giới transaction trong code.
+reminder: "`TransactionTemplate.execute(status -> ...)` bắt đầu transaction, chạy callback, và commit khi callback trả về hoặc rollback khi nó ném `RuntimeException` hay `Error`. Gọi `status.setRollbackOnly()` để rollback mà không cần ném exception. Không có proxy nên không bị vấn đề self-invocation, và ranh giới có thể hẹp hơn một phương thức. Bên dưới là `PlatformTransactionManager` với `getTransaction` / `commit` / `rollback`."
+explanation:
+  intro: "`@Transactional` khai báo đặt ranh giới lên cả phương thức thông qua proxy. Transaction bằng code đặt ranh giới trong code: bạn quyết định chính xác những dòng nào chạy trong transaction, với cấu hình nào, mà không phụ thuộc vào proxy. Cả hai dùng chung `PlatformTransactionManager` (với Spring Data JPA là `JpaTransactionManager`), nên có thể kết hợp tự do."
+  details:
+    - "`TransactionTemplate` là công cụ thường dùng. `execute(TransactionCallback<T>)` trả về giá trị của callback; `executeWithoutResult(Consumer<TransactionStatus>)` dành cho công việc không trả về. Spring Boot tự cấu hình một bean `TransactionTemplate` khi chỉ có một transaction manager."
+    - "Quy tắc rollback đơn giản hơn `@Transactional`: `RuntimeException` hoặc `Error` ném ra từ callback gây rollback và được ném lại. Callback không thể ném checked exception, nên bạn phải bọc chúng. Không có `rollbackFor`. Nếu callback trả về bình thường, transaction commit, trừ khi đã gọi `status.setRollbackOnly()`."
+    - "Một template mang một transaction definition: propagation (mặc định `PROPAGATION_REQUIRED`), isolation, timeout, read-only và tên. Nó thread-safe sau khi cấu hình xong, nên hãy tạo một bean cho mỗi tổ hợp cấu hình thay vì sửa một template dùng chung."
+    - "Propagation hoạt động y như với `@Transactional`: được gọi trong một transaction đang chạy, template `REQUIRED` tham gia vào nó, và commit xảy ra khi transaction bên ngoài kết thúc. Đánh dấu rollback-only trên transaction đã tham gia khiến commit bên ngoài lỗi `UnexpectedRollbackException`."
+    - "`PlatformTransactionManager` là API mức thấp: `getTransaction(definition)` trả về một `TransactionStatus`, và bạn phải gọi `commit(status)` hoặc `rollback(status)` đúng một lần. `TransactionTemplate` chính là mẫu đó với phần xử lý exception đã viết sẵn."
+  rules:
+    - "Mỗi `getTransaction()` cần đúng một `commit()` hoặc `rollback()`, kể cả khi có lỗi; nên dùng `TransactionTemplate`, vốn đảm bảo điều đó."
+    - "Exception bị bắt bên trong callback không gây rollback: hãy ném lại hoặc gọi `status.setRollbackOnly()`."
+    - "Đừng sửa cấu hình của template dùng chung; hãy tạo một instance riêng đã cấu hình."
+    - "Entity JPA trả về từ callback sẽ bị detached sau đó: hãy nạp các liên kết lazy ngay bên trong callback."
+  takeaways:
+    - "Mặc định dùng `@Transactional` trên phương thức service; dùng template khi ranh giới phải nhỏ hơn phương thức, thay đổi trong vòng lặp, hoặc phụ thuộc vào quyết định lúc chạy."
+    - "Dùng template để giữ các lời gọi remote chậm bên ngoài transaction mà vẫn nằm trong một phương thức."
+    - "Dùng nó trong code không có proxy: helper static, đối tượng tạo bằng `new`, hoặc lời gọi trong cùng một lớp."
+  note: "Với code reactive (WebFlux, R2DBC), tương đương là `TransactionalOperator`, với `transactional(mono)` hoặc `execute(...)`; transaction nằm trong Reactor context thay vì trong một luồng."
+examples:
+  - title: Cơ bản về TransactionTemplate
+    description: "`execute` trả về giá trị, `executeWithoutResult` thì không, và `setRollbackOnly()` rollback mà không cần exception."
+    code: basics
+  - title: Khi nào rollback
+    description: Runtime exception gây rollback, checked exception phải được bọc, và exception bị bắt thì commit.
+    code: rollbackBehavior
+  - title: Dùng trực tiếp PlatformTransactionManager
+    description: Bắt đầu / commit / rollback mức thấp mà template được xây dựng trên đó.
+    code: transactionManager
+  - title: Một transaction cho mỗi phần
+    description: Vòng lặp commit sau mỗi 500 dòng, để một phần lỗi không hủy các phần khác.
+    code: chunkedBatch
+pitfalls:
+  - title: Bắt exception bên trong callback
+    why: "Callback trả về bình thường, nên template commit mọi thứ đã ghi trước khi lỗi."
+    fix: "Ném lại exception, hoặc gọi `status.setRollbackOnly()` trong khối catch."
+    code: rollbackBehavior
+  - title: Cấu hình lại TransactionTemplate dùng chung
+    why: "Các setter như `setReadOnly` hay `setPropagationBehavior` thay đổi template cho mọi bean đang dùng nó, và gây tranh chấp với các luồng khác."
+    fix: "Khai báo một bean template cho mỗi bộ cấu hình, hoặc tạo cục bộ `new TransactionTemplate(transactionManager)`."
+    code: customSettings
+  - title: Dùng liên kết JPA lazy sau callback
+    why: "`EntityManager` đóng cùng transaction (khi tắt open-in-view), nên entity trả về bị detached và collection lazy ném `LazyInitializationException`."
+    fix: "Chuyển entity thành kết quả ngay trong callback, hoặc nạp những gì cần bằng fetch join hay entity graph."
+    code: lazyLoading
+  - title: setRollbackOnly trong transaction đã tham gia
+    why: "Template `REQUIRED` trong một transaction đang có sẽ dùng chung nó, nên `setRollbackOnly()` làm hỏng transaction bên ngoài, và commit của nó ném `UnexpectedRollbackException`."
+    fix: "Dùng template `REQUIRES_NEW` cho công việc độc lập, hoặc trả về kết quả thay vì đánh dấu rollback."
+    code: joinOuter
+useCases:
+  - title: Lời gọi remote quanh một transaction ngắn
+    scenario: Checkout gọi dịch vụ tính giá và nhà cung cấp thanh toán, và lưu đơn hàng ở giữa.
+    why: "Hai khối template nhỏ chỉ giữ connection database cho phần ghi, còn các lời gọi HTTP chậm chạy bên ngoài, tất cả trong một phương thức dễ đọc."
+    code: narrowScope
+  - title: Import hàng loạt với commit từng phần
+    scenario: Import 100.000 dòng mà một dòng sai không được hủy toàn bộ.
+    why: "Một transaction cho mỗi phần trong vòng lặp giải phóng lock và bộ nhớ đều đặn; với `@Transactional` sẽ cần một bean riêng để tránh self-invocation."
+    code: chunkedBatch
+  - title: Công việc chỉ chạy sau khi commit
+    scenario: Phát một event hoặc gửi email khi đơn hàng thực sự đã được lưu.
+    why: "`TransactionSynchronizationManager.registerSynchronization` thêm hook `afterCommit` vào transaction hiện tại, dù nó được bắt đầu bởi template hay bởi `@Transactional`."
+    code: afterCommit
+questions:
+  common:
+    - question: Khi nào dùng transaction bằng code thay vì @Transactional?
+      answer:
+        - "Khi ranh giới phải nhỏ hơn một phương thức, ví dụ để giữ lời gọi remote bên ngoài."
+        - "Khi số lượng transaction được quyết định lúc chạy, như một transaction cho mỗi phần trong vòng lặp."
+        - "Khi không có proxy: lời gọi trong cùng một lớp, hoặc đối tượng không do Spring quản lý."
+        - "Ngoài ra, `@Transactional` đơn giản hơn và là lựa chọn mặc định."
+    - question: TransactionTemplate quyết định commit hay rollback như thế nào?
+      answer:
+        - "`RuntimeException` hoặc `Error` từ callback gây rollback và được ném lại."
+        - "Trả về bình thường thì commit, trừ khi đã gọi `status.setRollbackOnly()`."
+        - "Checked exception không thể thoát khỏi callback; bọc chúng trong unchecked exception sẽ gây rollback."
+      code: rollbackBehavior
+    - question: Làm sao rollback mà không ném exception?
+      answer:
+        - "Gọi `setRollbackOnly()` trên `TransactionStatus` được truyền vào callback."
+        - "Khi callback trả về, template sẽ rollback thay vì commit."
+        - "Nếu transaction là transaction đã tham gia, việc này cũng đánh dấu transaction bên ngoài, và nó có thể lỗi `UnexpectedRollbackException`."
+      code: basics
+    - question: TransactionTemplate có bị vấn đề self-invocation không?
+      answer:
+        - "Không. Self-invocation làm hỏng `@Transactional` vì transaction được bắt đầu bởi proxy mà `this.method()` bỏ qua."
+        - "Template là một đối tượng bình thường được gọi trực tiếp, nên transaction bắt đầu ở bất cứ đâu `execute` chạy."
+      code: chunkedBatch
+  deep:
+    - question: TransactionTemplate được cài đặt trên PlatformTransactionManager như thế nào?
+      answer:
+        - "Nó gọi `getTransaction(this)`: bản thân template là một `TransactionDefinition`."
+        - "Nó chạy callback; khi có `RuntimeException` hoặc `Error` thì gọi `rollback` và ném lại; với `Throwable` khác thì rollback và ném `UndeclaredThrowableException`."
+        - "Khi trả về bình thường thì gọi `commit`, hàm này sẽ rollback thay thế nếu status đã bị đánh dấu rollback-only."
+      code: transactionManager
+    - question: Điều gì xảy ra khi TransactionTemplate chạy bên trong phương thức @Transactional?
+      answer:
+        - "Với propagation mặc định `REQUIRED`, nó tham gia transaction bên ngoài: cùng connection, cùng `EntityManager`, không có gì được commit khi callback trả về."
+        - "Exception hoặc `setRollbackOnly()` bên trong đánh dấu cả transaction là rollback-only."
+        - "Với template `REQUIRES_NEW`, transaction bên ngoài bị tạm dừng và callback tự commit riêng."
+      code: joinOuter
+    - question: Tại sao commit() phải nằm ngoài khối try khi dùng trực tiếp PlatformTransactionManager?
+      answer:
+        - "Nếu `commit` lỗi, transaction manager đã dọn dẹp transaction rồi (rollback nếu có thể)."
+        - "Gọi `rollback` trên cùng status sau đó ném `IllegalTransactionStateException`, che mất lỗi ban đầu."
+        - "Vì vậy mẫu đúng là: thử công việc, rollback khi có exception, và commit sau khối try."
+      code: transactionManager
+    - question: Làm sao chạy code chỉ sau khi một transaction bằng code đã commit?
+      answer:
+        - "Đơn giản nhất: đặt code sau khi `execute` trả về, vì lúc đó transaction riêng của template đã commit."
+        - "Nếu template có thể đã tham gia một transaction bên ngoài, hãy đăng ký `TransactionSynchronization` với phương thức `afterCommit`, chỉ chạy khi commit thực sự thành công."
+        - "`@TransactionalEventListener` là cách khai báo tương đương cho application event."
+      code: afterCommit

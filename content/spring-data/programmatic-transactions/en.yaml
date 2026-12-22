@@ -1,0 +1,115 @@
+# English text. Format: content/schema/lesson.schema.json
+title: Programmatic Transactions
+description: TransactionTemplate and PlatformTransactionManager, for transaction boundaries written in code.
+reminder: "`TransactionTemplate.execute(status -> ...)` begins a transaction, runs the callback, and commits when it returns or rolls back when it throws a `RuntimeException` or `Error`. Call `status.setRollbackOnly()` to roll back without throwing. There is no proxy, so self-invocation is not a problem, and the boundary can be narrower than a method. Below it sits `PlatformTransactionManager` with `getTransaction` / `commit` / `rollback`."
+explanation:
+  intro: "Declarative `@Transactional` puts the boundary on a whole method through a proxy. Programmatic transactions put it in code: you decide exactly which lines run in the transaction, with which settings, without depending on a proxy. Both use the same `PlatformTransactionManager` (with Spring Data JPA, a `JpaTransactionManager`), so they mix freely."
+  details:
+    - "`TransactionTemplate` is the usual tool. `execute(TransactionCallback<T>)` returns the callback's value; `executeWithoutResult(Consumer<TransactionStatus>)` is for void work. Spring Boot auto-configures one `TransactionTemplate` bean when there is a single transaction manager."
+    - "Rollback rules are simpler than with `@Transactional`: a `RuntimeException` or `Error` thrown from the callback rolls back and is rethrown. The callback cannot throw checked exceptions, so you wrap them. There is no `rollbackFor`. If the callback returns normally, the transaction commits, unless `status.setRollbackOnly()` was called."
+    - "A template carries a transaction definition: propagation (default `PROPAGATION_REQUIRED`), isolation, timeout, read-only and name. It is thread-safe once configured, so configure one bean per combination of settings instead of changing a shared one."
+    - "Propagation works exactly as with `@Transactional`: called inside an active transaction, a `REQUIRED` template joins it, and the commit happens when the outer transaction ends. Marking a joined transaction rollback-only makes the outer commit fail with `UnexpectedRollbackException`."
+    - "`PlatformTransactionManager` is the low-level API: `getTransaction(definition)` returns a `TransactionStatus`, and you must call `commit(status)` or `rollback(status)` exactly once. `TransactionTemplate` is that same pattern with the exception handling written for you."
+  rules:
+    - "Every `getTransaction()` needs exactly one `commit()` or `rollback()`, including on errors; prefer `TransactionTemplate`, which guarantees it."
+    - "Exceptions caught inside the callback do not roll back: rethrow them or call `status.setRollbackOnly()`."
+    - "Do not change the settings of a shared template; create a separate configured instance."
+    - "JPA entities returned from the callback are detached afterwards: load lazy associations inside it."
+  takeaways:
+    - "Default to `@Transactional` on service methods; use a template when the boundary must be smaller than a method, change in a loop, or depend on runtime decisions."
+    - "Use a template to keep slow remote calls outside the transaction while staying in one method."
+    - "Use it in code without proxies: static helpers, objects created with `new`, or calls inside the same class."
+  note: "For reactive code (WebFlux, R2DBC) the equivalent is `TransactionalOperator`, with `transactional(mono)` or `execute(...)`; the transaction lives in the Reactor context instead of a thread."
+examples:
+  - title: TransactionTemplate basics
+    description: "`execute` returns a value, `executeWithoutResult` does not, and `setRollbackOnly()` rolls back without an exception."
+    code: basics
+  - title: What rolls back
+    description: Runtime exceptions roll back, checked exceptions must be wrapped, and a caught exception commits.
+    code: rollbackBehavior
+  - title: PlatformTransactionManager directly
+    description: The low-level begin / commit / rollback that the template is built on.
+    code: transactionManager
+  - title: One transaction per chunk
+    description: A loop that commits every 500 rows, so a bad chunk does not undo the others.
+    code: chunkedBatch
+pitfalls:
+  - title: Catching the exception inside the callback
+    why: "The callback returns normally, so the template commits whatever was written before the failure."
+    fix: "Rethrow the exception, or call `status.setRollbackOnly()` in the catch block."
+    code: rollbackBehavior
+  - title: Reconfiguring the shared TransactionTemplate
+    why: "Setters such as `setReadOnly` or `setPropagationBehavior` change the template for every bean using it, and races with other threads."
+    fix: "Declare one template bean per set of settings, or create a new `TransactionTemplate(transactionManager)` locally."
+    code: customSettings
+  - title: Using lazy JPA associations after the callback
+    why: "The `EntityManager` closes with the transaction (when open-in-view is off), so the returned entity is detached and lazy collections throw `LazyInitializationException`."
+    fix: "Map the entity to the result inside the callback, or fetch what you need with a fetch join or entity graph."
+    code: lazyLoading
+  - title: setRollbackOnly in a joined transaction
+    why: "A `REQUIRED` template inside an existing transaction shares it, so `setRollbackOnly()` dooms the outer transaction, whose commit then throws `UnexpectedRollbackException`."
+    fix: "Use a `REQUIRES_NEW` template for independent work, or return a result instead of marking rollback."
+    code: joinOuter
+useCases:
+  - title: Remote calls around a short transaction
+    scenario: Checkout calls a pricing service and a payment provider, and saves the order in between.
+    why: "Two small template blocks keep the database connection only for the writes, while the slow HTTP calls run outside, all in one readable method."
+    code: narrowScope
+  - title: Batch import with partial commits
+    scenario: Importing 100,000 rows where one invalid row should not undo everything.
+    why: "A transaction per chunk inside the loop releases locks and memory regularly; with `@Transactional` it would need a separate bean to avoid self-invocation."
+    code: chunkedBatch
+  - title: Work that must run only after commit
+    scenario: Publish an event or send an email once the order is really saved.
+    why: "`TransactionSynchronizationManager.registerSynchronization` adds an `afterCommit` hook to the current transaction, whether it was started by a template or by `@Transactional`."
+    code: afterCommit
+questions:
+  common:
+    - question: When would you use programmatic transactions instead of @Transactional?
+      answer:
+        - "When the boundary must be smaller than a method, for example to keep remote calls outside."
+        - "When the number of transactions is decided at runtime, such as one per chunk in a loop."
+        - "When there is no proxy: calls within the same class, or objects not managed by Spring."
+        - "Otherwise `@Transactional` is simpler and is the default choice."
+    - question: How does TransactionTemplate decide between commit and rollback?
+      answer:
+        - "A `RuntimeException` or `Error` from the callback rolls back and is rethrown."
+        - "A normal return commits, unless `status.setRollbackOnly()` was called."
+        - "Checked exceptions cannot leave the callback; wrapping them in an unchecked exception rolls back."
+      code: rollbackBehavior
+    - question: How do you roll back without throwing an exception?
+      answer:
+        - "Call `setRollbackOnly()` on the `TransactionStatus` passed to the callback."
+        - "The template then rolls back instead of committing when the callback returns."
+        - "If the transaction was joined, this also marks the outer transaction, which can then fail with `UnexpectedRollbackException`."
+      code: basics
+    - question: Does TransactionTemplate have the self-invocation problem?
+      answer:
+        - "No. Self-invocation breaks `@Transactional` because the transaction is started by a proxy that `this.method()` bypasses."
+        - "A template is an ordinary object called directly, so the transaction starts wherever `execute` runs."
+      code: chunkedBatch
+  deep:
+    - question: How is TransactionTemplate implemented on top of PlatformTransactionManager?
+      answer:
+        - "It calls `getTransaction(this)`: the template is itself a `TransactionDefinition`."
+        - "It runs the callback; on `RuntimeException` or `Error` it calls `rollback` and rethrows; on another `Throwable` it rolls back and throws `UndeclaredThrowableException`."
+        - "On normal return it calls `commit`, which rolls back instead if the status was marked rollback-only."
+      code: transactionManager
+    - question: What happens when a TransactionTemplate runs inside a @Transactional method?
+      answer:
+        - "With the default `REQUIRED` propagation it joins the outer transaction: same connection, same `EntityManager`, nothing committed when the callback returns."
+        - "An exception or `setRollbackOnly()` inside marks the whole transaction rollback-only."
+        - "With a `REQUIRES_NEW` template the outer transaction is suspended and the callback commits on its own."
+      code: joinOuter
+    - question: Why must commit() be outside the try block when using PlatformTransactionManager directly?
+      answer:
+        - "If `commit` fails, the transaction manager has already cleaned up the transaction (rolled back when possible)."
+        - "Calling `rollback` on the same status afterwards throws `IllegalTransactionStateException`, hiding the original error."
+        - "So the pattern is: try the work, roll back on exception, and commit after the try."
+      code: transactionManager
+    - question: How do you run code only after a programmatic transaction commits?
+      answer:
+        - "Simplest: put the code after `execute` returns, since at that point the template's own transaction has committed."
+        - "If the template might have joined an outer transaction, register a `TransactionSynchronization` with an `afterCommit` method, which runs only when the real commit succeeds."
+        - "`@TransactionalEventListener` is the declarative equivalent for application events."
+      code: afterCommit

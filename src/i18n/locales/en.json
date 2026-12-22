@@ -233,6 +233,21 @@
     },
     "leastConnections": {
       "label": "Least connections sending each request to the server with the fewest requests in flight"
+    },
+    "jpaLayers": {
+      "label": "One save() call passing through Spring Data, JPA, Hibernate and JDBC down to the database",
+      "springData": "Spring Data JPA",
+      "jpa": "JPA (Jakarta Persistence)",
+      "hibernate": "Hibernate",
+      "jdbc": "JDBC driver",
+      "context": "Persistence context",
+      "queue": "Action queue"
+    },
+    "dirtyChecking": {
+      "label": "A managed entity compared with its snapshot at flush, producing an UPDATE without save()",
+      "entity": "Managed entity",
+      "snapshot": "Snapshot",
+      "detached": "Detached"
     }
   },
   "content": {

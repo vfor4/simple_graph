@@ -1,7 +1,9 @@
 import type { TopicAnimation } from '../types'
 import { anomaliesAnimation } from './anomalies'
 import { casLoopAnimation } from './casLoop'
+import { dirtyCheckingAnimation } from './dirtyChecking'
 import { hashMapAnimation } from './hashMap'
+import { jpaLayersAnimation } from './jpaLayers'
 import { leakyBucketAnimation } from './leakyBucket'
 import { leastConnectionsAnimation } from './leastConnections'
 import { mvccAnimation } from './mvcc'
@@ -34,6 +36,7 @@ export const ANIMATIONS: Record<string, TopicAnimation | TopicAnimation[]> = {
   streams: streamsLazinessAnimation,
   thread: threadStatesAnimation,
   transactional: requiresNewAnimation,
+  'jpa-hibernate-spring-data': [jpaLayersAnimation, dirtyCheckingAnimation],
   'row-locking': skipLockedAnimation,
   'isolation-levels': anomaliesAnimation,
   'rate-limiting': [tokenBucketAnimation, leakyBucketAnimation, slidingWindowAnimation],
