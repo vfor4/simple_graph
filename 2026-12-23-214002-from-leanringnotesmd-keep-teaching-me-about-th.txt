@@ -1,0 +1,1213 @@
+
+❯ /clear
+
+❯ <ide_opened_file>The user opened the file
+  /home/vu/coding/pirate-cloud/LEARNING-NOTES.md in the IDE. This may or may
+  not be related to the current task.</ide_opened_file>
+
+❯ from LEANRING_NOTES.md. keep teaching me about the project
+
+  Listed 1 directory (ctrl+o to expand)
+
+● Next topic on the list: PerformAction in detail. Let me read the code.
+
+  Ran 3 shell commands (ctrl+o to expand)
+
+● Update(LEARNING-NOTES.md)
+  ⎿  Added 70 lines, removed 1 line
+      174 
+      175  ---
+      176 
+      177 +## 7. `PerformAction` and `ActionLog.runOnce` (idempotency)   
+      178 +                                                              
+      179 +### Why it exists                                             
+      180 +                                                              
+      181 +The client sends "hello", the network drops the **response**, 
+          +the client retries. Without                                   
+      182 +protection the server would add "hello" twice. So each request
+          + carries an `action_id` the client                            
+      183 +makes up (a UUID), and it reuses the **same** ID when it retri
+          +es. The server runs each ID once.                             
+      184 +                                                              
+      185 +### The flow (`ChatServiceImpl.performAction`)                
+      186 +                                                              
+      187 +```                                                           
+      188 +RequestValidator.validate   bad input → INVALID_ARGUMENT, neve
+          +r reaches the log                                             
+      189 +actionLog.runOnce(request, () -> execute(request))            
+      190 +onNext(response) + onCompleted()   (unary call: exactly one re
+          +sponse)                                                       
+      191 +any StatusRuntimeException → onError                          
+      192 +```                                                           
+      193 +                                                              
+      194 +`execute` only *schedules* the reply, so `accept_time` comes b
+          +ack at once.                                                  
+      195 +                                                              
+      196 +### `runOnce` step by step                                    
+      197 +                                                              
+      198 +```java                                                       
+      199 +Entry mine = new Entry(request, new CompletableFuture<>());   
+          +// an empty "box" for the answer                              
+      200 +Entry existing = entries.putIfAbsent(actionId, mine);         
+          +// atomic: exactly one caller gets null                       
+      201 +```                                                           
+      202 +                                                              
+      203 +| Who | `existing` | What happens |                           
+      204 +|---|---|---|                                                 
+      205 +| First caller | `null` | runs the command, puts the answer in
+          + the box: `complete(response)` |                              
+      206 +| Same ID, same request | the first entry | `existing.result()
+          +.join()`: waits for the box, returns the **same** response |  
+      207 +| Same ID, different request | the first entry | `ALREADY_EXIS
+          +TS` (the ID was reused for another command) |                 
+      208 +                                                              
+      209 +Two callers at the same moment:                               
+      210 +                                                              
+      211 +```                                                           
+      212 +Thread A: putIfAbsent → null      → execute() ...... → complet
+          +e(resp)                                                       
+      213 +Thread B: putIfAbsent → A's entry → join() waits .............
+          +.. → gets resp                                                
+      214 +```                                                           
+      215 +                                                              
+      216 +### When the command fails (NOT_FOUND, FAILED_PRECONDITION)   
+      217 +                                                              
+      218 +```java                                                       
+      219 +entries.remove(actionId, mine);        // 2-arg remove: only i
+          +f the map still holds MY entry                                
+      220 +mine.result().completeExceptionally(e); // waiters wake up and
+          + get the same error                                           
+      221 +throw e;                                                      
+      222 +```                                                           
+      223 +                                                              
+      224 +- The failure is **not remembered**, so the client can fix the
+          + problem and retry with the same ID                           
+      225 +  (test: `rejectedActionIdCanBeUsedAgain`).                   
+      226 +- `completeExceptionally` matters: without it, a thread waitin
+          +g in `join()` would hang forever.                             
+      227 +- `remove` comes **before** `completeExceptionally`: a waiter 
+          +who gets the error and retries at                             
+      228 +  once finds the map empty and starts fresh, instead of findin
+          +g the old failed entry.                                       
+      229 +- `join()` wraps the error in `CompletionException`; `e.getCau
+          +se()` unwraps it back to the gRPC                             
+      230 +  status.                                                     
+      231 +                                                              
+      232 +### Why not `computeIfAbsent(id, k -> execute())`?            
+      233 +                                                              
+      234 +`computeIfAbsent` holds a lock inside the map while the functi
+          +on runs. `execute` takes the                                  
+      235 +conversation's lock and could be slow, so other keys would be 
+          +blocked too, and exceptions would be                          
+      236 +awkward. With the future, the map is locked only for the tiny 
+          +`putIfAbsent`; the real work runs                             
+      237 +outside it.                                                   
+      238 +                                                              
+      239 +### Tests                                                     
+      240 +                                                              
+      241 +`duplicateActionIdRunsOnceAndReturnsOriginalResponse`, `concur
+          +rentDuplicatesRunOnce` (8 threads                             
+      242 +held by a `CountDownLatch`, released together), `alreadyExists
+          +`, `rejectedActionIdCanBeUsedAgain`.                          
+      243 +                                                              
+      244 +---                                                           
+      245 +                                                              
+      246  ## Next topics to study
+      247 
+      179 -- [ ] **`PerformAction` in detail.** How `ActionLog.runOnce` u
+          -ses `putIfAbsent` + `CompletableFuture`                       
+      248 +- [x] **`PerformAction` in detail.** How `ActionLog.runOnce` u
+          +ses `putIfAbsent` + `CompletableFuture`                       
+      249        so two identical requests arriving at the same moment ru
+           n only once.
+      250  - [ ] **`Conversation.subscribe`.** Why taking the snapshot an
+           d registering under one lock means
+      251        no event is lost or repeated.
+
+● Update(LEARNING-NOTES.md)
+  ⎿  Added 1 line, removed 1 line
+      1  # Learning notes: how this project works
+      2 
+      3  Personal study notes. Covered so far: the build, starting the se
+         rver, a request's trip through
+      4 -the server, and `StreamObserver`. The last section lists what to
+        - study next.                                                    
+      4 +the server, `StreamObserver`, and `PerformAction` idempotency. T
+        +he last section lists what to study next.                       
+      5 
+      6  ---
+      7 
+
+● The next unchecked topic on your list was PerformAction in detail, so that's
+  this lesson. I added it to your notes as section 7 and ticked it off in
+  LEARNING-NOTES.md.
+
+  The problem it solves
+
+  A client sends "hello" and the server adds it. Then the network drops the
+  response. The client can't tell whether the request arrived, so it sends it
+  again. Without protection, "hello" would appear twice.
+
+  The fix: the client makes up an action_id (a UUID) and uses the same ID when
+  it retries. The server promises to run each ID only once. "Running it twice
+  has the same effect as running it once" is called idempotency.
+
+  The code: ActionLog.java:25-53
+  (src/main/java/com/example/chat/server/ActionLog.java#L25-L53)
+
+  Think of a CompletableFuture as an empty box that someone will put the answer
+  into later:
+
+  Entry mine = new Entry(request, new CompletableFuture<>());   // my empty box
+  Entry existing = entries.putIfAbsent(actionId, mine);         // atomic
+
+  putIfAbsent is atomic, so even if 8 threads call it at the same moment,
+  exactly one gets null back. Each case:
+
+  ┌─────────────────┬───────────────┬───────────────────────────────────────┐
+  │     Caller      │   Gets back   │                 Does                  │
+  ├─────────────────┼───────────────┼───────────────────────────────────────┤
+  │ First           │ null          │ runs execute(), then puts the answer  │
+  │                 │               │ in the box with complete(response)    │
+  ├─────────────────┼───────────────┼───────────────────────────────────────┤
+  │ Repeat, same    │ the first     │ join(): waits for that box and        │
+  │ request         │ caller's      │ returns the same response             │
+  │                 │ entry         │                                       │
+  ├─────────────────┼───────────────┼───────────────────────────────────────┤
+  │ Same ID,        │ the first     │ ALREADY_EXISTS: the ID was reused for │
+  │ different       │ caller's      │  a different command                  │
+  │ request         │ entry         │                                       │
+  └─────────────────┴───────────────┴───────────────────────────────────────┘
+
+  Thread A: putIfAbsent → null      → execute() ...... → complete(resp)
+  Thread B: putIfAbsent → A's entry → join() waits ............... → gets resp
+
+  The tricky part: when the command fails
+
+  If execute() throws (for example FAILED_PRECONDITION because a reply is still
+  being written), it ends up at lines 47-51
+  (src/main/java/com/example/chat/server/ActionLog.java#L47-L51):
+
+  1. entries.remove(id, mine) forgets the failure, so the client can retry later
+     with the same ID. The two-argument remove only deletes the entry if it is
+     still my entry.
+  2. completeExceptionally(e) matters because any thread waiting in join() would
+     otherwise wait forever.
+  3. The order matters too. It removes first and completes second. A waiter that
+     gets the error and retries straight away then finds an empty map, not the
+     old failed entry.
+
+  Why not just use computeIfAbsent(id, k -> execute())?
+
+  computeIfAbsent keeps part of the map locked while your function runs.
+  execute() takes the conversation's lock and can be slow, so other action IDs
+  could get blocked behind it. With the future pattern, the map is locked only
+  for the instant of putIfAbsent, and the real work happens outside that lock.
+
+  See it proven in the tests
+
+  PerformActionTest.java:95
+  (src/test/java/com/example/chat/server/PerformActionTest.java#L95)
+  concurrentDuplicatesRunOnce starts 8 threads and holds them at a
+  CountDownLatch (go.await()). One countDown() releases them all at once. The
+  test then checks that all 8 responses are equal and that only 2 messages
+  exist: one user message and one reply.
+
+  Quiz (answers next time)
+
+  1. The catch only catches RuntimeException. What happens to threads waiting in
+     join() if execute() throws an Error, such as OutOfMemoryError?
+  2. RequestValidator.validate runs before runOnce. What would go wrong if an
+     invalid request were stored in the log first?
+  3. Entries are never removed after success. What would a real server need to
+     do about that?
+
+  The next topic on your list is Conversation.subscribe: why taking the snapshot
+  and registering the new subscriber under one lock means no event is lost or
+  sent twice. Say "next" when you're ready, or answer the quiz first.
+
+❯ <ide_opened_file>The user opened the file /home/vu/coding/pirate-cloud/src/ma
+  in/java/com/example/chat/server/Conversation.java in the IDE. This may or may
+  not be related to the current task.</ide_opened_file>
+
+❯ no no dont wuiz, just explain the chatServer to me,
+
+  Searched for 1 pattern, ran 1 shell command (ctrl+o to expand)
+
+● ChatServer.java (src/main/java/com/example/chat/server/ChatServer.java) is
+  only 36 lines. All it does is start the program. The chat logic itself lives
+  in other classes. Here's what it does, in order.
+
+  1. Read the settings (lines 12-14)
+
+  int port = Integer.getInteger("chat.port", 50051);
+  ServerConfig config = ServerConfig.defaults().withCheckpointInterval(
+      Duration.ofSeconds(Long.getLong("chat.checkpointSeconds", 15)));
+
+  - Integer.getInteger("chat.port", 50051) reads a JVM system property, the kind
+    you pass as -Dchat.port=6000. It does not read an environment variable or a
+    command-line argument. If the property isn't set, you get 50051.
+  - ServerConfig (src/main/java/com/example/chat/server/ServerConfig.java) is a
+    record, so it can't be changed once it's built. Its defaults are:
+
+  ┌──────────────────────────┬─────────┬─────────────────────────────────────┐
+  │         Setting          │ Default │               Meaning               │
+  ├──────────────────────────┼─────────┼─────────────────────────────────────┤
+  │ replyTickInterval        │ 100 ms  │ how often the fake assistant writes │
+  │                          │         │  more of its reply                  │
+  ├──────────────────────────┼─────────┼─────────────────────────────────────┤
+  │ wordsPerTick             │ 3       │ how many words it writes each time  │
+  ├──────────────────────────┼─────────┼─────────────────────────────────────┤
+  │ maxQueuedEventsPerClient │ 2000    │ how far behind a client can fall    │
+  │                          │         │ before it is disconnected           │
+  ├──────────────────────────┼─────────┼─────────────────────────────────────┤
+  │ historyLimit             │ 1000    │ how many past events are kept for   │
+  │                          │         │ clients that resume                 │
+  ├──────────────────────────┼─────────┼─────────────────────────────────────┤
+  │                          │         │ how long a stream can be quiet      │
+  │ checkpointInterval       │ 15 s    │ before the server sends a           │
+  │                          │         │ checkpoint                          │
+  └──────────────────────────┴─────────┴─────────────────────────────────────┘
+
+  - withCheckpointInterval(...) doesn't change the record. It returns a new
+    record with that one value replaced. Tests use the same trick, for example
+    withReplyTick(10s, 3) to make replies slow.
+  - The record's constructor checks that the queue limit is bigger than the
+    history limit. Otherwise a client that resumes from the oldest cursor would
+    get more events than its queue can hold. It would be cut off for being slow,
+    reconnect, and repeat that forever.
+
+  2. Create the service (line 15)
+
+  ChatServiceImpl service = new ChatServiceImpl(config);
+
+  This builds all the server's state. Look at ChatServiceImpl.java:20-36
+  (src/main/java/com/example/chat/server/ChatServiceImpl.java#L20-L36):
+
+  - extends ChatServiceGrpc.ChatServiceImplBase means the class fills in the
+    methods that gRPC generated from your .proto file.
+  - The "demo" conversation is created here, and it is the only one.
+  - Two thread pools are created:
+    - reply-writer-* (2 threads, scheduled): run the reply ticks and the
+      checkpoint timers.
+    - stream-writer-* (4 threads): push events to clients. Writes never block,
+      so 4 threads are enough for any number of clients.
+    - Both are daemon threads, which never keep the JVM running by themselves.
+  - ActionLog stops a repeated action_id from running twice.
+  - serverInstance is a random UUID that changes on every start. It goes into
+    every cursor, so a cursor from an earlier run is recognized as expired.
+
+  3. Build and start the gRPC server (lines 17-21)
+
+  Server server = Grpc.newServerBuilderForPort(port,
+  InsecureServerCredentials.create())
+      .addService(service)
+      .addService(ProtoReflectionServiceV1.newInstance())
+      .build()
+      .start();
+
+  - InsecureServerCredentials means plain HTTP/2 with no TLS. That's fine on
+    your own machine. A real server would use TLS.
+  - .addService(service) sends incoming chat.v1.ChatService/PerformAction and
+    /StreamTimeline calls to your class.
+  - ProtoReflectionServiceV1 lets tools like grpcurl ask the server "what
+    methods do you have?". Without it, grpcurl would need the .proto file.
+  - .start() opens the port. Underneath, gRPC uses Netty, which accepts
+    connections on its own threads. From this point those threads handle
+    requests, not main.
+
+  4. Print the startup message (line 22)
+
+  It prints "Chat server listening on port 50051, checkpoint every 15 s of
+  quiet".
+
+  5. Shutdown hook (lines 25-33)
+
+  Runtime.getRuntime().addShutdownHook(new Thread(() -> { ... }));
+
+  This registers a thread the JVM runs when the program is asked to stop, for
+  example by Ctrl+C. It shuts down gently, in three steps:
+
+  1. server.shutdown(): stop accepting new calls. Calls already running carry
+     on.
+  2. awaitTermination(5, SECONDS): give those calls up to 5 seconds to finish.
+     Open StreamTimeline streams never finish by themselves, so this usually
+     waits the full 5 seconds.
+  3. service.close(): shutdownNow() on both thread pools, which stops the reply
+     ticks and the event writers.
+
+  The catch (InterruptedException) block just puts the interrupt flag back.
+  That's the standard polite way to handle that exception.
+
+  6. Keep main alive (line 34)
+
+  server.awaitTermination();
+
+  Without this line, main would return straight after printing. Netty's threads
+  would probably keep the JVM alive anyway, but this line makes the intent
+  explicit: main waits until the server has fully stopped.
+
+  The big picture
+
+  main thread:   read settings → create service → start server → print → wait
+  Netty threads: accept connections, call performAction / streamTimeline
+  reply-writer:  reply ticks every 100 ms, checkpoint timers
+  stream-writer: send events to each client
+  Ctrl+C:        shutdown hook → stop new calls → wait 5 s → stop pools → main
+  wakes up and exits
+
+  So ChatServer only wires things together and starts them. Everything
+  interesting happens in ChatServiceImpl and the classes it owns. To try the
+  settings yourself:
+
+  ./mvnw compile exec:java -Dchat.port=6000 -Dchat.checkpointSeconds=5
+
+❯ so grpc support stream?
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Yes, streaming is built into gRPC. You turn it on in the .proto file by
+  putting the word stream in front of a type. This project uses it in
+  chat_service.proto:55 (src/main/proto/chat/v1/chat_service.proto#L55):
+
+  rpc PerformAction(PerformActionRequest) returns (PerformActionResponse);
+     // no stream
+  rpc StreamTimeline(StreamTimelineRequest) returns (stream
+  StreamTimelineResponse); // stream
+
+  The 4 kinds of gRPC call
+
+  Each side of a call either sends one message or a stream of them, which gives
+  four combinations:
+
+  ┌───────────────┬─────────────────┬─────────────────────┬────────────────┐
+  │     Kind      │  In the proto   │       Example       │    In this     │
+  │               │                 │                     │    project     │
+  ├───────────────┼─────────────────┼─────────────────────┼────────────────┤
+  │ Unary         │ rpc A(Req)      │ like a normal HTTP  │ PerformAction  │
+  │               │ returns (Resp)  │ request             │                │
+  ├───────────────┼─────────────────┼─────────────────────┼────────────────┤
+  │ Server        │ returns (stream │ 1 request, many     │ StreamTimeline │
+  │ streaming     │  Resp)          │ responses           │                │
+  ├───────────────┼─────────────────┼─────────────────────┼────────────────┤
+  │ Client        │ rpc A(stream    │ upload many chunks, │                │
+  │ streaming     │ Req) returns    │  get 1 answer       │ not used       │
+  │               │ (Resp)          │                     │                │
+  ├───────────────┼─────────────────┼─────────────────────┼────────────────┤
+  │               │ rpc A(stream    │ both sides send     │                │
+  │ Bidirectional │ Req) returns    │ whenever they like  │ not used       │
+  │               │ (stream Resp)   │ (a live chat        │                │
+  │               │                 │ socket)             │                │
+  └───────────────┴─────────────────┴─────────────────────┴────────────────┘
+
+  How it works underneath
+
+  gRPC runs on HTTP/2. One gRPC call is one HTTP/2 stream: a lane inside a TCP
+  connection that can stay open for a long time. Each message is sent as a small
+  length-prefixed frame on that lane. The call ends when the server sends a
+  final status (OK, UNAVAILABLE, and so on).
+
+  Many calls can share one connection at the same time. So a client can hold
+  StreamTimeline open and still send PerformAction calls over the same
+  connection.
+
+  How streaming shows up in the Java code
+
+  The method signature is the same for both kinds of call. Only the number of
+  onNext calls is different:
+
+  // Unary: exactly one onNext, then onCompleted
+  responseObserver.onNext(response);
+  responseObserver.onCompleted();
+
+  // Server streaming: onNext as many times as you want, for as long as you want
+  observer.onNext(snapshot);
+  observer.onNext(textAppend);   // 100 ms later
+  observer.onNext(textAppend);   // 100 ms later...
+  // onCompleted / onError only when the stream should end
+
+  That's why streamTimeline can return straight away while the call stays open.
+  The Subscriber keeps the observer and keeps calling onNext whenever a new
+  event happens.
+
+  Why this project mixes the two
+
+  - Commands (send a message, stop, retry) use unary calls. You get one clear
+    answer: "accepted" or an error code.
+  - Updates (the reply appearing 3 words at a time, other clients' messages)
+    come on a single server stream. The server pushes them as they happen, so
+    the client never has to ask "anything new?" over and over.
+
+  This design is sometimes called "commands in, events out". The project doesn't
+  use bidirectional streaming, because keeping commands and events apart makes
+  retries (action_id) and resuming (cursors) much simpler.
+
+  One limitation for the planned web client
+
+  Browsers can't use raw gRPC because they don't give JavaScript control over
+  HTTP/2 frames. That's why your notes plan a proxy (Envoy, using gRPC-Web) or
+  Connect-ES for the React client. Browsers can still receive server streaming
+  that way, but bidirectional streaming isn't supported, which is one more
+  reason this design fits.
+
+❯ so rpc is just a semantic, and grpc is implemenation
+
+● Yes, that's basically right. I'd just call RPC an idea (or style) rather than
+  "a semantic".
+
+  RPC = the idea
+
+  Remote Procedure Call means calling a function that runs on another machine as
+  if it were a local function:
+
+  // Looks like an ordinary method call...
+  PerformActionResponse r = stub.performAction(request);
+  // ...but it actually crosses the network to the server.
+
+  The idea is from the 1970s-80s. It says nothing about the wire format, the
+  transport or the language.
+
+  gRPC = one implementation of the idea
+
+  gRPC is Google's framework, and it makes specific choices for everything the
+  idea leaves open:
+
+  ┌───────────────────────────────┬──────────────────────────────────────────┐
+  │           Question            │              gRPC's answer               │
+  ├───────────────────────────────┼──────────────────────────────────────────┤
+  │ How do you describe the API?  │ a .proto file (Protocol Buffers)         │
+  ├───────────────────────────────┼──────────────────────────────────────────┤
+  │ How are messages encoded?     │ protobuf binary                          │
+  ├───────────────────────────────┼──────────────────────────────────────────┤
+  │ What carries them?            │ HTTP/2                                   │
+  ├───────────────────────────────┼──────────────────────────────────────────┤
+  │ How do errors work?           │ status codes (NOT_FOUND, UNAVAILABLE, …) │
+  ├───────────────────────────────┼──────────────────────────────────────────┤
+  │ How do you call it from code? │ generated stubs (ChatServiceGrpc)        │
+  ├───────────────────────────────┼──────────────────────────────────────────┤
+  │ Streaming?                    │ yes, the 4 call kinds                    │
+  └───────────────────────────────┴──────────────────────────────────────────┘
+
+  Other implementations of the same idea
+
+  - JSON-RPC: JSON messages, usually over HTTP
+  - Java RMI: Java-only, an old built-in Java feature
+  - Apache Thrift: Facebook's version, very similar to gRPC
+  - SOAP: XML, from the 2000s
+  - Connect: wire-compatible with gRPC and also works in browsers (the one in
+    your web-client plans)
+  - tRPC: TypeScript-only
+
+  The rpc keyword in your proto
+
+  rpc StreamTimeline(StreamTimelineRequest) returns (stream
+  StreamTimelineResponse);
+
+  Strictly, this rpc keyword belongs to protobuf's language for describing
+  services, not to gRPC. Protobuf only describes the methods. The gRPC plugin
+  (protoc-gen-grpc-java) then turns that description into real network code.
+  That's why the build runs two generators: protoc creates the message classes,
+  and the gRPC plugin creates ChatServiceGrpc.
+
+  So the layers in this project are:
+
+  RPC (the idea)
+   └─ protobuf (describes the messages + services)
+       └─ gRPC (sends them over HTTP/2)
+           └─ your ChatServiceImpl (the actual logic)
+
+❯ so i basically i can use json with grpc?
+
+● Technically yes, but in practice almost nobody does it that way. Two things
+  are true at once.
+
+  1. In theory: gRPC doesn't care how messages are encoded
+
+  gRPC just moves bytes over HTTP/2, and the encoding is pluggable. In
+  grpc-java, encoding is handled by a Marshaller, and you can write one that
+  uses JSON (Gson, Jackson, protobuf's JsonFormat). grpc-java's own example
+  programs include a JSON one (HelloJsonServer/HelloJsonClient). The request
+  then carries content-type: application/grpc+json instead of
+  application/grpc+proto.
+
+  The catch is that you lose what makes gRPC pleasant. The generated
+  ChatServiceGrpc stubs assume protobuf, and most clients in other languages
+  expect protobuf too. So you'd be hand-wiring things to get a bigger, slower
+  format.
+
+  2. In practice: you get JSON at the edges, and protobuf stays on the wire
+
+  You've already seen this with grpcurl in your README:
+
+  grpcurl -d '{"conversation_id":"demo"}' localhost:50051
+  chat.v1.ChatService/StreamTimeline
+
+  You type JSON and you see JSON, but grpcurl converts it to protobuf binary
+  before sending, and converts the responses back. It learns the message shapes
+  through ProtoReflectionServiceV1, which is the reason ChatServer registers
+  that service.
+
+  This works because protobuf has an official JSON mapping. Every proto message
+  has a standard JSON form (conversation_id ↔ "conversationId", Timestamp ↔
+  "2026-12-23T10:00:00Z", and so on). In Java it's one line:
+
+  String json = JsonFormat.printer().print(response);
+
+  When you actually want JSON on the wire
+
+  ┌──────────────────────┬──────────────────────────────────────────────────┐
+  │        Option        │                   What it does                   │
+  ├──────────────────────┼──────────────────────────────────────────────────┤
+  │ Connect (planned for │ the same .proto; the client can send real JSON   │
+  │  your web client)    │ (application/json), so you can even call it with │
+  │                      │  plain curl                                      │
+  ├──────────────────────┼──────────────────────────────────────────────────┤
+  │ grpc-gateway / Envoy │ a proxy that turns REST + JSON into gRPC +       │
+  │  transcoding         │ protobuf                                         │
+  ├──────────────────────┼──────────────────────────────────────────────────┤
+  │ Custom JSON          │ real gRPC carrying JSON (rare)                   │
+  │ marshaller           │                                                  │
+  └──────────────────────┴──────────────────────────────────────────────────┘
+
+  Summary
+
+  Keep protobuf on the wire between your services, because it is small, fast and
+  typed. Use JSON where people or browsers touch the API: debugging with
+  grpcurl, or a web client through Connect. The .proto file stays the single
+  source of truth for both.
+
+❯ what we call protobuf in the correct term of technical?
+
+● The official name is Protocol Buffers, and "protobuf" is the everyday short
+  form. In technical terms it is a schema-based binary serialization format.
+
+  It's really three things that together go by one name.
+
+  1. An IDL, the .proto language
+
+  IDL stands for Interface Definition Language: a language for describing data
+  and APIs, separate from any programming language.
+
+  message PerformActionResponse {
+    google.protobuf.Timestamp accept_time = 1;
+  }
+
+  People also call it a schema language, and the .proto file is the schema.
+
+  2. A wire format, the binary encoding
+
+  This is the rule for turning a message into bytes. Each field is written as
+  field number + type + value, which is why the = 1 in the schema matters: the
+  field number goes on the wire, not the field name.
+
+  Turning an object into bytes is serialization (or encoding, or marshalling).
+  Turning bytes back into an object is deserialization (decoding,
+  unmarshalling).
+
+  3. A compiler and code generator, protoc
+
+  protoc reads the schema and generates code (Java classes, here Message,
+  PerformActionRequest, …).
+
+  How it compares
+
+  ┌─────────────────────┬─────────────────────────────────────┬────────────┐
+  │       Format        │               Schema?               │ Binary or  │
+  │                     │                                     │    text    │
+  ├─────────────────────┼─────────────────────────────────────┼────────────┤
+  │ Protocol Buffers    │ yes (required)                      │ binary     │
+  ├─────────────────────┼─────────────────────────────────────┼────────────┤
+  │ Apache Avro         │ yes                                 │ binary     │
+  ├─────────────────────┼─────────────────────────────────────┼────────────┤
+  │ Apache Thrift       │ yes (and also includes RPC)         │ binary     │
+  ├─────────────────────┼─────────────────────────────────────┼────────────┤
+  │ FlatBuffers / Cap'n │ yes, readable without decoding      │ binary     │
+  │  Proto              │ first ("zero-copy")                 │            │
+  ├─────────────────────┼─────────────────────────────────────┼────────────┤
+  │ MessagePack, CBOR   │ no                                  │ binary     │
+  ├─────────────────────┼─────────────────────────────────────┼────────────┤
+  │ JSON                │ no (optional JSON Schema)           │ text       │
+  ├─────────────────────┼─────────────────────────────────────┼────────────┤
+  │ XML                 │ optional (XSD)                      │ text       │
+  └─────────────────────┴─────────────────────────────────────┴────────────┘
+
+  A sentence you could use in a doc or an interview
+
+  ▎ "The API is defined in Protocol Buffers, a language-neutral, schema-based
+  ▎ binary serialization format. The .proto IDL is compiled with protoc into
+  ▎ Java classes, and gRPC uses it as the message encoding over HTTP/2."
+
+❯ ok,
+  So rpc using( json or protobuf), restapi using (json or protobuf). am i right
+
+● Yes. Both are API styles, and the data format is a separate choice. You can
+  mix them freely:
+
+  ┌──────┬─────────────────────┬────────────────────────────────────────────┐
+  │      │        JSON         │                  Protobuf                  │
+  ├──────┼─────────────────────┼────────────────────────────────────────────┤
+  │ RPC  │ JSON-RPC, Connect   │ gRPC (the usual choice)                    │
+  │      │ (JSON mode)         │                                            │
+  ├──────┼─────────────────────┼────────────────────────────────────────────┤
+  │ REST │ the usual choice    │ possible (Content-Type:                    │
+  │      │                     │ application/x-protobuf), but rare          │
+  └──────┴─────────────────────┴────────────────────────────────────────────┘
+
+  (XML works for both as well: SOAP is XML RPC, and older REST APIs used XML.)
+
+  The real difference is the style, not the format
+
+  RPC is organized around actions (verbs). You call a named function:
+
+  PerformAction({ send_message: { text: "hello" } })
+  StreamTimeline({ conversation_id: "demo" })
+
+  REST is organized around resources (nouns), and you act on them with the HTTP
+  methods:
+
+  POST   /conversations/demo/messages         { "text": "hello" }
+  GET    /conversations/demo/messages
+  POST   /conversations/demo/replies/r1/stop
+
+  ┌───────────┬───────────────────────────────┬─────────────────────────────┐
+  │           │              RPC              │            REST             │
+  ├───────────┼───────────────────────────────┼─────────────────────────────┤
+  │ You think │ functions                     │ resources +                 │
+  │  in       │                               │ GET/POST/PUT/DELETE         │
+  ├───────────┼───────────────────────────────┼─────────────────────────────┤
+  │           │ the RPC's own status codes    │ HTTP status codes (404,     │
+  │ Errors    │ (NOT_FOUND,                   │ 409)                        │
+  │           │ FAILED_PRECONDITION)          │                             │
+  ├───────────┼───────────────────────────────┼─────────────────────────────┤
+  │ Contract  │ usually a schema file         │ often OpenAPI (optional)    │
+  │           │ (.proto)                      │                             │
+  ├───────────┼───────────────────────────────┼─────────────────────────────┤
+  │ Caching   │ hard                          │ easy for GET (browsers and  │
+  │           │                               │ CDNs understand it)         │
+  ├───────────┼───────────────────────────────┼─────────────────────────────┤
+  │           │                               │ not really part of REST;    │
+  │ Streaming │ built into gRPC               │ people add SSE or           │
+  │           │                               │ WebSockets                  │
+  └───────────┴───────────────────────────────┴─────────────────────────────┘
+
+  In this project
+
+  PerformAction is very much the RPC style. One function takes a command
+  (send_message / stop_reply / retry_reply) instead of having a separate URL for
+  each resource. Add the built-in streaming, and that's why gRPC was a natural
+  fit here.
+
+❯ why asking me for feedbacks a lot bro
+
+● I don't think that's me. Apart from the quiz you turned down, my replies
+  haven't asked you anything.
+
+  What you're probably seeing is the Claude Code feedback survey, the small "How
+  is Claude doing?" prompt with a rating. The app shows it by itself from time
+  to time, and I can't see it, send it or stop it. You can just ignore it or
+  close it.
+
+  If you want it gone for good, Claude Code has a setting to turn the survey
+  off. I don't remember the exact name and don't want to guess, but I can look
+  it up and set it for you.
+
+  If you meant my endings like "say next when you're ready", I'll stop adding
+  those and just answer.
+
+❯ ah no it is Claude Code feedback survey. it is okay, just leave it
+
+● No problem, I'll leave it as it is.
+
+❯ but what is the reason for RPC to born?
+
+● RPC was invented to make network programming feel like ordinary programming.
+
+  The problem before RPC
+
+  In the 1970s, computers were being connected into networks. To make one
+  machine do work for another, a programmer had to handle every step by hand:
+
+  1. open a socket to the other machine
+  2. invent a byte format for the request
+  3. write code to pack the data into bytes
+  4. send the bytes, handle partial sends
+  5. on the other side: read bytes, unpack, work out what was asked
+  6. do the work, pack the result, send it back
+  7. the caller waits, reads, unpacks, handles timeouts...
+
+  Every program redid all of this, slightly differently and with its own bugs.
+  The actual logic was buried under networking code.
+
+  The idea
+
+  Programmers already knew one simple model really well, the procedure call:
+
+  result = add(2, 3)
+
+  So the question was: why not make a remote call look exactly like that, and
+  let a tool generate all the packing and sending?
+
+  That idea was written up properly in 1984 by Andrew Birrell and Bruce Nelson
+  at Xerox PARC, in the paper "Implementing Remote Procedure Calls". Their
+  design is still the shape of gRPC today:
+
+  your code → client stub → [pack → network → unpack] → server stub → real
+  function
+
+  - Stubs are generated code that look like local functions. In this project
+    that's ChatServiceGrpc.
+  - Marshalling is automatic, which today is protobuf's job.
+  - An interface definition describes the functions, which today is the .proto
+    file.
+
+  How it evolved
+
+  ┌──────────┬─────────────────────┬────────────────────────────────────────┐
+  │   Era    │       System        │                 Notes                  │
+  ├──────────┼─────────────────────┼────────────────────────────────────────┤
+  │ 1984     │ Xerox PARC RPC      │ the original paper                     │
+  ├──────────┼─────────────────────┼────────────────────────────────────────┤
+  │ late     │ Sun RPC (ONC RPC)   │ used to build NFS, the network file    │
+  │ 1980s    │                     │ system                                 │
+  ├──────────┼─────────────────────┼────────────────────────────────────────┤
+  │ 1990s    │ DCE RPC, CORBA,     │ object-oriented versions; became       │
+  │          │ Java RMI            │ complex                                │
+  ├──────────┼─────────────────────┼────────────────────────────────────────┤
+  │ 2000s    │ SOAP / XML-RPC      │ RPC over HTTP with XML; heavy          │
+  ├──────────┼─────────────────────┼────────────────────────────────────────┤
+  │ 2000s    │ REST becomes        │ partly a reaction against SOAP's       │
+  │          │ popular             │ complexity                             │
+  ├──────────┼─────────────────────┼────────────────────────────────────────┤
+  │ 2007     │ Apache Thrift       │                                        │
+  │          │ (Facebook)          │                                        │
+  ├──────────┼─────────────────────┼────────────────────────────────────────┤
+  │ 2015     │ gRPC                │ open-source version of Google's        │
+  │          │                     │ internal "Stubby"                      │
+  └──────────┴─────────────────────┴────────────────────────────────────────┘
+
+  The lesson people learned: a remote call isn't really local
+
+  Making a remote call look local also hides how differently it can fail. A
+  local add(2, 3) never times out, never runs twice, and never half-succeeds. A
+  remote call can do all three. (This lesson is known as the "fallacies of
+  distributed computing".)
+
+  That's why modern RPC systems like gRPC stopped pretending, and why your
+  project has things a local function never needs:
+
+  - Status codes (UNAVAILABLE, DEADLINE_EXCEEDED), because the network can fail.
+  - action_id, because a retry might run the command twice.
+  - Cursors and reconnecting, because a stream can drop halfway.
+
+  So RPC was born to hide the networking boilerplate, and its later history is
+  mostly about learning which parts of the network you shouldn't hide.
+
+❯ so first rcp goes along with json, then they comes with protobuf?
+
+● No, it's almost the other way round. JSON came quite late. The first RPC
+  systems used binary formats, and protobuf is a return to that.
+
+  Timeline of formats
+
+  ┌────────────┬─────────────────┬──────────────────────────────────────────┐
+  │   Years    │     Format      │                 Used by                  │
+  ├────────────┼─────────────────┼──────────────────────────────────────────┤
+  │ 1981-84    │ Courier         │ Xerox RPC                                │
+  │            │ (binary)        │                                          │
+  ├────────────┼─────────────────┼──────────────────────────────────────────┤
+  │ 1987       │ XDR (binary)    │ Sun RPC / NFS                            │
+  ├────────────┼─────────────────┼──────────────────────────────────────────┤
+  │ early      │ NDR / CDR       │ DCE RPC, CORBA                           │
+  │ 1990s      │ (binary)        │                                          │
+  ├────────────┼─────────────────┼──────────────────────────────────────────┤
+  │ 1998       │ XML (text)      │ XML-RPC, then SOAP                       │
+  ├────────────┼─────────────────┼──────────────────────────────────────────┤
+  │ ~2001      │ JSON (text)     │ specified by Douglas Crockford           │
+  ├────────────┼─────────────────┼──────────────────────────────────────────┤
+  │ 2001 /     │ Protobuf        │ used inside Google from 2001,            │
+  │ 2008       │ (binary)        │ open-sourced in 2008                     │
+  ├────────────┼─────────────────┼──────────────────────────────────────────┤
+  │ 2005       │ JSON (text)     │ JSON-RPC                                 │
+  ├────────────┼─────────────────┼──────────────────────────────────────────┤
+  │ 2015       │ Protobuf        │ gRPC                                     │
+  └────────────┴─────────────────┴──────────────────────────────────────────┘
+
+  So the path was binary → text (XML, then JSON) → binary again.
+
+  Why it swung back and forth
+
+  Binary first (1980s). Computers and networks were slow, so every byte
+  mattered. XDR was already a schema-based binary format, like an early
+  protobuf.
+
+  Then text (late 1990s-2000s). The web took over. Text formats went through
+  HTTP and firewalls easily, people could read them while debugging, and
+  browsers understood them. XML came first but was very wordy. JSON replaced it
+  because it was simpler and maps directly onto JavaScript objects.
+
+  Back to binary (2008 onward). Companies like Google were sending billions of
+  messages between their own servers. At that scale, JSON's costs add up:
+
+  - the field names travel inside every message ("conversation_id" again and
+    again)
+  - turning text into numbers is slow
+  - there's no schema, so mistakes only show up at runtime
+
+  Protobuf fixed all three: field numbers instead of names, fast binary parsing,
+  and a schema that generates typed code.
+
+  Today's usual split
+
+  - Between your own services: binary (protobuf over gRPC), for speed and
+    safety.
+  - For browsers and public APIs: JSON, because it's easy to read and works
+    everywhere.
+
+  That's exactly the split in your project: gRPC with protobuf for the server,
+  and JSON at the edges (grpcurl, and later Connect for the web client).
+
+❯ okayyy, so rpc was born to help reduce the repeated of reading or writing
+  bytes.
+  but later json come to help improve readable from browswer
+
+● Yes, that's the right picture. Two small corrections:
+
+  1. RPC got rid of the repeated byte work and made a remote call look like a
+  normal function call. The generated stubs do the packing and sending, so your
+  code just calls stub.performAction(request).
+
+  2. JSON wasn't invented for RPC. It came from the web. Around 2005, web pages
+  began fetching data in the background (AJAX), and JSON won because:
+
+  - browsers already understood it: it's literally JavaScript object syntax
+  - people can read it when debugging
+  - it's simpler than XML, which was the alternative
+
+  After that, JSON spread everywhere, mostly in REST APIs. RPC systems like
+  JSON-RPC used it as well.
+
+  The whole history in one line:
+
+  ▎ RPC: stop writing byte-handling code by hand → JSON: a simple, readable
+  ▎ format the web understands → protobuf: binary again, for speed and a schema
+  ▎ between servers.
+
+❯ ah so protobuf is just about how we structure the binary data
+● Yes, mostly. The wire format is the core of protobuf: a rule for laying out
+  data as bytes. But two other things come with it, and they're half its value:
+
+  1. The schema (.proto) describes what the data looks like.
+  2. The generated code gives you typed classes like PerformActionRequest, so
+     you never touch the bytes yourself.
+
+  What "how the binary is structured" means in practice
+
+  Take a message with one field:
+
+  message Hello {
+    string text = 1;
+  }
+
+  { text: "hi" } becomes just 4 bytes:
+
+  0a  02  68 69
+  │   │   └─┴── "h" "i"
+  │   └──────── length = 2
+  └──────────── field number 1 + type "length-delimited"  (1 << 3 | 2 = 0x0a)
+
+  The same data as JSON, {"text":"hi"}, is 13 bytes, because the field name
+  "text" travels inside every message.
+
+  In protobuf, only the field number (= 1) is sent. The receiver looks up "field
+  1 = text" in its own copy of the schema. That's why both sides need the
+  .proto, and why grpcurl needs reflection to learn it.
+
+  That's also where an important rule comes from: never change a field's number
+  once the API is in use. Old clients would read the data as the wrong field.
+
+❯ so both rpc and restapi over http, so both have to support stream or unary
+  ,,, etc>
+
+● Not quite. Running over HTTP means streaming is possible, but each style
+  decides for itself whether it uses it. There's also a smaller correction
+  first.
+
+  Correction: RPC doesn't have to run over HTTP
+
+  - gRPC uses HTTP/2.
+  - Sun RPC used raw TCP or UDP.
+  - Thrift usually uses raw TCP.
+
+  REST, on the other hand, is defined on top of HTTP.
+
+  What HTTP itself can do
+
+  ┌──────────┬─────────────────┬────────────────────────────────────────────┐
+  │          │ Unary (request  │                 Streaming                  │
+  │          │   → response)   │                                            │
+  ├──────────┼─────────────────┼────────────────────────────────────────────┤
+  │          │                 │ the server can keep sending one long       │
+  │ HTTP/1.1 │ yes             │ response (chunked transfer); one call per  │
+  │          │                 │ connection at a time                       │
+  ├──────────┼─────────────────┼────────────────────────────────────────────┤
+  │ HTTP/2   │ yes             │ proper streams, in both directions, many   │
+  │          │                 │ calls sharing one connection               │
+  └──────────┴─────────────────┴────────────────────────────────────────────┘
+
+  So HTTP gives everyone the ability to stream.
+
+  What each style uses
+
+  gRPC defines all 4 call kinds (unary, server streaming, client streaming,
+  bidirectional) on top of HTTP/2 streams. Streaming is part of the protocol.
+
+  REST is request → response only. Streaming isn't part of the REST style. When
+  a REST API needs live updates, it adds a separate technology next to it:
+
+  ┌───────────────────┬─────────────────┬───────────────────────────────────┐
+  │    Technology     │    Direction    │              Example              │
+  ├───────────────────┼─────────────────┼───────────────────────────────────┤
+  │ SSE (Server-Sent  │ server → client │ live notifications, AI chat       │
+  │ Events)           │                 │ replies appearing word by word    │
+  ├───────────────────┼─────────────────┼───────────────────────────────────┤
+  │ WebSocket         │ both ways       │ chat apps, games                  │
+  ├───────────────────┼─────────────────┼───────────────────────────────────┤
+  │ Long polling      │ fakes a push by │ older apps                        │
+  │                   │  waiting        │                                   │
+  └───────────────────┴─────────────────┴───────────────────────────────────┘
+
+  Example: the same chat feature in each style
+
+  gRPC (this project):
+    PerformAction            → unary
+    StreamTimeline           → server stream (built in)
+
+  REST version:
+    POST /conversations/demo/messages     → normal request
+    GET  /conversations/demo/events       → SSE stream (added separately)
+
+  So with gRPC, streaming is a built-in feature. With REST, it's something you
+  add next to the API.
+
+❯ but if Rest want we still able to use it on top of TCP, right?
+
+● Yes, but in practice it already does, because HTTP itself runs on top of TCP:
+
+  REST
+   └─ HTTP/1.1 or HTTP/2
+       └─ TCP
+           └─ IP
+
+  (HTTP/3 is the exception: it runs on QUIC, which is built on UDP.)
+
+  Could REST skip HTTP and use TCP directly?
+
+  In theory, yes. REST is an architectural style (Roy Fielding, 2000). Its rules
+  are about resources, standard operations, statelessness and caching. Fielding
+  didn't strictly tie it to HTTP.
+
+  In practice, no, because REST borrows everything from HTTP:
+
+  - URLs → identify resources (/conversations/demo)
+  - methods → operations (GET, POST, DELETE)
+  - status codes → results (404, 409)
+  - headers → caching, content type
+
+  On raw TCP you'd have to invent all of that again, and you'd basically end up
+  rebuilding HTTP.
+
+  A real example of REST without HTTP
+
+  CoAP (Constrained Application Protocol) is "REST for tiny IoT devices". It has
+  GET/POST/PUT/DELETE, URLs and response codes, but it runs on UDP, because
+  HTTP + TCP is too heavy for a small sensor.
+
+  Summary
+
+  ┌──────┬────────────────────────────────────────────────────────────┐
+  │      │                       Tied to HTTP?                        │
+  ├──────┼────────────────────────────────────────────────────────────┤
+  │ RPC  │ no: gRPC uses HTTP/2, Thrift and Sun RPC use raw TCP       │
+  ├──────┼────────────────────────────────────────────────────────────┤
+  │ REST │ in theory no, in practice yes (CoAP is the rare exception) │
+  └──────┴────────────────────────────────────────────────────────────┘
+
+❯ so http is just the format of request on top of tcp
+
+● Yes, for HTTP/1.1 that's basically right. HTTP is an agreed message format,
+  plus rules for what the messages mean, and it all travels over a TCP
+  connection.
+
+  You can see it yourself
+
+  An HTTP/1.1 request is just text sent down the TCP connection:
+
+  POST /conversations/demo/messages HTTP/1.1
+  Host: localhost:8080
+  Content-Type: application/json
+  Content-Length: 16
+
+  {"text":"hello"}
+
+  And the response comes back the same way:
+
+  HTTP/1.1 201 Created
+  Content-Type: application/json
+
+  {"id":"m1"}
+
+  You could even type this by hand with nc localhost 8080 (netcat opens a raw
+  TCP connection), and the server would answer.
+
+  What HTTP adds on top of TCP
+
+  | TCP gives you | HTTP adds |
+  |---|---|
+  | a reliable pipe of bytes, in order | where one message starts and ends |
+  | no idea what the bytes mean | methods (GET, POST…), URLs, status codes (200,
+  404…) || | headers: content type, caching, cookies, auth |
+  | | rules: GET is safe to repeat, POST may not be |
+
+  One correction for HTTP/2
+
+  HTTP/2 (which gRPC uses) keeps the same meaning: methods, paths, headers,
+  status. But the format becomes binary frames instead of text. That change is
+  what lets many streams share one TCP connection:
+
+  TCP connection
+   ├─ stream 1: PerformAction call     (frames interleaved)
+   ├─ stream 3: StreamTimeline call
+   └─ stream 5: another PerformAction
+
+  So HTTP is a format plus meaning on top of TCP. HTTP/1.1 writes it as text,
+  HTTP/2 writes it as binary frames, and the meaning is the same in both.
+
+❯ so tcp is the one that actually sends the bytes
+
+● Yes, from HTTP's point of view. HTTP hands its bytes to TCP and lets TCP worry
+  about delivery. TCP itself relies on the layers below it, though:
+
+  HTTP      "what the message means"         POST /messages, 200 OK
+  TCP       "deliver the bytes reliably"     splits into segments, numbers them,
+  resends lost ones
+  IP        "find the way to the machine"    addresses (127.0.0.1), routing
+  between networks
+  Ethernet/Wi-Fi  "physically transmit"      electrical signals, radio waves
+
+  TCP's job in detail
+
+  - Splitting: it breaks your byte stream into segments.
+  - Ordering: it numbers each segment so the receiver can put them back in
+    order.
+  - Reliability: the receiver confirms what arrived (ACK), and TCP resends
+    anything that went missing.
+  - Flow control: it slows the sender down when the receiver can't keep up.
+
+  So the program on the other end sees an ordered, complete stream of bytes, as
+  if no packet had ever been lost.
+
+  The flow-control part shows up in this project
+
+  Remember isReady() / onReady() in Subscriber? gRPC builds on the same idea.
+  When a slow client stops reading, its buffers fill up, isReady() turns false,
+  and the server stops writing to that client. If the client falls too far
+  behind, it gets cut off with UNAVAILABLE.
+
+❯ so compare to protobuf vs json.
+
+  client -> code -> send binary -> server -> code -> read binary
+  client -> code ->  convert to json -> send binary -> -> server -> code ->
+  read binary -> convert to json ->
+
+  am i right?
+
+● You've got the key point: everything on the network is bytes, JSON included.
+  Two parts of your picture need fixing, though.
+
+  1. Protobuf also has a conversion step. Your object doesn't turn into bytes by
+     itself. Something has to serialize it.
+  2. On the server you got the direction backwards. The server doesn't turn the
+     bytes into JSON. The bytes are JSON text, and the server parses them into
+     an object.
+
+  Corrected
+
+  Protobuf:
+  client object → serialize (protobuf) → bytes → TCP → bytes → parse (protobuf)
+  → server object
+
+  JSON:
+  client object → serialize (JSON text) → bytes (UTF-8) → TCP → bytes → parse
+  (JSON text) → server object
+
+  The shape of the pipeline is the same. What differs is what the bytes look
+  like and how much work the conversion takes.
+
+  Same data, different bytes
+
+  { text: "hi" }:
+
+  JSON:      7b 22 74 65 78 74 22 3a 22 68 69 22 7d    ← the characters
+  {"text":"hi"}   (13 bytes)
+  Protobuf:  0a 02 68 69                               ← field 1, length 2, "hi"
+           (4 bytes)
+
+  Why protobuf is faster to convert
+
+  ┌───────────────────┬──────────────────────────────┬──────────────────────┐
+  │       Step        │             JSON             │       Protobuf       │
+  ├───────────────────┼──────────────────────────────┼──────────────────────┤
+  │ Write a number    │ 3 characters "1" "5" "0"     │ 2 bytes 96 01,       │
+  │ like 150          │                              │ already binary       │
+  ├───────────────────┼──────────────────────────────┼──────────────────────┤
+  │ Read it back      │ parse the characters into a  │ a few bit shifts     │
+  │                   │ number                       │                      │
+  ├───────────────────┼──────────────────────────────┼──────────────────────┤
+  │ Find a field      │ read the name "text" and     │ read the field       │
+  │                   │ compare strings              │ number 1             │
+  ├───────────────────┼──────────────────────────────┼──────────────────────┤
+  │ Readable by       │ yes                          │ no                   │
+  │ people?           │                              │                      │
+  └───────────────────┴──────────────────────────────┴──────────────────────┘
+
+  So both formats are bytes on the wire. JSON's bytes are text that people can
+  read, and protobuf's bytes are compact binary that machines read quickly.
+
+❯ how can i extract this converstation and share with my other project?
+
+  Listed 1 directory (ctrl+o to expand)
+
+● There are three ways, depending on what you want in the other project.
+
+  1. Save it as notes (recommended)
+
+  I can turn this conversation into a clean markdown file: RPC vs REST, why RPC
+  was invented, JSON vs protobuf, HTTP over TCP, the byte examples, and the
+  timelines. You then copy that file into the other project, where you (or
+  Claude working there) can read it.
+
+  The tidiest option is a separate file, for example NETWORKING-NOTES.md, so
+  LEARNING-NOTES.md stays about this project's code. I can also write it
+  straight into the other project if you tell me its folder.
+
+  2. Export the raw chat
+
+  Type /export in the chat box (it may only work in the terminal version of
+  Claude Code, not this VS Code panel). It saves the conversation as text or
+  copies it to the clipboard. You get every message, including the
+  back-and-forth, so it's longer and messier than notes.
+
+  3. Copy the raw transcript file
+
+  Claude Code saves every session automatically. This one is most likely the
+  newest file:
+
+  /home/vu/.claude/projects/-home-vu-coding-pirate-cloud/2b633648-bc6b-441d-a7b8
+  -9d4df35a5680.jsonl
+
+  It's JSON Lines (one JSON object per line, including tool calls), so it's not
+  very readable. Copying it into the other project's folder under
+  ~/.claude/projects/ does not make the session show up there.
+
+  Want me to write the notes file, as NETWORKING-NOTES.md here or straight into
+  your other project?

@@ -1,0 +1,113 @@
+# English text. Format: content/schema/lesson.schema.json
+title: "Serialization: JSON vs Protocol Buffers"
+description: "How an object becomes bytes on the wire, and why the same data takes 13 bytes as JSON and 4 as protobuf."
+reminder: "The network only carries bytes, so every message is serialized on one side and parsed on the other, JSON included: JSON's bytes are just its characters in UTF-8. JSON writes the field names into every message and can be read without a schema. Protocol Buffers writes a field number and a compact binary value, so it is smaller and faster to parse, but the receiver needs the schema to know what field 1 means. That is why a field number must never change once it is in use."
+explanation:
+  intro: "In the RPC pipeline, the client stub has to turn `add(2, 3)` into bytes and the server stub has to turn them back. That step is serialization (also called encoding or marshalling); the reverse is deserialization (decoding, parsing, unmarshalling). The shape of the pipeline is the same for every format: object → serialize → bytes → network → bytes → parse → object. What differs is what the bytes look like and how much work it takes to produce and read them."
+  details:
+    - "JSON is a text format: the bytes are the characters, in UTF-8. `{\"text\":\"hi\"}` is 13 bytes, and 4 of them spell the field name `text`. Every message repeats every field name, numbers are written as digits that must be parsed back into numbers, and there is no schema: a reader can make sense of any JSON, and a typo in a field name only shows up at runtime."
+    - "Protocol Buffers (protobuf) is three things under one name: an interface definition language (the `.proto` file, the schema), a binary wire format, and a compiler, `protoc`, that generates classes such as `Hello` with builders, getters, `toByteArray()` and `parseFrom()`. You never write the bytes yourself."
+    - "On the wire, each field is a tag followed by a value. The tag is `(field number << 3) | wire type`. The wire type tells the reader how to find the end of the value: 0 = varint, 1 = 8 bytes, 2 = length-delimited (strings, bytes, nested messages), 5 = 4 bytes. So `text = \"hi\"` in field 1 is `0a 02 68 69`: tag `0a` (1 << 3 | 2), length 2, then the two UTF-8 bytes."
+    - "Integers are varints: 7 bits of the number per byte, low bits first, and the top bit of each byte says whether another byte follows. 150 becomes `96 01`; any number below 128 takes a single byte. Negative `int32` values are sign-extended to 64 bits and always take 10 bytes, so fields that are often negative use `sint32` or `sint64`, which ZigZag-encode small negative numbers into small varints."
+    - "Only the field number travels, never the name. The receiver looks up \"field 1 = text\" in its own copy of the schema, so protobuf bytes are close to meaningless without it. This is also what makes schemas evolve safely: a reader skips fields it does not know (Java keeps them as unknown fields), and a field missing from the bytes reads as its default value (`0`, `\"\"`, `false`)."
+    - "Protobuf also defines an official JSON mapping, used by `JsonFormat` in Java, by grpcurl and by gateways: field names become lowerCamelCase (`order_id` → `\"orderId\"`), 64-bit integers become JSON strings, and fields with default values are left out. The same schema then describes both encodings."
+    - "Other formats make other trade-offs: Avro and Thrift are schema-based binary formats like protobuf; MessagePack and CBOR are binary but carry the field names like JSON; FlatBuffers and Cap'n Proto lay the data out so it can be read without a separate parsing step."
+    - "Formats swung from binary to text and back. Early RPC used binary because networks were slow (Sun's XDR, 1987). The web made text win: XML, then JSON, which browsers understand natively and people can read. Google used protobuf internally from 2001 and open-sourced it in 2008, because at billions of messages between servers, repeated field names and text parsing cost real money."
+  rules:
+    - "Never change or reuse a field number once the schema is in use; old bytes would be read as the wrong field without any error. Retire removed fields with `reserved`."
+    - "Adding a field is safe: old readers skip it, and new readers see its default value in old data."
+    - "Renaming a field is safe for the binary format, because names never travel, but it breaks every JSON client, because in JSON the name is the key."
+    - "Use `sint32`/`sint64` for numbers that are often negative; plain `int32` spends 10 bytes on every negative value."
+    - "Both sides need compatible versions of the same schema; share the `.proto` files the way you share code."
+  takeaways:
+    - "Use protobuf between your own services, where both sides compile the same schema and the volume is high."
+    - "Use JSON where people and browsers touch the data: public APIs, debugging, configuration, logs."
+    - "When a protobuf API also needs JSON, use the official mapping (`JsonFormat`) instead of hand-written JSON, so one schema stays the source of truth."
+    - "For a typical request that also hits a database, the format is rarely the bottleneck; choose protobuf for its schema and generated types as much as for its size."
+  note: "In proto3, an unset number and a number set to `0` produce the same bytes: nothing, because default values are not written. If you need to tell them apart, declare the field `optional`, which gives you `hasQuantity()`."
+examples:
+  - title: The same message as JSON and as protobuf
+    description: "`{ text: \"hi\" }` as 13 bytes of JSON text and as 4 bytes of protobuf: tag, length, value."
+    code: encodeHello
+  - title: Varints by hand
+    description: "How protobuf writes 150 as `96 01`, and how the reader puts the 7-bit groups back together."
+    code: varint
+  - title: Protobuf's JSON mapping
+    description: "`JsonFormat` turns a message into JSON and back: camelCase names, int64 as strings, defaults left out."
+    code: jsonMapping
+pitfalls:
+  - title: Reusing a field number
+    why: "Bytes carry only the field number. An old client that still sends `likes` in field 2 is read by the new server as `shares`, with no error anywhere: the data is silently wrong."
+    fix: "Never reuse a number. Mark removed fields `reserved 2;` and `reserved \"likes\";`, so `protoc` rejects any later attempt to use them, and give new fields new numbers."
+    code: fieldNumbers
+  - title: Renaming a field that JSON clients use
+    why: "The rename is invisible in the binary format, so gRPC clients keep working, but JSON clients (a browser through a gateway, a script using grpcurl) send and expect the old key, which is now unknown."
+    fix: "Treat field names as part of the API once JSON clients exist. If a rename is needed, add a new field, support both for a while, then retire the old one with `reserved`."
+    code: jsonMapping
+  - title: Expecting protobuf's JSON to look like hand-written JSON
+    why: "The official mapping writes `int64` as a string (`\"1999\"`), leaves out fields at their default value and uses camelCase names. A client that expects a number, or expects `quantity: 0` to be present, breaks."
+    fix: "Generate the client from the same `.proto` file, or document the mapping rules and read a missing field as its default."
+    code: jsonMapping
+  - title: Negative numbers in int32 fields
+    why: "A plain `int32` writes negative values as 64-bit two's complement, so `-1` takes 10 bytes instead of 1."
+    fix: "Use `sint32`/`sint64` for values that are often negative, such as deltas or offsets. Changing the type of an existing field changes its encoding, so decide this before the field is in use."
+useCases:
+  - title: High-volume traffic between services
+    scenario: "Hundreds of services exchange millions of small messages per second inside a data center."
+    why: "Protobuf messages are smaller and faster to parse than the same JSON, and the generated classes catch a wrong field name or type at compile time."
+    code: encodeHello
+  - title: A public API used from browsers and scripts
+    scenario: "Customers call your API from JavaScript, curl and many languages you do not control."
+    why: "JSON needs no schema or code generation to read, browsers parse it natively, and people can read it while debugging."
+  - title: Events that outlive the code that wrote them
+    scenario: "Order events stay in Kafka for weeks while the producer and consumers are released on different days."
+    why: "With a schema-based format, new fields can be added without breaking older consumers: they skip what they do not know, and newer code reads missing fields as defaults."
+    code: schemaEvolution
+questions:
+  common:
+    - question: What is serialization?
+      answer:
+        - "Turning an in-memory object into a sequence of bytes that can be sent over a network or stored; deserialization (parsing) turns the bytes back into an object."
+        - "Every format does it, JSON included: JSON's bytes are its characters encoded as UTF-8."
+        - "Also called encoding or marshalling; the reverse is decoding or unmarshalling."
+    - question: What are the differences between JSON and Protocol Buffers?
+      answer:
+        - "JSON is text and self-describing: field names travel in every message, and anyone can read it without a schema."
+        - "Protobuf is binary and schema-based: only field numbers and compact values travel, and both sides need the `.proto` schema."
+        - "Protobuf is smaller and faster to parse, and its generated classes are typed; JSON is human-readable and works natively in browsers."
+        - "Many systems use both: protobuf between services, JSON at the edges through protobuf's JSON mapping."
+    - question: Why must a protobuf field number never change?
+      answer:
+        - "The field number is the only thing on the wire that identifies the field; the name is not sent."
+        - "If a number changes or is reused, data written with the old schema is read as a different field, without any error."
+        - "Removed fields should be marked `reserved` so the number and name cannot be used again."
+      code: fieldNumbers
+    - question: How do you change a protobuf message without breaking existing clients?
+      answer:
+        - "Add new fields with new numbers: old readers skip them, and new readers get default values when reading old data."
+        - "Never change the number or the type of an existing field, and do not rename fields used by JSON clients."
+        - "To remove a field, stop using it and reserve its number and name."
+        - "Readers must treat a missing field as its default value, since an old writer never sets it."
+      code: schemaEvolution
+  deep:
+    - question: How is the number 150 encoded in protobuf?
+      answer:
+        - "As a varint: 7 bits of the value per byte, low group first, with the top bit set on every byte except the last."
+        - "150 is `1001 0110`: the low 7 bits `001 0110` become `1001 0110` = `0x96` with the top bit set, and the remaining bit becomes `0000 0001` = `0x01`."
+        - "So the value is `96 01`; with the tag for field 1, wire type 0, the field is `08 96 01`, 3 bytes, against 10 bytes for `{\"id\":150}`."
+      code: varint
+    - question: Why is protobuf smaller and faster than JSON?
+      answer:
+        - "Field names are replaced by small numbers, usually one byte for the tag."
+        - "Numbers are stored in binary as varints, so reading one is a few bit operations instead of parsing digits."
+        - "Strings and nested messages are prefixed with their length, so the parser can copy or skip them without scanning for quotes and escape characters."
+    - question: In proto3, how do you tell a field set to 0 from a field that was never set?
+      answer:
+        - "With a plain scalar field you cannot: default values are not written, so both produce no bytes and both read as 0."
+        - "Declaring the field `optional` gives it explicit presence: the value is written whenever it is set, even to 0, and the generated code gets a `hasX()` method."
+        - "Alternatives are wrapper types such as `google.protobuf.Int32Value`, or a `oneof`."
+    - question: When would you still choose JSON between your own services?
+      answer:
+        - "When humans need to read the traffic easily, or the tools in between (logging, proxies, queues) only understand text."
+        - "When the clients are browsers or languages without good protobuf support."
+        - "When the volume is low and the cost of maintaining and sharing schemas is higher than the gain in size and speed."

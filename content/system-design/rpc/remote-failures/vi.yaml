@@ -1,0 +1,104 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: "Lời gọi từ xa không phải lời gọi cục bộ"
+description: "Những gì method trông bình thường của stub che đi: hết thời gian chờ mà không rõ kết quả, thử lại chạy hai lần, và lỗi giữa chừng."
+reminder: "Một lời gọi cục bộ hoặc trả về hoặc ném exception, và nó chạy đúng một lần. Một lời gọi từ xa còn có thể hết thời gian chờ mà không cho bạn biết nó đã chạy hay chưa, vì có thể mất request hoặc chỉ mất phản hồi. Vì vậy mọi lời gọi từ xa cần deadline, hết thời gian chờ nghĩa là \"không biết\", không phải \"thất bại\", và thử lại chỉ an toàn khi thao tác là idempotent: cho mỗi hành động logic một id mà server ghi nhớ, và gửi cùng id đó ở mọi lần thử lại. Chỉ thử lại lỗi tạm thời (`UNAVAILABLE`), có backoff và giới hạn số lần."
+explanation:
+  intro: "Lời hứa của RPC là lời gọi từ xa trông như lời gọi cục bộ. Cú pháp giữ được lời hứa đó; hành vi thì không. Lịch sử của RPC phần lớn là câu chuyện học xem phần nào của mạng không được phép che đi. Bài này nói về những phần đó, với công cụ của gRPC cho từng phần."
+  details:
+    - "Lỗi một phần: trong một tiến trình, lời gọi hoặc xảy ra hoặc cả chương trình hỏng. Giữa các máy, một phía có thể hỏng trong khi phía kia vẫn chạy, và mạng có thể làm mất message theo cả hai chiều. Nếu phản hồi của `PerformAction(\"hello\")` bị mất, server đã thêm \"hello\", nhưng client chỉ thấy im lặng."
+    - "Vì vậy hết thời gian chờ không phải là thất bại; đó là kết quả không rõ. Request có thể chưa bao giờ đến, server có thể vẫn đang xử lý, hoặc nó đã xong. Code coi `DEADLINE_EXCEEDED` là \"chưa xảy ra\" rồi lặng lẽ thử lại có thể chạy thao tác hai lần: hai tin nhắn, hai lần trừ tiền."
+    - "Cách sửa là idempotency. Client tạo một id cho mỗi hành động logic (một UUID) một lần và gửi nó kèm mọi lần thử; server ghi lại các id đã chạy cùng kết quả, và trả lời một lần lặp lại bằng kết quả đã lưu thay vì chạy lại. Một server chat có thể bảo vệ `PerformAction` theo cách này, với một field `action_id` và một action log; kỹ thuật tổng quát có trong chủ đề Idempotency."
+    - "Deadline: đặt cho mọi lời gọi (`withDeadlineAfter`). Nó đi trong header `grpc-timeout`, trở thành deadline của `Context` phía server, và các lời gọi server thực hiện trên `Context` đó kế thừa nó, nên cả chuỗi dừng khi bên gọi ban đầu bỏ cuộc. Không có deadline, một server bị kẹt có thể giữ chặt thread của mọi service gọi đến nó."
+    - "Hủy lời gọi: khi hết deadline hoặc client hủy, `Context.current().isCancelled()` phía server thành true và các cancel handler chạy. Công việc dài nên kiểm tra nó và dừng lại, vì sẽ không ai đọc câu trả lời."
+    - "Lỗi nào nên thử lại: `UNAVAILABLE` thường có nghĩa request chưa đến được một server đang hoạt động (kết nối bị từ chối, server đang tắt) và là mã thử lại tiêu chuẩn, dù ngay cả nó cũng chỉ an toàn với lời gọi idempotent. `DEADLINE_EXCEEDED` có thể đã chạy. `INVALID_ARGUMENT`, `NOT_FOUND`, `PERMISSION_DENIED` và `FAILED_PRECONDITION` sẽ thất bại y như vậy lần nữa. Thử lại cần backoff lũy thừa kèm jitter và số lần tối đa, nếu không một server đang quá tải sẽ bị mọi client cùng lúc đánh mạnh hơn."
+    - "Những ngộ nhận về điện toán phân tán (fallacies of distributed computing), được liệt kê ở Sun vào những năm 1990 (L Peter Deutsch và những người khác), gọi tên các giả định đổ vỡ ở đây: mạng tin cậy, độ trễ bằng không, băng thông vô hạn, mạng an toàn, cấu trúc mạng không đổi, chỉ có một người quản trị, chi phí vận chuyển bằng không, mạng đồng nhất. Mỗi điều có một điểm tương ứng trong bài này hoặc các bài trước."
+  rules:
+    - "Mọi lời gọi từ xa đều có deadline."
+    - "Hết thời gian chờ là kết quả không rõ; đừng bao giờ coi đó là thao tác chưa xảy ra."
+    - "Chỉ thử lại thao tác idempotent, hoặc làm cho chúng idempotent bằng một id do client tạo và giống nhau ở mọi lần thử."
+    - "Chỉ thử lại các mã tạm thời như `UNAVAILABLE`, với backoff lũy thừa, jitter và giới hạn số lần."
+    - "Server nên dừng công việc của lời gọi đã bị hủy và chuyển phần deadline còn lại cho những lời gọi nó thực hiện."
+  takeaways:
+    - "Với mỗi RPC, hãy ghi rõ client làm gì khi gặp `DEADLINE_EXCEEDED`, khi gặp `UNAVAILABLE`, và với mọi mã khác."
+    - "Thiết kế lệnh có id ngay từ đầu; thêm idempotency sau khi đã có client khó hơn nhiều."
+    - "Theo dõi tỉ lệ thử lại trên production: tỉ lệ thử lại tăng đột ngột thường là dấu hiệu đầu tiên của một phụ thuộc đang quá tải."
+  note: "Giao đúng một lần qua mạng nói chung là không thể. Điều các hệ thống đạt được là giao ít nhất một lần (thử lại) kết hợp với xử lý idempotent (loại trùng theo id), cho ra tác dụng đúng một lần."
+examples:
+  - title: Thử lại an toàn với action id
+    description: "Client tạo id một lần và dùng lại ở mọi lần thử; server chạy mỗi id một lần và trả về phản hồi đã lưu cho những lần lặp lại."
+    code: lostResponse
+  - title: Lan truyền deadline
+    description: "Ngân sách 2 giây của bên gọi đến được `Context` phía server, và các lời gọi của chính server sang service khác kế thừa nó."
+    code: deadlinePropagation
+  - title: Thử lại tự động trong channel
+    description: "Một service config của gRPC thử lại một method an toàn khi gặp `UNAVAILABLE`, với backoff lũy thừa và tối đa 4 lần."
+    code: retryPolicy
+pitfalls:
+  - title: Thử lại mọi lỗi
+    why: "Thử lại sau `DEADLINE_EXCEEDED` có thể lặp lại một thao tác đã xảy ra, còn thử lại sau `INVALID_ARGUMENT` không bao giờ thành công."
+    fix: "Chỉ thử lại các mã tạm thời, chỉ với lời gọi idempotent hoặc mang idempotency id, có backoff và giới hạn."
+    code: retryEverything
+  - title: Mỗi lần thử một id mới
+    why: "Nếu client tạo action id bên trong vòng lặp thử lại, mỗi lần thử trông như một hành động mới với server, và việc loại trùng không bao giờ khớp."
+    fix: "Tạo id một lần, khi người dùng bắt đầu hành động, và giữ nó cho mọi lần thử, kể cả qua một lần khởi động lại ứng dụng nếu việc thử lại có thể kéo dài hơn thế."
+    code: lostResponse
+  - title: Làm việc cho những lời gọi không ai chờ
+    why: "Khi deadline của client đã qua, một server vẫn tiếp tục công việc, cùng các lời gọi nó gửi sang service khác, sẽ tốn năng lực cho những câu trả lời bị vứt đi, làm tình trạng quá tải tệ hơn."
+    fix: "Kiểm tra `Context.current().isCancelled()` trong công việc dài, đăng ký cancel handler cho stream, và thực hiện lời gọi phía sau trên `Context` của request để chúng kế thừa deadline."
+    code: cancellation
+useCases:
+  - title: Gửi tin nhắn chat qua kết nối di động chập chờn
+    scenario: "Điện thoại gửi \"hello\", mạng làm rơi phản hồi, và ứng dụng thử lại."
+    why: "Lần thử lại mang cùng action id, nên server trả về kết quả đầu tiên và tin nhắn chỉ xuất hiện một lần."
+    code: lostResponse
+  - title: Một request tỏa ra nhiều service
+    scenario: "Một lời gọi checkout lần lượt hỏi pricing và inventory, trong giới hạn 2 giây."
+    why: "Lan truyền deadline làm mọi lời gọi phía sau dừng khi bên gọi ban đầu bỏ cuộc, thay vì làm xong việc mà không ai chờ."
+    code: deadlinePropagation
+  - title: Vượt qua một lần khởi động lại server
+    scenario: "Trong một lần deploy cuốn chiếu, vài lời gọi gặp server đang tắt và thất bại với `UNAVAILABLE`."
+    why: "Một retry policy có backoff gửi lại chúng ngay sau đó, thường đến một server khỏe, mà không phải sửa code gọi."
+    code: retryPolicy
+questions:
+  common:
+    - question: Một lời gọi bị hết thời gian chờ. Bạn làm gì?
+      answer:
+        - "Trước hết chấp nhận rằng kết quả không rõ: server có thể chưa nhận được, có thể vẫn đang làm, hoặc có thể đã xong."
+        - "Nếu thao tác là idempotent, hoặc mang idempotency id, hãy thử lại với cùng id và có backoff."
+        - "Nếu không, đừng thử lại mù quáng: hỏi server kết quả, hoặc cho người dùng biết sự không chắc chắn đó."
+    - question: Vì sao mọi lời gọi gRPC nên có deadline?
+      answer:
+        - "Không có nó, một lời gọi đến server bị kẹt có thể chờ mãi mãi, giữ một thread và mọi thứ đang chờ thread đó."
+        - "Deadline đi đến server, nơi có thể dừng công việc khi client bỏ cuộc, và nó lan sang các lời gọi của chính server."
+        - "Khi đó một phụ thuộc đang hỏng tạo ra lỗi `DEADLINE_EXCEEDED` nhanh thay vì một đống thread bị chặn ngày càng lớn."
+      code: deadlinePropagation
+    - question: Những status code nào của gRPC an toàn để thử lại?
+      answer:
+        - "`UNAVAILABLE` là mã tạm thời tiêu chuẩn: thường thì request chưa đến được server đang hoạt động. Hãy thử lại có backoff, và chỉ khi lời gọi là idempotent."
+        - "`DEADLINE_EXCEEDED` có thể đã thành công, nên chỉ thử lại với lời gọi idempotent."
+        - "`INVALID_ARGUMENT`, `NOT_FOUND`, `ALREADY_EXISTS`, `PERMISSION_DENIED` và `FAILED_PRECONDITION` sẽ lại thất bại; đừng thử lại nguyên như cũ."
+      code: retryPolicy
+    - question: Làm sao để thử lại an toàn với một lệnh không idempotent?
+      answer:
+        - "Client tạo một id duy nhất cho hành động logic và gửi nó kèm mọi lần thử."
+        - "Server ghi lại mỗi id cùng kết quả, một cách nguyên tử, và trả về kết quả đã lưu khi id đó đến lần nữa."
+        - "Những lần thử thất bại không được ghi lại, nên client có thể sửa vấn đề rồi thử lại với cùng id."
+      code: lostResponse
+  deep:
+    - question: Vì sao RPC không thể làm lời gọi từ xa trong suốt hoàn toàn?
+      answer:
+        - "Độ trễ: lời gọi từ xa chậm hơn lời gọi cục bộ cỡ một triệu lần, nên interface phải được thiết kế cho ít lời gọi, mỗi lời gọi làm nhiều việc."
+        - "Lỗi một phần: một phía hoặc mạng có thể hỏng độc lập, nên kết quả có thể không rõ."
+        - "Tính đồng thời và bộ nhớ: hai phía không chia sẻ bộ nhớ, tham số được sao chép, và request từ nhiều client đan xen nhau."
+        - "\"A Note on Distributed Computing\" (Waldo và cộng sự, 1994) lập luận rằng che giấu những khác biệt này sinh ra các hệ thống không đáng tin cậy."
+    - question: Retry storm là gì và làm sao ngăn nó?
+      answer:
+        - "Khi một service chậm lại, mọi client cùng thử lại, nhân tải của nó lên đúng lúc nó chịu được ít nhất, và việc thử lại ở mỗi tầng của chuỗi lời gọi lại nhân thêm lần nữa."
+        - "Ngăn nó bằng backoff lũy thừa cộng jitter, giới hạn số lần nhỏ, ngân sách thử lại (số lần thử lại chỉ chiếm một phần nhỏ lưu lượng bình thường), và chỉ thử lại ở một tầng."
+        - "Circuit breaker ngừng gọi một phụ thuộc liên tục lỗi, cho nó thời gian hồi phục."
+    - question: Công việc của một lời gọi đã quá deadline thì sao?
+      answer:
+        - "Client ngừng chờ và nhận `DEADLINE_EXCEEDED`; gRPC hủy lời gọi, nên `Context` phía server thành đã hủy."
+        - "Code phía server vẫn tiếp tục chạy trừ khi nó kiểm tra `isCancelled()` hoặc một cancel handler dừng nó; transaction database nó đã mở cũng vẫn chạy."
+        - "Các lời gọi nó thực hiện trên `Context` đó bị hủy, nên các service phía sau cũng dừng."
+      code: cancellation

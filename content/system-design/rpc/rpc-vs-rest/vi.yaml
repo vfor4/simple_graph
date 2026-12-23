@@ -1,0 +1,98 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: "RPC và REST"
+description: "Hai phong cách API, hàm hay tài nguyên, và vì sao định dạng dữ liệu là một lựa chọn riêng với cả hai."
+reminder: "RPC và REST là phong cách API, không phải định dạng dữ liệu. RPC xoay quanh hành động: bạn gọi các hàm có tên như `PerformAction`. REST xoay quanh tài nguyên: bạn áp các method HTTP chuẩn lên URL như `POST /chats/demo/messages`. Cả hai đều có thể chở JSON hoặc protobuf; gRPC (RPC + protobuf) và JSON qua HTTP (REST + JSON) chỉ là những cặp phổ biến nhất. REST có được cache và công cụ ở khắp nơi nhờ HTTP; RPC có hợp đồng có kiểu và, với gRPC, streaming có sẵn."
+explanation:
+  intro: "Một nhầm lẫn thường gặp là nghĩ \"REST nghĩa là JSON\" và \"RPC nghĩa là nhị phân\". Phong cách trả lời câu hỏi API có hình dạng thế nào: các hàm bạn gọi, hay các tài nguyên bạn thao tác. Định dạng trả lời câu hỏi mỗi message thành byte ra sao. Hai lựa chọn độc lập với nhau, tạo thành một bảng 2 × 2."
+  details:
+    - "Bảng đó: RPC + protobuf là gRPC, lựa chọn thường gặp giữa các service. RPC + JSON là JSON-RPC, hoặc Connect ở chế độ JSON. REST + JSON là API web công khai thông thường. REST + protobuf vẫn được (`Content-Type: application/x-protobuf`) nhưng hiếm. XML cũng hợp với cả hai cột: SOAP là RPC bằng XML, và các API REST cũ từng dùng XML."
+    - "RPC nghĩ bằng động từ. API là một danh sách hàm với request và response có kiểu, thường được định nghĩa trong một file schema (`.proto`). Một hàm có thể nhận một lệnh, như `PerformAction` với `send_message`, `stop_reply` hay `retry_reply`, thay vì mỗi tài nguyên một URL."
+    - "REST nghĩ bằng danh từ. Mỗi tài nguyên có một URL (`/chats/demo/messages/m1`), và các method HTTP mang ý nghĩa: `GET` để đọc và an toàn khi lặp lại, `PUT` và `DELETE` là idempotent, `POST` để tạo. REST là một phong cách kiến trúc do Roy Fielding mô tả năm 2000; hợp đồng của nó thường được viết bằng OpenAPI, nhưng điều đó không bắt buộc."
+    - "Lỗi: REST dùng lại status code của HTTP (`404`, `409`, `429`). gRPC có status code riêng (`NOT_FOUND`, `ALREADY_EXISTS`, `RESOURCE_EXHAUSTED`) gửi trong một trailer của HTTP/2, nên một lời gọi gRPC thất bại thường vẫn có HTTP status 200. Các gateway ánh xạ bộ mã này sang bộ mã kia."
+    - "Cache: một `GET` của REST được mọi trình duyệt, proxy và CDN hiểu, chúng có thể cache nó bằng `Cache-Control` và kiểm tra lại bằng `ETag`. Mọi lời gọi gRPC là một `POST` đến `/package.Service/Method`, thứ mà cache HTTP không cache, nên việc cache là trách nhiệm của code của bạn."
+    - "Streaming: gRPC định nghĩa lời gọi streaming ngay trong giao thức (các bài sau). REST là request → response; khi một API REST cần cập nhật trực tiếp, nó thêm một công nghệ riêng bên cạnh: Server-Sent Events (server → client), WebSocket (hai chiều), hoặc long polling."
+    - "Tầng vận chuyển: REST được định nghĩa dựa trên HTTP và trên thực tế luôn dùng nó (CoAP, cho thiết bị IoT nhỏ qua UDP, là ngoại lệ hiếm). RPC không gắn với HTTP: gRPC dùng HTTP/2, nhưng Sun RPC và Thrift thường chạy trên TCP thuần."
+    - "Theo cách nói của Spring: Spring Web (`@RestController`, `DispatcherServlet`, converter Jackson, Tomcat) là một framework REST; grpc-java (các lớp `ImplBase`, marshaller protobuf, Netty) là một framework RPC. Chúng tách biệt, có thể chạy cạnh nhau trong một ứng dụng Spring Boot trên hai cổng, và giải cùng một bài toán: đưa request đến method của bạn và đưa câu trả lời về."
+  rules:
+    - "Chọn phong cách theo client là ai và cần gì; chọn định dạng riêng, theo ai là người đọc byte."
+    - "API công khai cho client không biết trước, trình duyệt và script: REST + JSON là mặc định an toàn."
+    - "Lời gọi nội bộ giữa các service với schema dùng chung, nhiều lời gọi, hoặc cần streaming: RPC (gRPC) hợp hơn."
+    - "Trong REST, method phải khớp với ngữ nghĩa: không bao giờ thay đổi trạng thái trong một `GET`, vì cache, crawler và việc thử lại đều coi nó là an toàn."
+  takeaways:
+    - "Chạy cả hai là chuyện thường: gRPC giữa các service của bạn và một lớp ngoài REST + JSON (hoặc Connect) cho trình duyệt và đối tác, sinh từ cùng file `.proto` qua một gateway."
+    - "Một API REST có URL toàn là động từ (`POST /sendMessage`, `POST /stopReply`) thực chất là RPC qua HTTP; điều đó ổn nếu bạn chọn có chủ đích, nhưng bạn mất cache HTTP và ngữ nghĩa của method."
+    - "Khi so sánh chúng trong phỏng vấn, hãy nói về phong cách (hàm hay tài nguyên) trước, rồi định dạng, rồi tầng vận chuyển, streaming và cache."
+  note: "gRPC cũng chạy trên HTTP: mỗi lời gọi là một `POST` HTTP/2. Điều làm nó là RPC là URL đặt tên một hàm (`/chat.v1.ChatService/PerformAction`) và method, status code, cache của HTTP không được dùng để mang ý nghĩa."
+examples:
+  - title: Tính năng chat dạng REST với Spring Web
+    description: "Tài nguyên và method: `POST` tạo một message (`201` + `Location`), `GET` đọc nó, và cập nhật trực tiếp đến từ một endpoint SSE riêng."
+    code: restController
+  - title: Cùng tính năng đó với gRPC
+    description: "Các hàm có tên: `PerformAction` unary cho lệnh và `StreamTimeline` server-streaming cho cập nhật, với status code của gRPC cho lỗi."
+    code: grpcService
+  - title: Lỗi ở cả hai phong cách
+    description: "Cách ánh xạ thông thường giữa status code của gRPC và của HTTP, và nơi status của gRPC thực sự đi qua."
+    code: statusMapping
+pitfalls:
+  - title: Nghĩ rằng phong cách quyết định định dạng
+    why: "Các đội chọn gRPC \"để có nhị phân\" hoặc REST \"để có JSON\", rồi phải vật lộn với công cụ: tự nối JSON vào gRPC, hoặc tự dựng một bộ REST dùng protobuf."
+    fix: "Quyết định phong cách (hàm hay tài nguyên) và định dạng riêng rẽ. Nếu muốn RPC với JSON cho trình duyệt, hãy xem Connect hoặc một gateway JSON đặt trước gRPC."
+  - title: Chờ đợi cache HTTP hoạt động với RPC
+    why: "Mọi lời gọi gRPC là `POST` đến một method path. Trình duyệt, proxy và CDN không cache chúng, nên một API đọc nhiều xây trên RPC sẽ đưa mọi lần đọc về server."
+    fix: "Với dữ liệu nhiều client đọc và ít thay đổi, hãy mở một `GET` REST với `Cache-Control` và `ETag`, hoặc tự cache rõ ràng trong code."
+    code: restCaching
+  - title: Động từ trong URL REST
+    why: "`POST /chats/demo/sendMessage` và `GET /deleteUser?id=7` trộn cả hai phong cách: URL đặt tên một hành động, và một `GET` thay đổi trạng thái có thể bị cache, prefetch hay việc thử lại lặp lại."
+    fix: "Mô hình hóa hành động thành tài nguyên (`POST /chats/demo/messages`, `DELETE /users/7`), hoặc thừa nhận đó là RPC và thiết kế nó như RPC."
+useCases:
+  - title: API công khai cho đối tác
+    scenario: "Đối tác tích hợp từ nhiều ngôn ngữ, có nơi chỉ có `curl`."
+    why: "REST + JSON không cần sinh code, chạy với mọi công cụ HTTP, và các `GET` của nó được CDN cache."
+    code: restController
+  - title: Các microservice gọi nhau
+    scenario: "Hai mươi service nội bộ viết bằng Java và Go gọi nhau hàng nghìn lần mỗi giây, và một số cần cập nhật trực tiếp."
+    why: "gRPC cho client có kiểu được sinh từ file `.proto` dùng chung, message protobuf gọn trên các kết nối HTTP/2 đa luồng, và streaming có sẵn."
+    code: grpcService
+  - title: Cả hai cùng lúc
+    scenario: "Một backend chat phục vụ ứng dụng mobile, web và cả các service nội bộ."
+    why: "Service nội bộ gọi gRPC trực tiếp; một gateway hoặc Connect mở cùng các service `.proto` đó dưới dạng JSON qua HTTP cho trình duyệt, nên vẫn chỉ có một nguồn sự thật."
+questions:
+  common:
+    - question: RPC và REST khác nhau thế nào?
+      answer:
+        - "RPC xoay quanh hành động: client gọi các hàm có tên với tham số có kiểu."
+        - "REST xoay quanh tài nguyên: client dùng các method HTTP chuẩn trên URL, và status code của HTTP báo kết quả."
+        - "Cả hai là phong cách; không cái nào cố định định dạng dữ liệu. gRPC (RPC + protobuf) và JSON qua HTTP (REST + JSON) là các cặp phổ biến."
+    - question: Có thể dùng JSON với RPC, hay protobuf với REST không?
+      answer:
+        - "Có. JSON-RPC và chế độ JSON của Connect là RPC với JSON; grpc-java thậm chí có thể gắn một marshaller JSON."
+        - "REST có thể gửi protobuf với `Content-Type: application/x-protobuf`, dù hiếm."
+        - "Trên thực tế, gRPC giữ protobuf trên dây và cung cấp JSON ở rìa qua cách ánh xạ JSON của protobuf (grpcurl, gateway)."
+    - question: Khi nào bạn chọn gRPC thay vì REST?
+      answer:
+        - "Cho lời gọi nội bộ giữa các service, nơi hai phía dùng chung schema và muốn client có kiểu được sinh tự động."
+        - "Khi lưu lượng lớn, nên message nhỏ hơn và kết nối HTTP/2 đa luồng trở nên quan trọng."
+        - "Khi cần streaming theo bất kỳ chiều nào."
+        - "Không dùng cho API công khai hướng trình duyệt, nơi REST + JSON (hoặc gRPC-Web / Connect) đơn giản hơn cho client."
+    - question: Lỗi trong REST và gRPC khác nhau thế nào?
+      answer:
+        - "REST báo lỗi bằng status code HTTP như `404` hay `409`, kèm một body (thường là Problem Details)."
+        - "gRPC dùng status code riêng (`NOT_FOUND`, `ALREADY_EXISTS`, `UNAVAILABLE`…) kèm thông điệp, gửi trong trailer `grpc-status`."
+        - "Các gateway ánh xạ chúng sang nhau, ví dụ `NOT_FOUND` ↔ `404` và `UNAVAILABLE` ↔ `503`."
+      code: statusMapping
+  deep:
+    - question: gRPC chạy trên HTTP. Vì sao nó không phải REST?
+      answer:
+        - "Mỗi lời gọi gRPC là một `POST` HTTP/2 đến một path đặt tên một hàm, như `/chat.v1.ChatService/PerformAction`."
+        - "Nó không dùng method HTTP để mang ý nghĩa, không mô hình hóa tài nguyên bằng URL, báo kết quả bằng status trong trailer riêng thay vì HTTP status, và phản hồi của nó không được cache HTTP cache."
+        - "HTTP chỉ là tầng vận chuyển của nó, đó là lý do nó là RPC qua HTTP chứ không phải REST."
+    - question: Một API có URL kiểu POST /sendMessage có phải RESTful không?
+      answer:
+        - "Không, đó là RPC qua HTTP: URL đặt tên một hành động chứ không phải một tài nguyên."
+        - "Nó mất các lợi ích của REST: ngữ nghĩa method (an toàn, idempotent), cache cho các lần đọc và một interface thống nhất."
+        - "Đó có thể là một lựa chọn chấp nhận được, nhưng khi đó hãy thiết kế nó như RPC (một danh sách thao tác rõ ràng, idempotency key cho việc thử lại) thay vì giả vờ nó là REST."
+    - question: Bạn thêm cập nhật trực tiếp vào một API REST thế nào, và gRPC khác ra sao?
+      answer:
+        - "REST là request → response, nên cập nhật trực tiếp cần một kênh riêng: Server-Sent Events cho server → client, WebSocket cho hai chiều, hoặc long polling."
+        - "gRPC định nghĩa streaming trong giao thức: một method khai báo với `stream` giữ stream HTTP/2 của nó mở và gửi nhiều message."
+        - "Cả hai đều phải giữ một kết nối sống lâu cho mỗi client, nên cả hai đều cần heartbeat, kết nối lại và tiếp tục từ một vị trí đã biết."

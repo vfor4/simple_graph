@@ -1,0 +1,95 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: "RPC là gì"
+description: "Vì sao remote procedure call ra đời, và đường ống stub mà mọi hệ thống RPC vẫn dùng."
+reminder: "RPC (Remote Procedure Call) cho code của bạn gọi một hàm chạy trên máy khác với cú pháp giống hệt lời gọi cục bộ: `calc.add(2, 3)`. Code được sinh ra ở hai phía, gọi là stub, biến lời gọi thành byte, gửi đi, rồi biến byte trở lại thành lời gọi. RPC là một ý tưởng, không phải một sản phẩm: gRPC, Thrift và JSON-RPC là các cách hiện thực nó. Điều mà cú pháp che đi và bạn không được quên: lời gọi từ xa có thể hết thời gian chờ, hỏng giữa chừng, hoặc chạy hai lần."
+explanation:
+  intro: "Vào những năm 1970 và đầu 1980, muốn một máy làm việc cho máy khác thì phải tự viết toàn bộ phần mạng: mở socket, tự nghĩ ra định dạng byte, đóng gói tham số, gửi đi, và ở phía bên kia đọc lại theo đúng thứ tự đó. Chương trình nào cũng làm lại việc này với lỗi riêng của nó, và logic thật bị chôn bên dưới. RPC ra đời từ một câu hỏi đơn giản: lập trình viên đã quen với lời gọi hàm, vậy sao không làm cho lời gọi từ xa trông y như vậy và để công cụ sinh ra phần còn lại?"
+  details:
+    - "Ý tưởng được Andrew Birrell và Bruce Nelson ở Xerox PARC mô tả năm 1984 trong bài báo \"Implementing Remote Procedure Calls\". Thiết kế của họ vẫn là hình dạng của mọi hệ thống RPC: code của bạn → client stub → mạng → server stub → hàm thật, và quay về theo cùng đường đó."
+    - "Stub là code được sinh ra. Client stub hiện thực cùng interface với service thật, nên code của bạn gọi nó như mọi object khác; bên trong, nó marshal (serialize) tên hàm và tham số thành byte, gửi đi, chờ, rồi unmarshal phản hồi. Server stub làm ngược lại: đọc byte, dựng lại lời gọi và gọi hàm thật. Một số hệ thống gọi server stub là skeleton."
+    - "Stub được sinh ra từ một định nghĩa interface: một file độc lập với mọi ngôn ngữ lập trình, liệt kê các hàm cùng kiểu tham số và kết quả. Ngày nay đó là file `.proto` của gRPC hoặc file `.thrift` của Thrift. Vì định nghĩa này trung lập về ngôn ngữ, một client Go có thể gọi server Java: mỗi bên tự sinh stub của mình từ cùng một file."
+    - "Marshal cần một định dạng byte đã thống nhất. Các hệ thống đầu tiên dùng định dạng nhị phân (Sun RPC dùng XDR); những năm 2000 chuyển sang văn bản (XML trong XML-RPC và SOAP, rồi JSON trong JSON-RPC); gRPC quay lại nhị phân với Protocol Buffers. Bài sau, Serialization, sẽ mở chiếc hộp này."
+    - "Lịch sử tóm tắt: RPC của Xerox PARC (1984), Sun RPC, nền tảng của NFS (những năm 1980), CORBA và Java RMI (những năm 1990, hướng đối tượng và phức tạp), XML-RPC và SOAP (cuối 1990 và 2000), Apache Thrift của Facebook (mã nguồn mở năm 2007), và gRPC (2015), phiên bản mã nguồn mở kế thừa hệ thống RPC nội bộ của Google tên là Stubby."
+    - "Những gì cú pháp đẹp che đi: một `add(2, 3)` cục bộ không bao giờ hết thời gian chờ, không bao giờ chạy hai lần và không bao giờ thành công một nửa. Lời gọi từ xa có thể làm cả ba. Client có thể không biết server đã chạy lời gọi hay chưa (có thể mất request, hoặc chỉ mất phản hồi). Jim Waldo và cộng sự ở Sun đã nêu điều này trong \"A Note on Distributed Computing\" (1994): những hệ thống cố làm object từ xa trông giống hệt object cục bộ sẽ đổ vỡ vì độ trễ, lỗi một phần và tính đồng thời."
+  rules:
+    - "RPC là một phong cách: gọi các hàm có tên từ xa. Định dạng dữ liệu (nhị phân, JSON) và tầng vận chuyển (TCP thuần, HTTP/2) là những lựa chọn riêng của từng cách hiện thực."
+    - "Định nghĩa interface là hợp đồng: cả hai phía sinh stub từ nó, nên nó phải được chia sẻ và quản lý phiên bản cẩn thận."
+    - "Mọi lời gọi từ xa cần giới hạn thời gian (deadline hoặc timeout); không có nó, một server bị treo sẽ chặn bên gọi mãi mãi."
+    - "Một lời gọi thất bại hoặc hết thời gian chờ vẫn có thể đã chạy trên server. Chỉ thử lại khi thao tác là idempotent."
+    - "Một lời gọi từ xa tốn một vòng đi về trên mạng (khoảng 1 ms trong một data center thay vì vài nano giây), nên hãy thiết kế ít lời gọi hơn nhưng mỗi lời gọi làm nhiều việc hơn."
+  takeaways:
+    - "Dùng RPC giữa các service của chính bạn, nơi hai phía chia sẻ file interface và muốn client có kiểu, được sinh tự động."
+    - "Đọc mỗi chỗ gọi RPC như một lời gọi mạng: chuyện gì xảy ra khi hết thời gian chờ, khi lỗi, khi thử lại?"
+    - "Khi thư viện RPC giấu lỗi sau những method trông bình thường, hãy tìm kiểu exception hoặc status mà nó dùng cho lỗi mạng (`StatusRuntimeException` trong grpc-java) và xử lý nó."
+  note: "Từ khóa `rpc` trong file `.proto` và gRPC không phải là một: RPC là ý tưởng từ những năm 1980, Protocol Buffers mô tả message và service, còn gRPC là một framework gửi chúng qua HTTP/2."
+examples:
+  - title: Một lời gọi từ xa viết tay
+    description: "Thứ mà RPC đã loại bỏ: một định dạng byte nghĩ ra tại chỗ, được ghi và đọc theo đúng cùng thứ tự ở hai phía, lặp lại cho mỗi hàm."
+    code: byHand
+  - title: Stub làm gì
+    description: "Phác thảo một client stub và một server stub cho `add`. Code của bạn gọi `calc.add(2, 3)`; các stub marshal, gửi và unmarshal quanh hàm thật."
+    code: stubs
+  - title: Cùng lời gọi đó với gRPC
+    description: "Stub được sinh từ file `.proto`. Lời gọi trông như cục bộ, nhưng nó mang theo deadline và có thể thất bại với một status của gRPC."
+    code: grpcCall
+pitfalls:
+  - title: Gọi service từ xa trong vòng lặp
+    why: "Cú pháp giống lời gọi cục bộ, nên một vòng lặp 100 lời gọi trông rẻ. Mỗi lời gọi là một vòng đi về trên mạng, nên trang mất 100 ms hoặc hơn thay vì vài micro giây, và vòng lặp có thể hỏng giữa chừng khi mới làm được một phần việc."
+    fix: "Thiết kế interface cho việc gọi từ xa: một lời gọi theo lô nhận vào một danh sách (`BatchGetUsers`), hoặc một lời gọi trả về mọi thứ bên gọi cần trong một phản hồi."
+    code: chattyCalls
+  - title: Lời gọi không có deadline
+    why: "Nếu server hoặc mạng bị treo, thread của client chờ mãi mãi, và mọi request mới đi đến cùng lời gọi đó cũng chờ phía sau cho đến khi client hết thread."
+    fix: "Đặt deadline cho mọi lời gọi (`withDeadlineAfter` trong gRPC) và xử lý `DEADLINE_EXCEEDED`. Nhớ rằng server có thể vẫn đã làm xong việc."
+    code: noDeadline
+  - title: Thử lại mọi lời gọi thất bại
+    why: "Hết thời gian chờ không cho bạn biết lời gọi đã chạy hay chưa. Nếu chỉ mất phản hồi, lần thử lại sẽ chạy thao tác lần thứ hai: hai lần thanh toán, hai tin nhắn."
+    fix: "Chỉ tự động thử lại các thao tác idempotent, hoặc làm cho thao tác idempotent trước bằng một request id do client tạo và server ghi nhớ (xem chủ đề Idempotency)."
+useCases:
+  - title: Các service trong công ty gọi nhau
+    scenario: "Một order service viết bằng Java hỏi một pricing service viết bằng Go để lấy báo giá hàng chục lần mỗi giây."
+    why: "Hai đội chia sẻ một file interface và sinh client có kiểu từ nó; không ai phải viết code mạng hay code phân tích dữ liệu, và một field thay đổi sẽ hiện ra thành lỗi biên dịch thay vì bất ngờ lúc chạy."
+    code: grpcCall
+  - title: Hệ thống file qua mạng
+    scenario: "NFS cho một máy đọc và ghi các file nằm trên một file server, bằng các thao tác file bình thường."
+    why: "NFS được xây trên Sun RPC: mỗi thao tác file (đọc, ghi, tra tên) là một thủ tục từ xa trên server, ví dụ kinh điển về việc RPC giấu mạng sau những lời gọi hàm bình thường."
+questions:
+  common:
+    - question: RPC là gì?
+      answer:
+        - "Remote Procedure Call: gọi một hàm chạy trong tiến trình khác, thường là trên máy khác, với cú pháp giống lời gọi cục bộ."
+        - "Các stub được sinh ra làm phần việc: client stub serialize lời gọi và gửi đi, server stub deserialize nó và gọi hàm thật, rồi kết quả quay về theo cùng cách."
+        - "Nó là một ý tưởng, không phải một công nghệ cụ thể: gRPC, Thrift, JSON-RPC và Java RMI là các cách hiện thực nó."
+    - question: Vì sao RPC ra đời?
+      answer:
+        - "Trước RPC, mọi chương trình mạng đều tự viết phần xử lý socket, định dạng byte và code đóng gói, mở gói, với lỗi riêng của nó, và logic nghiệp vụ bị chôn trong đó."
+        - "RPC dùng lại một mô hình mà lập trình viên nào cũng biết, lời gọi hàm, và để công cụ sinh code mạng từ một định nghĩa interface."
+        - "Thiết kế này được Birrell và Nelson ở Xerox PARC đưa ra năm 1984 và vẫn là cấu trúc của gRPC ngày nay."
+    - question: Stub là gì?
+      answer:
+        - "Code được sinh ra để đứng thay cho phía bên kia của lời gọi."
+        - "Client stub hiện thực interface của service, nên gọi nó trông như cục bộ; nó marshal tham số, gửi đi và unmarshal phản hồi."
+        - "Server stub (còn gọi là skeleton) nhận byte, unmarshal, gọi phần hiện thực thật và marshal kết quả."
+        - "Trong grpc-java, lớp được sinh `CalculatorGrpc` chứa cả hai: `CalculatorBlockingStub` cho client và `CalculatorImplBase` cho server."
+      code: stubs
+    - question: Lời gọi từ xa khác lời gọi cục bộ thế nào?
+      answer:
+        - "Độ trễ: một vòng đi về tốn khoảng một mili giây trong data center, cỡ một triệu lần lời gọi cục bộ."
+        - "Lỗi một phần: lời gọi có thể hết thời gian chờ, và client không thể biết server đã chạy nó hay chưa."
+        - "Nó có thể chạy hai lần nếu client thử lại, nên các thao tác được thử lại phải idempotent."
+        - "Tham số được sao chép thành byte, không bao giờ được chia sẻ theo tham chiếu: sửa object sau khi gửi không làm thay đổi thứ server đã nhận."
+  deep:
+    - question: Lời gọi từ xa có nên trông giống hệt lời gọi cục bộ không?
+      answer:
+        - "Cú pháp thì có thể, ngữ nghĩa thì không. \"A Note on Distributed Computing\" (Waldo và cộng sự, 1994) lập luận rằng giấu đi sự khác biệt sẽ dẫn đến những hệ thống đổ vỡ vì độ trễ, lỗi một phần và tính đồng thời."
+        - "Các framework RPC hiện đại giữ cú pháp lời gọi nhưng làm cho mạng hiện ra: deadline cho mọi lời gọi, các status code như `UNAVAILABLE` và `DEADLINE_EXCEEDED`, và việc hủy lời gọi rõ ràng."
+        - "Interface cũng nên được thiết kế cho mạng: lời gọi làm nhiều việc, thao tác theo lô và các lệnh idempotent."
+    - question: Một lời gọi sang service khác bị hết thời gian chờ. Thao tác đã xảy ra chưa?
+      answer:
+        - "Bạn không thể biết. Request có thể đã mất trên đường đi, server có thể vẫn đang xử lý, hoặc nó đã xong và chỉ mất phản hồi."
+        - "Vì vậy hết thời gian chờ nghĩa là \"không biết\", không phải \"thất bại\"."
+        - "Cách xử lý: làm cho thao tác idempotent và thử lại với cùng request id, hoặc hỏi server kết quả trước khi thử lại."
+    - question: Làm sao một client Java gọi được server Go qua RPC?
+      answer:
+        - "Cả hai phía sinh code từ cùng một định nghĩa interface trung lập về ngôn ngữ (file `.proto` với gRPC)."
+        - "Định dạng trên dây được định nghĩa độc lập với cả hai ngôn ngữ, nên client stub Java ghi ra byte mà server stub Go đọc được."
+        - "Hai phía không chia sẻ code hay class nào; chúng chỉ chia sẻ file interface, vì vậy mọi thay đổi trên nó phải giữ tương thích ngược."

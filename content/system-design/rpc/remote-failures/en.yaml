@@ -1,0 +1,104 @@
+# English text. Format: content/schema/lesson.schema.json
+title: "A Remote Call Is Not a Local Call"
+description: "What the stub's ordinary-looking method hides: timeouts with unknown outcomes, retries that run twice, and failures halfway through."
+reminder: "A local call either returns or throws, and it runs exactly once. A remote call can also time out without telling you whether it ran, because the request or only the reply may have been lost. So every remote call needs a deadline, a timeout means \"unknown\", not \"failed\", and a retry is safe only if the operation is idempotent: give each logical action an id that the server remembers, and send the same id on every retry. Retry only transient failures (`UNAVAILABLE`), with backoff and a limit."
+explanation:
+  intro: "RPC's promise was that a remote call looks like a local one. The syntax keeps that promise; the behavior cannot. The history of RPC is largely the story of learning which parts of the network must not be hidden. This lesson is about those parts, using gRPC's tools for each."
+  details:
+    - "Partial failure: in one process, a call either happens or the whole program fails. Between machines, one side can fail while the other goes on, and the network can lose a message in either direction. If the reply to `PerformAction(\"hello\")` is lost, the server has added \"hello\", but the client sees only silence."
+    - "So a timeout is not a failure; it is an unknown outcome. The request may never have arrived, the server may still be working on it, or it may have finished. Code that treats `DEADLINE_EXCEEDED` as \"it did not happen\" and quietly retries can run the operation twice: two messages, two charges."
+    - "The fix is idempotency. The client creates an id for each logical action (a UUID) once and sends it with every attempt; the server records the ids it has run, with their results, and answers a repeat with the stored result instead of running it again. A chat server can protect `PerformAction` this way, with an `action_id` field and an action log; the general technique is covered in the Idempotency topic."
+    - "Deadlines: set one on every call (`withDeadlineAfter`). It travels in the `grpc-timeout` header, becomes the server's `Context` deadline, and calls the server makes on that `Context` inherit it, so the whole chain stops when the original caller gives up. Without a deadline, one stuck server can tie up the threads of every service that calls it."
+    - "Cancellation: when the deadline passes or the client cancels, the server's `Context.current().isCancelled()` becomes true and cancel handlers run. Long work should check it and stop, because nobody will read the answer."
+    - "Which failures to retry: `UNAVAILABLE` usually means the request did not reach a working server (connection refused, server shutting down) and is the standard retryable code, though even it is safe only for idempotent calls. `DEADLINE_EXCEEDED` may have run. `INVALID_ARGUMENT`, `NOT_FOUND`, `PERMISSION_DENIED` and `FAILED_PRECONDITION` will fail the same way again. Retries need exponential backoff with jitter and a maximum number of attempts, or a struggling server gets hit harder by every client at once."
+    - "The fallacies of distributed computing, listed at Sun in the 1990s (L Peter Deutsch and others), name the assumptions that break here: the network is reliable, latency is zero, bandwidth is infinite, the network is secure, topology doesn't change, there is one administrator, transport cost is zero, the network is homogeneous. Each one has a counterpart in this lesson or the earlier ones."
+  rules:
+    - "Every remote call has a deadline."
+    - "A timeout is an unknown outcome; never assume it means the operation did not happen."
+    - "Retry only idempotent operations, or make them idempotent with a client-generated id that is the same on every retry."
+    - "Retry only transient codes such as `UNAVAILABLE`, with exponential backoff, jitter and an attempt limit."
+    - "Servers should stop work on cancelled calls and pass the remaining deadline to the calls they make."
+  takeaways:
+    - "For each RPC, write down what the client does on `DEADLINE_EXCEEDED`, on `UNAVAILABLE`, and on every other code."
+    - "Design commands with ids from the start; adding idempotency after clients exist is much harder."
+    - "Watch the retry rate in production: a sudden rise in retries is often the first sign of an overloaded dependency."
+  note: "Exactly-once delivery across a network is not possible in general. What systems achieve is at-least-once delivery (retries) combined with idempotent handling (deduplication by id), which gives an exactly-once effect."
+examples:
+  - title: Retrying safely with an action id
+    description: "The client creates the id once and reuses it on every attempt; the server runs each id once and returns the stored response for repeats."
+    code: lostResponse
+  - title: Deadline propagation
+    description: "The caller's 2-second budget reaches the server's `Context`, and the server's own calls to other services inherit it."
+    code: deadlinePropagation
+  - title: Automatic retries in the channel
+    description: "A gRPC service config that retries one safe method on `UNAVAILABLE`, with exponential backoff and at most 4 attempts."
+    code: retryPolicy
+pitfalls:
+  - title: Retrying every failure
+    why: "A retry after `DEADLINE_EXCEEDED` may repeat an operation that already happened, and a retry after `INVALID_ARGUMENT` can never succeed."
+    fix: "Retry only transient codes, only for idempotent calls or calls carrying an idempotency id, with backoff and a limit."
+    code: retryEverything
+  - title: A new id on every attempt
+    why: "If the client creates the action id inside the retry loop, every attempt looks like a new action to the server, and the deduplication never matches."
+    fix: "Create the id once, when the user starts the action, and keep it for all attempts, even across an app restart if retries can outlive it."
+    code: lostResponse
+  - title: Working on calls nobody waits for
+    why: "When a client's deadline passes, a server that continues the work, and the calls it makes to other services, spends capacity on answers that will be thrown away, which makes an overload worse."
+    fix: "Check `Context.current().isCancelled()` in long work, register cancel handlers on streams, and make downstream calls on the request's `Context` so they inherit its deadline."
+    code: cancellation
+useCases:
+  - title: Sending a chat message over a flaky mobile connection
+    scenario: "The phone sends \"hello\", the network drops the reply, and the app retries."
+    why: "The retry carries the same action id, so the server returns the first result and the message appears once."
+    code: lostResponse
+  - title: A request that fans out to several services
+    scenario: "A checkout call asks pricing and inventory in turn, under a 2-second limit."
+    why: "Deadline propagation makes every downstream call stop when the original caller gives up, instead of finishing work nobody waits for."
+    code: deadlinePropagation
+  - title: Riding out a server restart
+    scenario: "During a rolling deploy, some calls hit a server that is shutting down and fail with `UNAVAILABLE`."
+    why: "A retry policy with backoff sends them again a moment later, usually to a healthy server, without any change in the calling code."
+    code: retryPolicy
+questions:
+  common:
+    - question: A call timed out. What do you do?
+      answer:
+        - "First accept that the outcome is unknown: the server may not have received it, may still be working, or may have finished."
+        - "If the operation is idempotent, or carries an idempotency id, retry with the same id and backoff."
+        - "If not, do not retry blindly: ask the server for the outcome, or surface the uncertainty to the user."
+    - question: Why should every gRPC call have a deadline?
+      answer:
+        - "Without one, a call to a stuck server can wait forever, holding a thread and everything that waits on it."
+        - "The deadline travels to the server, which can stop working when the client gives up, and it propagates to the server's own calls."
+        - "A failing dependency then produces fast `DEADLINE_EXCEEDED` errors instead of a growing pile of blocked threads."
+      code: deadlinePropagation
+    - question: Which gRPC status codes are safe to retry?
+      answer:
+        - "`UNAVAILABLE` is the standard transient code: usually the request did not reach a working server. Retry it with backoff, and only if the call is idempotent."
+        - "`DEADLINE_EXCEEDED` may have succeeded, so retry it only for idempotent calls."
+        - "`INVALID_ARGUMENT`, `NOT_FOUND`, `ALREADY_EXISTS`, `PERMISSION_DENIED` and `FAILED_PRECONDITION` will fail again; do not retry them unchanged."
+      code: retryPolicy
+    - question: How do you make retries safe for a non-idempotent command?
+      answer:
+        - "The client generates a unique id for the logical action and sends it with every attempt."
+        - "The server records each id with its result, atomically, and returns the stored result when the id comes again."
+        - "Failed attempts are not recorded, so the client can fix the problem and retry with the same id."
+      code: lostResponse
+  deep:
+    - question: Why can't RPC make remote calls fully transparent?
+      answer:
+        - "Latency: a remote call is about a million times slower than a local one, so interfaces must be designed for few, coarse calls."
+        - "Partial failure: one side or the network can fail independently, so outcomes can be unknown."
+        - "Concurrency and memory: the two sides share no memory, arguments are copied, and requests from many clients interleave."
+        - "\"A Note on Distributed Computing\" (Waldo et al., 1994) argues that hiding these differences produces unreliable systems."
+    - question: What is a retry storm and how do you prevent it?
+      answer:
+        - "When a service slows down, every client retries at once, multiplying its load just when it can handle the least, and retries at each layer of a call chain multiply again."
+        - "Prevent it with exponential backoff plus jitter, a small attempt limit, retry budgets (retries at most a small fraction of normal traffic), and retrying at only one layer."
+        - "Circuit breakers stop calling a dependency that keeps failing, giving it time to recover."
+    - question: What happens to the work of a call whose deadline has passed?
+      answer:
+        - "The client stops waiting and gets `DEADLINE_EXCEEDED`; gRPC cancels the call, so the server's `Context` becomes cancelled."
+        - "The server code keeps running unless it checks `isCancelled()` or a cancel handler stops it; database transactions it started keep going too."
+        - "Calls it makes on that `Context` are cancelled, so downstream services stop as well."
+      code: cancellation

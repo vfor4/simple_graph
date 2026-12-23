@@ -1,0 +1,3 @@
+# English text. Format: content/schema/lesson.schema.json
+title: "Networking"
+description: "What actually carries the bytes between two programs: TCP, HTTP and the layers under them."

@@ -16,6 +16,15 @@ import { LEAKY_BUCKET } from './diagrams/leakyBucket'
 import { LEAST_CONNECTIONS } from './diagrams/leastConnections'
 import { ROUND_ROBIN } from './diagrams/roundRobin'
 import { SLIDING_WINDOW } from './diagrams/slidingWindow'
+import { STUB_JOURNEY } from './diagrams/stubJourney'
+import { ENCODE_HELLO } from './diagrams/encodeHello'
+import { VARINT } from './diagrams/varint'
+import { TCP_DELIVERY } from './diagrams/tcpDelivery'
+import { HTTP2_MULTIPLEX } from './diagrams/http2Multiplex'
+import { SAME_FEATURE } from './diagrams/sameFeature'
+import { CODEGEN } from './diagrams/codegen'
+import { BIDI_STREAM, CLIENT_STREAM, SERVER_STREAM, UNARY_CALL } from './diagrams/callKinds'
+import { LOST_RESPONSE } from './diagrams/lostResponse'
 import { HashMapScene } from './HashMapScene'
 import { MvccScene } from './MvccScene'
 import { ProxyScene } from './ProxyScene'
@@ -51,4 +60,16 @@ export const SCENES: Record<string, ComponentType<SceneProps>> = {
   slidingWindow: diagram(SLIDING_WINDOW),
   roundRobin: diagram(ROUND_ROBIN),
   leastConnections: diagram(LEAST_CONNECTIONS),
+  stubJourney: diagram(STUB_JOURNEY),
+  encodeHello: diagram(ENCODE_HELLO),
+  varint: diagram(VARINT),
+  tcpDelivery: diagram(TCP_DELIVERY),
+  http2Multiplex: diagram(HTTP2_MULTIPLEX),
+  sameFeature: diagram(SAME_FEATURE),
+  codegen: diagram(CODEGEN),
+  unaryCall: diagram(UNARY_CALL),
+  serverStream: diagram(SERVER_STREAM),
+  clientStream: diagram(CLIENT_STREAM),
+  bidiStream: diagram(BIDI_STREAM),
+  lostResponse: diagram(LOST_RESPONSE),
 }

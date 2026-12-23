@@ -1,0 +1,102 @@
+# English text. Format: content/schema/lesson.schema.json
+title: "The Four Kinds of gRPC Call"
+description: "Unary, server streaming, client streaming and bidirectional: one or many messages on each side of one call."
+reminder: "In a `.proto` file, the word `stream` in front of the request type, the response type or both turns a call into a stream of messages on that side. That gives four kinds: unary (1 → 1), server streaming (1 → many), client streaming (many → 1) and bidirectional (many ↔ many). Every kind is one HTTP/2 stream that stays open until a final status. In Java they all use `StreamObserver`: `onNext` for each message, then exactly one `onCompleted` or `onError`."
+explanation:
+  intro: "A local function takes its arguments and returns one value. A gRPC call can do more: since it runs on an HTTP/2 stream that stays open as long as needed, either side can send many messages over it. Streaming is part of gRPC's protocol, unlike REST, which has to add Server-Sent Events or WebSockets next to it."
+  details:
+    - "Unary: `rpc Send(SendRequest) returns (SendReply)`. One request, one response, then the status, like an ordinary function call. Use it for commands and lookups."
+    - "Server streaming: `returns (stream TimelineEvent)`. The client sends one request; the server calls `onNext` as many times as it wants, for as long as it wants, then `onCompleted`. The method itself can return at once and keep the observer to push events later. Use it for live updates, feeds and large results sent in pieces."
+    - "Client streaming: `rpc Upload(stream Chunk)`. The server method returns a `StreamObserver` that receives the client's messages; when the client calls `onCompleted`, the server sends its single response. Use it for uploads and for batching many records into one call."
+    - "Bidirectional: `stream` on both sides. The two directions are independent: each side sends whenever it likes and closes its own side when it is done. Nothing forces request-reply pairs; the server may answer every message, some, or push messages nobody asked for. Use it for chat, games and long-lived sessions."
+    - "On the wire, every kind is the same thing: one HTTP/2 stream with a `HEADERS` frame, any number of length-prefixed messages in each direction, a half-close from the client (`END_STREAM`) when it has nothing more to send, and the server's trailers with `grpc-status`. The four kinds only differ in how many messages each side is allowed to send."
+    - "`StreamObserver` is the same interface for both directions: `onNext(message)`, then one `onCompleted()` or `onError(status)`. It is not thread-safe: calls on one observer must not overlap, so events coming from several threads must be serialized before `onNext`."
+    - "Streams need flow control. `onNext` never blocks: if the client reads slowly, messages queue in memory. `ServerCallStreamObserver` exposes the transport's state: `isReady()` is false while buffers are full, and the `setOnReadyHandler` callback fires when writing can continue. A well-behaved server stream writes only while `isReady()` is true."
+    - "Long streams must handle the end of the connection: the client can cancel (deadline, user leaves, app closes), and the server learns it through `setOnCancelHandler` or `Context.current().isCancelled()`. Clients must expect a stream to drop and reconnect, ideally resuming from the last event they saw, and proxies may close streams that stay quiet too long, so servers send periodic heartbeats on idle streams."
+  rules:
+    - "Choose the kind by how many messages each side sends: one or many."
+    - "Every call ends with exactly one `onCompleted` or `onError`; a server stream that should run forever still needs a way to end and to be cancelled."
+    - "Never call one `StreamObserver` from two threads at the same time."
+    - "For streams that send a lot, respect `isReady()` and write from the `onReady` handler instead of a tight loop."
+    - "Register a cancel handler for long streams and release their resources when the client goes away."
+  takeaways:
+    - "A common design is \"commands in, events out\": unary calls for commands (easy to retry with an id, clear status) plus one server stream for updates."
+    - "Prefer server streaming over bidirectional when the client only needs to receive; it is simpler to retry and resume, and it also works from browsers through gRPC-Web, which does not support client or bidirectional streaming."
+    - "For each stream, decide how a client resumes after a disconnect: a cursor, a sequence number, or a fresh snapshot."
+  note: "A stream does not make gRPC push-only or connection-oriented at the application level: if the connection drops, the call ends with a status (often `UNAVAILABLE`) and the client must start a new call."
+examples:
+  - title: The four kinds in a .proto file
+    description: "The same service with one method of each kind; only the position of `stream` changes."
+    code: callKinds
+  - title: Server streaming
+    description: "Send a snapshot, then every change as it happens. The method returns at once and the call stays open."
+    code: serverStreaming
+  - title: Client streaming
+    description: "The server returns an observer for the client's chunks and answers once, when the client completes."
+    code: clientStreaming
+  - title: Bidirectional streaming
+    description: "Each side sends independently: the server can answer each message or push its own."
+    code: bidi
+pitfalls:
+  - title: Writing to a stream without backpressure
+    why: "`onNext` queues the message and returns immediately. Writing a large file or a fast event source to a slow client fills the server's memory until it runs out."
+    fix: "Cast to `ServerCallStreamObserver`, write only while `isReady()` is true, and continue from `setOnReadyHandler` when the buffers drain."
+    code: noBackpressure
+  - title: Calling onNext from several threads
+    why: "`StreamObserver` is not thread-safe. Two event sources writing to the same observer at once can corrupt the stream or throw."
+    fix: "Funnel all writes for one stream through one thread or a lock, for example a per-subscriber queue drained by a single writer."
+    code: serverStreaming
+  - title: Streams that never notice the client left
+    why: "If the client cancels or disconnects, a server that keeps producing events wastes work and keeps subscriptions, file handles and memory alive."
+    fix: "Register `setOnCancelHandler` (or check `Context.current().isCancelled()`) and unsubscribe and close resources in it."
+    code: flowControl
+useCases:
+  - title: Live updates
+    scenario: "A chat client needs the assistant's reply as it is written, a few words every 100 ms."
+    why: "One server-streaming call delivers every update as soon as it exists, without the client polling."
+    code: serverStreaming
+  - title: Uploading a large file
+    scenario: "A client uploads a 2 GB video to a service that checks and stores it."
+    why: "Client streaming sends it as many small chunks on one call, so neither side holds the whole file in memory, and the server answers once with a summary."
+    code: clientStreaming
+  - title: Interactive sessions
+    scenario: "A multiplayer game sends player moves while the server broadcasts the positions of everyone else."
+    why: "Bidirectional streaming lets both directions flow independently on one long-lived call."
+    code: bidi
+questions:
+  common:
+    - question: What are the four kinds of gRPC call?
+      answer:
+        - "Unary: one request, one response."
+        - "Server streaming: one request, a stream of responses."
+        - "Client streaming: a stream of requests, one response."
+        - "Bidirectional streaming: both sides send streams independently. The kind is set by putting `stream` before the request and/or response type in the `.proto` file."
+      code: callKinds
+    - question: How does gRPC implement streaming?
+      answer:
+        - "Each call is one HTTP/2 stream, which can stay open as long as needed."
+        - "Every message is a length-prefixed frame on that stream, in either direction; the client half-closes when it is done sending, and the server ends the call with trailers containing `grpc-status`."
+        - "Many such streams share one TCP connection, so a client can hold a long stream open and still make other calls."
+    - question: When would you use server streaming instead of polling?
+      answer:
+        - "When the client needs changes soon after they happen: a feed, live progress, a chat reply being written."
+        - "Polling either delays updates or wastes requests when nothing changed; a stream pushes each event once, when it exists."
+        - "The cost is a long-lived connection per client, plus heartbeats and reconnect handling."
+      code: serverStreaming
+  deep:
+    - question: How do you handle backpressure on a gRPC server stream?
+      answer:
+        - "`onNext` never blocks, so writing faster than the client reads queues messages in memory."
+        - "`ServerCallStreamObserver.isReady()` reports whether the transport can take more without buffering too much; HTTP/2 and TCP flow-control windows are behind it."
+        - "Write while `isReady()` is true, stop when it turns false, and continue in the callback registered with `setOnReadyHandler`."
+      code: flowControl
+    - question: Why might you avoid bidirectional streaming even when it would work?
+      answer:
+        - "Commands sent on a long stream are harder to retry: if the stream breaks, the client does not know which messages were processed."
+        - "Separate unary commands (each with an id and a status) plus a server stream for events are easier to make idempotent and to resume."
+        - "Browsers through gRPC-Web support only unary and server streaming."
+    - question: A server stream should run for hours. What must you plan for?
+      answer:
+        - "Disconnects: the client must reconnect and resume from a cursor or sequence number without losing or repeating events."
+        - "Idle timeouts in proxies and load balancers: send heartbeats or use HTTP/2 keepalive pings."
+        - "Cancellation and slow clients: release resources on cancel, and cut off clients that fall too far behind instead of buffering for them forever."

@@ -1,0 +1,110 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: "gRPC: .proto, stub và HTTP/2"
+description: "Một framework RPC cụ thể: bạn viết gì, cái gì được sinh ra, và một lời gọi trông thế nào trên dây."
+reminder: "gRPC là framework RPC mã nguồn mở của Google (2015). Bạn mô tả service và message trong một file `.proto`; `protoc` sinh ra các lớp message và plugin gRPC sinh ra một stub cho client cùng một `ImplBase` cho server. Mỗi lời gọi là một stream HTTP/2: một `POST` đến `/package.Service/Method`, các message protobuf có tiền tố độ dài, và một `grpc-status` trong trailer. Mọi lời gọi nên mang theo deadline, và lỗi trả về dưới dạng status code như `UNAVAILABLE` hay `DEADLINE_EXCEEDED`."
+explanation:
+  intro: "Ý tưởng RPC để ngỏ các câu hỏi: mô tả API thế nào, mã hóa message ra sao, cái gì chở chúng, lỗi hoạt động thế nào và code gọi nó ra sao. gRPC trả lời từng câu: Protocol Buffers cho interface và cách mã hóa, HTTP/2 cho tầng vận chuyển, một danh sách status code cố định cho lỗi, và stub được sinh ra cho code. Nó là phiên bản mã nguồn mở kế thừa Stubby, hệ thống RPC Google dùng nội bộ."
+  details:
+    - "Bạn viết một file `.proto` với các kiểu `message` và một `service` với các method `rpc`. Từ khóa `rpc` thuộc về ngôn ngữ của protobuf: protobuf chỉ mô tả service. Hai bộ sinh code biến nó thành code: `protoc` sinh ra các lớp message (`SendRequest`, `SendReply`), và plugin gRPC, `protoc-gen-grpc-java`, sinh ra `ChatServiceGrpc`. Trong một bản build Maven hoặc Gradle, một plugin chạy cả hai mỗi lần build."
+    - "`ChatServiceGrpc` chứa các client stub (`newBlockingStub` cho lời gọi đồng bộ, `newStub` cho lời gọi bất đồng bộ với callback, `newFutureStub` cho `ListenableFuture`) và `ChatServiceImplBase`, lớp mà server của bạn kế thừa. Mỗi method bạn override nhận request và một `StreamObserver` cho phản hồi."
+    - "Client nói chuyện qua một `ManagedChannel`: một object sống lâu sở hữu các kết nối HTTP/2 đến một đích, tự kết nối lại và cân bằng tải. Hãy tạo một channel cho mỗi địa chỉ server và dùng chung; tạo channel cho mỗi lời gọi là vứt bỏ kết nối và trả lại phí bắt tay."
+    - "Trên dây, một lời gọi là một stream HTTP/2. Header của request ghi `:method POST`, `:path /chat.v1.ChatService/Send` và `content-type: application/grpc`; mỗi message được gửi dưới dạng 1 byte cờ nén, 4 byte độ dài và các byte protobuf. Server trả lời bằng header, các message phản hồi, và trailer mang `grpc-status` (0 = OK) và, khi lỗi, `grpc-message`."
+    - "Lỗi là status code, không phải exception đi qua mạng. Server gọi `onError(Status.NOT_FOUND.withDescription(...).asRuntimeException())`; stub của client ném `StatusRuntimeException`, và `getStatus().getCode()` cho bạn biết chuyện gì đã xảy ra. HTTP status của một lời gọi thất bại thường vẫn là 200: kết quả thật nằm trong trailer."
+    - "Deadline được đặt bằng `withDeadlineAfter(2, SECONDS)` và đi đến server trong header `grpc-timeout`, nên server biết client sẽ chờ bao lâu. Khi hết hạn, client nhận `DEADLINE_EXCEEDED` và server thấy lời gọi đã bị hủy."
+    - "`ProtoReflectionServiceV1` cho các công cụ hỏi server nó có những service và kiểu message nào, nên `grpcurl -plaintext -d '{\"chat_id\":\"demo\",\"text\":\"hi\"}' localhost:9090 chat.v1.ChatService/Send` chạy được mà không cần file `.proto`: grpcurl chuyển JSON thành protobuf và chuyển phản hồi ngược lại."
+    - "Trình duyệt không nói gRPC trực tiếp được, vì JavaScript không kiểm soát được frame và trailer của HTTP/2. Client web dùng gRPC-Web qua một proxy như Envoy, hoặc Connect, một giao thức tương thích gRPC chạy được cả từ trình duyệt lẫn `curl` thuần."
+    - "Nếu bạn biết Spring Web, các phần tương ứng thế này: `DispatcherServlet` + `HandlerMapping` ↔ việc gRPC tra `/package.Service/Method`; `HttpMessageConverter` (Jackson) ↔ marshaller protobuf; `HandlerInterceptor` ↔ `ServerInterceptor`; `@ExceptionHandler` ↔ biến exception thành `Status`; Tomcat ↔ Netty."
+  rules:
+    - "Coi các file `.proto` là hợp đồng API: quản lý phiên bản, review thay đổi, và tuân theo quy tắc tương thích của protobuf (không bao giờ dùng lại số field)."
+    - "Tạo một `ManagedChannel` cho mỗi đích và dùng lại; đóng nó khi ứng dụng dừng."
+    - "Đặt deadline cho mọi lời gọi."
+    - "Trả lỗi dưới dạng `Status` với mã chính xác và mô tả; đừng bao giờ để stack trace làm thông điệp lỗi."
+    - "Một method unary gọi `onNext` đúng một lần rồi `onCompleted`, hoặc `onError` thay vào đó; không bao giờ cả hai, và không bao giờ không gọi gì."
+  takeaways:
+    - "Dùng gRPC cho API nội bộ giữa các service, nhất là khi nhiều ngôn ngữ, nơi client được sinh tự động và streaming phát huy giá trị."
+    - "Giữ một cửa JSON cho con người: reflection cộng grpcurl để gỡ lỗi, gRPC-Web hoặc Connect cho trình duyệt, một gateway cho REST công khai."
+    - "Trong ứng dụng Spring Boot, dùng dự án Spring gRPC (hoặc một starter của cộng đồng) để chạy service gRPC như bean bên cạnh Spring Web."
+  note: "gRPC là một cách hiện thực ý tưởng RPC, không phải bản thân RPC. Những người anh em của nó chọn khác: Thrift có IDL riêng và thường chạy trên TCP thuần; JSON-RPC dùng JSON và không có schema; Connect giữ file `.proto` nhưng cũng nói HTTP thuần với JSON."
+examples:
+  - title: File .proto
+    description: "Hai message và một service với một method. File này là đầu vào của cả hai bộ sinh code."
+    code: chatService
+  - title: Một server gRPC
+    description: "Kế thừa `ImplBase` được sinh ra, trả lời bằng `onNext` + `onCompleted` hoặc báo lỗi bằng `onError(Status…)`, rồi đăng ký service và khởi động server."
+    code: server
+  - title: Một client gRPC
+    description: "Một channel dùng chung, một blocking stub, một deadline cho lời gọi, và status code trong `catch`."
+    code: client
+  - title: Một lời gọi trông thế nào trên dây
+    description: "Header HTTP/2, tiền tố 5 byte của message, các byte protobuf và trailer `grpc-status` của một lời gọi."
+    code: wireFormat
+pitfalls:
+  - title: Tạo channel mới cho mỗi lời gọi
+    why: "Một `ManagedChannel` sở hữu các kết nối, nên tạo một cái cho mỗi request là lặp lại bắt tay TCP và TLS mỗi lần, và rò rỉ thread, socket nếu không đóng nó."
+    fix: "Tạo một channel cho mỗi địa chỉ server lúc khởi động, dùng chung (nó an toàn với nhiều thread), và đóng nó khi ứng dụng dừng."
+    code: client
+  - title: Quên onCompleted, hoặc gọi nó sau onError
+    why: "Nếu một handler unary không bao giờ gọi `onCompleted` hay `onError`, client chờ đến hết deadline (hoặc mãi mãi nếu không có). Gọi `onNext` hay `onCompleted` sau `onError` sẽ ném exception, vì lời gọi đã đóng."
+    fix: "Kết thúc mọi nhánh của handler bằng đúng một trong hai: `onCompleted` (sau một `onNext`) hoặc `onError`; return ngay sau `onError`."
+    code: server
+  - title: Mọi lỗi đều thành UNKNOWN
+    why: "Một exception không lường trước ném ra từ handler đến client dưới dạng `UNKNOWN` không có mô tả hữu ích, nên client không phân biệt được dữ liệu sai với lỗi của server."
+    fix: "Ánh xạ những lỗi dự kiến sang mã chính xác (`INVALID_ARGUMENT`, `NOT_FOUND`, `FAILED_PRECONDITION`) kèm mô tả, và xử lý lỗi bất ngờ ở một `ServerInterceptor`."
+    code: server
+  - title: Gọi gRPC thẳng từ trình duyệt
+    why: "Trình duyệt không cho JavaScript truy cập frame và trailer của HTTP/2, nên một request gRPC bình thường từ trang web không thể chạy được."
+    fix: "Đặt một proxy gRPC-Web (như Envoy) trước server, hoặc phục vụ cùng các service `.proto` đó bằng Connect, thứ trình duyệt gọi trực tiếp được."
+useCases:
+  - title: Microservice nhiều ngôn ngữ
+    scenario: "Một order service Java, một pricing service Go và một mô hình phát hiện gian lận Python gọi lẫn nhau."
+    why: "Mỗi đội tự sinh code client và server từ các file `.proto` dùng chung; message và lỗi mang cùng ý nghĩa ở mọi ngôn ngữ."
+    code: chatService
+  - title: gRPC cạnh REST trong Spring Boot
+    scenario: "Một ứng dụng Spring Web đang chạy cần cung cấp thêm API gRPC cho các service nội bộ."
+    why: "Với Spring gRPC, service là một Spring bean với dependency injection bình thường, được Netty phục vụ trên cổng riêng trong khi Tomcat tiếp tục phục vụ REST. [verify: phiên bản Spring gRPC hiện tại và tên property `spring.grpc.server.port`]"
+    code: springGrpc
+  - title: Gỡ lỗi một server gRPC đang chạy
+    scenario: "Bạn cần tự gọi một method để tái hiện một lỗi."
+    why: "Khi bật reflection service, grpcurl liệt kê các service và gửi một request viết bằng JSON, không cần file `.proto`."
+    code: server
+questions:
+  common:
+    - question: gRPC là gì?
+      answer:
+        - "Một framework RPC mã nguồn mở của Google, phát hành năm 2015, kế thừa hệ thống nội bộ Stubby."
+        - "Nó dùng Protocol Buffers để định nghĩa service và mã hóa message, và HTTP/2 làm tầng vận chuyển."
+        - "Nó sinh client stub và lớp cơ sở cho server ở nhiều ngôn ngữ, và hỗ trợ lời gọi unary lẫn streaming, deadline, hủy lời gọi và status code."
+    - question: Những gì được sinh ra từ một file .proto?
+      answer:
+        - "`protoc` sinh một lớp cho mỗi message, với builder, getter, `toByteArray()` và `parseFrom()`."
+        - "Plugin gRPC sinh một lớp cho mỗi service (`ChatServiceGrpc`) với các client stub (blocking, async, future) và một `ImplBase` mà server kế thừa."
+        - "Cả hai chạy trong quá trình build, nên sửa file `.proto` sẽ đổi code ở lần build sau."
+    - question: gRPC dùng HTTP/2 thế nào?
+      answer:
+        - "Mỗi lời gọi là một stream HTTP/2: một `POST` đến `/package.Service/Method` với `content-type: application/grpc`."
+        - "Message được gửi trong các frame DATA, mỗi message có tiền tố 5 byte: một cờ nén và 4 byte độ dài."
+        - "Kết quả được gửi trong trailer (`grpc-status`, `grpc-message`). Nhiều lời gọi dùng chung một kết nối vì HTTP/2 ghép kênh các stream."
+      code: wireFormat
+    - question: Lỗi được báo trong gRPC thế nào?
+      answer:
+        - "Bằng một status: một trong một bộ mã cố định (`OK`, `INVALID_ARGUMENT`, `NOT_FOUND`, `UNAVAILABLE`, `DEADLINE_EXCEEDED`…) cộng một mô tả."
+        - "Server gọi `onError` với một `StatusRuntimeException`; client stub ném `StatusRuntimeException` và mã nằm trong `getStatus().getCode()`."
+        - "Status đi trong trailer của HTTP/2, nên HTTP status thường là 200 kể cả khi lời gọi thất bại."
+      code: client
+  deep:
+    - question: Vì sao trình duyệt không gọi trực tiếp được server gRPC?
+      answer:
+        - "API của trình duyệt (`fetch`) không cho JavaScript kiểm soát cách đóng frame của HTTP/2, và không đưa ra trailer một cách đáng tin cậy, nơi gRPC đặt status."
+        - "gRPC-Web thay đổi giao thức một chút (ví dụ, nó gửi trailer trong body của phản hồi) và cần một proxy như Envoy để dịch sang gRPC thật."
+        - "Connect phục vụ gRPC, gRPC-Web và giao thức HTTP đơn giản của riêng nó từ cùng các handler, nên trình duyệt gọi trực tiếp được."
+    - question: Chuyện gì xảy ra với deadline khi một server gRPC gọi sang service khác?
+      answer:
+        - "Deadline của client đến trong header `grpc-timeout` và trở thành deadline của `Context` phía server."
+        - "Trong grpc-java, các lời gọi mà server thực hiện trên cùng `Context` đó tự động kế thừa deadline, nên cả chuỗi bỏ cuộc cùng một lúc."
+        - "Điều này ngăn các service phía sau làm việc cho những request mà bên gọi ban đầu đã bỏ cuộc."
+    - question: Vì sao dùng lại một ManagedChannel thay vì tạo một cái cho mỗi request?
+      answer:
+        - "Một channel quản lý kết nối HTTP/2, phân giải tên, cân bằng tải và kết nối lại; tạo nó tốn kém và việc kết nối phải trả phí bắt tay TCP và TLS."
+        - "HTTP/2 ghép kênh nhiều lời gọi trên một kết nối, nên một channel dễ dàng chở mọi lời gọi đồng thời đến một đích."
+        - "Những channel được tạo ra mà không bao giờ đóng sẽ rò rỉ socket và thread."
+      code: client

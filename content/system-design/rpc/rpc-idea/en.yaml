@@ -1,0 +1,95 @@
+# English text. Format: content/schema/lesson.schema.json
+title: "What RPC Is"
+description: "Why remote procedure calls were invented, and the stub pipeline every RPC system still uses."
+reminder: "RPC (Remote Procedure Call) lets your code call a function that runs on another machine with the same syntax as a local call: `calc.add(2, 3)`. Generated code on both sides, the stubs, turns the call into bytes, sends them, and turns the bytes back into a call. RPC is an idea, not a product: gRPC, Thrift and JSON-RPC are implementations of it. The one thing the syntax hides that you must not forget: a remote call can time out, fail halfway, or run twice."
+explanation:
+  intro: "In the 1970s and early 1980s, making one machine do work for another meant writing all the networking by hand: open a socket, invent a byte format, pack the arguments, send them, and on the other side read them back in exactly the same order. Every program redid this work with its own bugs, and the actual logic was buried under it. RPC came from a simple question: programmers already understand procedure calls, so why not make a remote call look exactly like one and let a tool generate the rest?"
+  details:
+    - "The idea was described in 1984 by Andrew Birrell and Bruce Nelson of Xerox PARC in the paper \"Implementing Remote Procedure Calls\". Their design is still the shape of every RPC system: your code → client stub → network → server stub → the real function, and the same way back."
+    - "Stubs are generated code. The client stub implements the same interface as the real service, so your code calls it like any object; inside, it marshals (serializes) the method name and arguments into bytes, sends them, waits, and unmarshals the reply. The server stub does the reverse: it reads the bytes, rebuilds the call and invokes the real method. Some systems call the server stub a skeleton."
+    - "The stubs are generated from an interface definition: a file, separate from any programming language, that lists the functions and their argument and result types. Today that is a `.proto` file for gRPC or a `.thrift` file for Thrift. Because the definition is language-neutral, a Go client can call a Java server: each side generates its own stubs from the same file."
+    - "Marshalling needs an agreed byte format. Early systems used binary formats (Sun RPC used XDR); the 2000s brought text (XML in XML-RPC and SOAP, then JSON in JSON-RPC); gRPC went back to binary with Protocol Buffers. The next lesson, Serialization, opens this box."
+    - "History in short: Xerox PARC RPC (1984), Sun RPC, which NFS was built on (1980s), CORBA and Java RMI (1990s, object-oriented and complex), XML-RPC and SOAP (late 1990s and 2000s), Apache Thrift from Facebook (open-sourced 2007), and gRPC (2015), the open-source successor of Google's internal RPC system, Stubby."
+    - "What the pretty syntax hides: a local `add(2, 3)` never times out, never runs twice and never half-succeeds. A remote one can do all three. The client may not know whether the server ran the call at all (the request may be lost, or only the reply). Jim Waldo and colleagues at Sun made this point in \"A Note on Distributed Computing\" (1994): systems that try to make remote objects look exactly like local ones break down on latency, partial failure and concurrency."
+  rules:
+    - "RPC is a style: call named functions remotely. The data format (binary, JSON) and the transport (raw TCP, HTTP/2) are separate choices made by each implementation."
+    - "The interface definition is the contract: both sides generate their stubs from it, so it has to be shared and versioned carefully."
+    - "Every remote call needs a time limit (a deadline or timeout); without one, a stuck server blocks the caller forever."
+    - "A failed or timed-out call may still have run on the server. Retry it only if the operation is idempotent."
+    - "A remote call costs a network round trip (about 1 ms inside a data center instead of nanoseconds), so design for fewer, larger calls."
+  takeaways:
+    - "Use RPC between your own services, where both sides share the interface file and want typed, generated clients."
+    - "Read every RPC call site as a network call: what happens on a timeout, on an error, on a retry?"
+    - "When an RPC library hides failures behind ordinary-looking methods, look for the exception or status type it uses for network errors (`StatusRuntimeException` in grpc-java) and handle it."
+  note: "The `rpc` keyword in a `.proto` file and gRPC are not the same thing: RPC is the 1980s idea, Protocol Buffers describes the messages and services, and gRPC is one framework that sends them over HTTP/2."
+examples:
+  - title: A remote call written by hand
+    description: "What RPC removed: a byte format invented on the spot, written and read in exactly the same order on both sides, repeated for every function."
+    code: byHand
+  - title: What the stubs do
+    description: "A sketch of a client stub and a server stub for `add`. Your code calls `calc.add(2, 3)`; the stubs marshal, send and unmarshal around the real method."
+    code: stubs
+  - title: The same call with gRPC
+    description: "The stub is generated from a `.proto` file. The call looks local, but it carries a deadline and can fail with a gRPC status."
+    code: grpcCall
+pitfalls:
+  - title: Calling a remote service in a loop
+    why: "The syntax is the same as a local call, so a loop of 100 calls looks cheap. Each one is a network round trip, so the page takes 100 ms or more instead of microseconds, and the loop can fail halfway with only part of the work done."
+    fix: "Design the interface for remote use: one batch call that takes a list (`BatchGetUsers`), or a call that returns everything the caller needs in one reply."
+    code: chattyCalls
+  - title: Calls without a deadline
+    why: "If the server or the network hangs, the client thread waits forever, and every new request that reaches the same call waits behind it until the client runs out of threads."
+    fix: "Set a deadline on every call (`withDeadlineAfter` in gRPC) and handle `DEADLINE_EXCEEDED`. Remember that the server may have finished the work anyway."
+    code: noDeadline
+  - title: Retrying any failed call
+    why: "A timeout does not tell you whether the call ran. If only the reply was lost, a retry runs the operation a second time: two payments, two messages."
+    fix: "Retry automatically only idempotent operations, or make the operation idempotent first with a client-generated request id that the server remembers (see the Idempotency topic)."
+useCases:
+  - title: Services calling each other inside a company
+    scenario: "An order service written in Java asks a pricing service written in Go for a quote dozens of times per second."
+    why: "Both teams share one interface file and generate typed clients from it; neither writes networking or parsing code, and a changed field shows up as a compile error instead of a runtime surprise."
+    code: grpcCall
+  - title: Network file systems
+    scenario: "NFS lets a machine read and write files that live on a file server, using normal file operations."
+    why: "NFS was built on Sun RPC: each file operation (read, write, look up a name) is a remote procedure on the server, which is the classic example of RPC hiding the network behind ordinary function calls."
+questions:
+  common:
+    - question: What is RPC?
+      answer:
+        - "Remote Procedure Call: calling a function that runs in another process, usually on another machine, with the same syntax as a local call."
+        - "Generated stubs do the work: the client stub serializes the call and sends it, the server stub deserializes it and calls the real method, and the result comes back the same way."
+        - "It is an idea, not a specific technology: gRPC, Thrift, JSON-RPC and Java RMI are implementations of it."
+    - question: Why was RPC invented?
+      answer:
+        - "Before RPC, every networked program hand-wrote the socket handling, the byte format and the packing and unpacking code, with its own bugs, and the business logic got buried in it."
+        - "RPC reuses a model every programmer knows, the procedure call, and lets tools generate the networking code from an interface definition."
+        - "The design was set out by Birrell and Nelson at Xerox PARC in 1984 and is still the structure of gRPC today."
+    - question: What is a stub?
+      answer:
+        - "Generated code that stands in for the other side of a call."
+        - "The client stub implements the service interface, so calling it looks local; it marshals the arguments, sends them and unmarshals the reply."
+        - "The server stub (also called a skeleton) receives the bytes, unmarshals them, calls the real implementation and marshals the result."
+        - "In grpc-java, the generated `CalculatorGrpc` class contains both: `CalculatorBlockingStub` for clients and `CalculatorImplBase` for the server."
+      code: stubs
+    - question: How is a remote call different from a local one?
+      answer:
+        - "Latency: a round trip costs about a millisecond in a data center, roughly a million times a local call."
+        - "Partial failure: the call can time out, and the client cannot tell whether the server ran it."
+        - "It may run twice if the client retries, so retried operations must be idempotent."
+        - "Arguments are copied as bytes, never shared by reference: changing an object after sending it does not change what the server got."
+  deep:
+    - question: Should a remote call look exactly like a local call?
+      answer:
+        - "The syntax can, but the semantics cannot. \"A Note on Distributed Computing\" (Waldo et al., 1994) argues that hiding the difference leads to systems that break on latency, partial failure and concurrency."
+        - "Modern RPC frameworks keep the call syntax but make the network visible: deadlines on every call, status codes such as `UNAVAILABLE` and `DEADLINE_EXCEEDED`, and explicit cancellation."
+        - "The interface should also be designed for the network: coarse-grained calls, batch operations and idempotent commands."
+    - question: A call to another service times out. Did the operation happen?
+      answer:
+        - "You cannot know. The request may have been lost on the way, the server may still be working on it, or it may have finished and only the reply was lost."
+        - "So a timeout means \"unknown\", not \"failed\"."
+        - "Ways out: make the operation idempotent and retry with the same request id, or ask the server for the outcome before retrying."
+    - question: How can a Java client call a Go server through RPC?
+      answer:
+        - "Both sides generate code from the same language-neutral interface definition (a `.proto` file for gRPC)."
+        - "The wire format is defined independently of either language, so the Java client stub writes bytes the Go server stub can read."
+        - "Neither side shares code or classes; they only share the interface file, which is why changes to it must stay backward compatible."

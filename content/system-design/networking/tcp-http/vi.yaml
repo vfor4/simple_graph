@@ -1,0 +1,96 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: "Byte trên dây: TCP và HTTP"
+description: "Ai thật sự chở byte: TCP giao chúng một cách tin cậy, HTTP nói chúng có nghĩa gì, và HTTP/2 cho nhiều lời gọi dùng chung một kết nối."
+reminder: "Mạng được chia thành nhiều tầng. IP tìm đến máy đích, TCP biến những gói tin bị mất và lộn thứ tự thành một dòng byte tin cậy, đúng thứ tự, còn HTTP là một định dạng message đã thống nhất nằm trên dòng đó: method, path, header, body. HTTP/1.1 viết nó dưới dạng văn bản và xử lý một request mỗi lúc trên một kết nối; HTTP/2 viết cùng ý nghĩa đó thành các frame nhị phân, nên nhiều request (stream) dùng chung một kết nối TCP. TCP không biết gì về message, nên mọi giao thức bên trên phải tự đánh dấu chỗ một message kết thúc."
+explanation:
+  intro: "Trong đường ống RPC, các stub giao byte của chúng cho \"mạng\". Chiếc hộp đó gồm nhiều tầng, mỗi tầng giải quyết một vấn đề và dựa vào tầng bên dưới. Bạn hiếm khi lập trình trực tiếp với chúng, nhưng cách chúng hoạt động giải thích được timeout, request đầu tiên chậm, vì sao gRPC cần HTTP/2, và vì sao đọc từ socket khó hơn bạn tưởng."
+  details:
+    - "Các tầng, từ trên xuống: HTTP (message có nghĩa gì: `POST /chats/demo/messages`, `201 Created`), TCP (giao byte tin cậy và đúng thứ tự), IP (địa chỉ và định tuyến giữa các mạng), và tầng liên kết (Ethernet, Wi-Fi: tín hiệu vật lý). Mỗi tầng bọc dữ liệu của tầng trên trong header của riêng nó."
+    - "Riêng IP chỉ hứa cố gắng hết sức: gói tin có thể mất, bị nhân đôi hoặc đến sai thứ tự. TCP sửa điều đó ở tầng trên. Nó đánh số mọi byte gửi đi (sequence number), bên nhận xác nhận những gì đã đến (ACK), và bên gửi gửi lại bất cứ thứ gì chưa được xác nhận. Ứng dụng ở phía bên kia đọc được một dòng byte đầy đủ, đúng thứ tự, như thể chưa từng có gì bị mất."
+    - "TCP còn làm kiểm soát luồng (flow control): bên nhận báo nó còn đệm được bao nhiêu (receive window), và bên gửi dừng lại khi cửa sổ đó đầy. Bên đọc chậm làm bên gửi chậm lại thay vì bị ngập. `isReady()` / `onReady()` của gRPC xây dựa trên cùng ý tưởng đó ở tầng cao hơn."
+    - "Một kết nối TCP tốn một vòng đi về trước khi có dữ liệu nào được chuyển (bắt tay SYN, SYN-ACK, ACK), cộng thêm phần của TLS. Vì thế client giữ kết nối mở và dùng lại (keep-alive, connection pool) thay vì kết nối cho mỗi request."
+    - "TCP chở một dòng byte, không phải message. Một lần `read()` có thể trả về nửa message hoặc các phần của hai message. Mọi giao thức bên trên phải tự đóng khung (framing) message của mình: HTTP/1.1 dùng header kết thúc bằng một dòng trống cộng với `Content-Length` (hoặc chunked encoding); gRPC đặt 5 byte trước mỗi message: một cờ nén và 4 byte độ dài."
+    - "HTTP/1.1 là văn bản thuần mà bạn có thể tự gõ vào một kết nối TCP. Một kết nối xử lý một request mỗi lúc: request tiếp theo chờ cho đến khi phản hồi trước đó hoàn tất, nên một phản hồi chậm chặn những request phía sau (head-of-line blocking). Trình duyệt né vấn đề này bằng cách mở nhiều kết nối đến mỗi host."
+    - "HTTP/2 (2015) giữ ý nghĩa của HTTP (method, path, header, status code) nhưng mã hóa nó thành các frame nhị phân, mỗi frame có header 9 byte chứa một stream id. Mỗi cặp request/response là một stream, và frame của các stream khác nhau đan xen trên một kết nối TCP, nên một phản hồi chậm không còn chặn những cái khác. Header được nén (HPACK). gRPC chạy mỗi lời gọi trên một stream HTTP/2."
+    - "HTTP/2 vẫn còn một điểm yếu: mọi stream dùng chung một dòng byte TCP, nên chỉ một segment TCP bị mất cũng làm mọi stream đứng lại cho đến khi nó được gửi lại. HTTP/3 chạy trên QUIC, một giao thức vận chuyển xây trên UDP xử lý mất gói theo từng stream, loại bỏ head-of-line blocking ở tầng TCP này."
+  rules:
+    - "TCP cho một dòng byte tin cậy, đúng thứ tự, nhưng không bao giờ cho ranh giới message: luôn đóng khung message (tiền tố độ dài, ký tự phân cách, hoặc một giao thức làm việc đó giúp bạn)."
+    - "Đặt connect timeout và read timeout cho mọi socket và HTTP client; riêng TCP có thể chờ nhiều phút mới báo rằng phía bên kia đã chết."
+    - "Dùng lại kết nối: một kết nối TCP + TLS mới tốn một hoặc vài vòng đi về trước byte đầu tiên của request."
+    - "Ý nghĩa của HTTP (method, status code, header) là như nhau ở HTTP/1.1, HTTP/2 và HTTP/3; chỉ cách mã hóa và tầng vận chuyển thay đổi."
+  takeaways:
+    - "Khi một request chậm, hãy tách theo tầng: DNS, kết nối TCP, bắt tay TLS, chờ byte đầu tiên, truyền dữ liệu. HTTP client và công cụ dev của trình duyệt báo riêng từng giai đoạn này."
+    - "Ưu tiên HTTP/2 cho nhiều lời gọi đồng thời đến cùng một server, như lưu lượng giữa các service; đó cũng là thứ gRPC yêu cầu."
+    - "Dùng `nc` hoặc `curl -v` để thấy HTTP/1.1 chỉ là văn bản; nó giúp gỡ lỗi proxy và header dễ hơn nhiều."
+  note: "\"TCP gửi byte\" là đúng từ góc nhìn của HTTP. Bản thân TCP giao segment cho IP, tầng định tuyến gói tin qua các mạng, và tầng liên kết biến chúng thành tín hiệu trên dây hoặc sóng radio."
+examples:
+  - title: Một HTTP request viết tay
+    description: "HTTP/1.1 là văn bản: một dòng request, các header, một dòng trống và body, ghi thẳng vào một socket TCP."
+    code: rawHttp
+  - title: Đóng khung message trên một dòng byte
+    description: "Vì sao một lần `read()` không phải một message, và tiền tố độ dài sửa điều đó thế nào. HTTP và gRPC mỗi bên làm một phiên bản riêng của việc này."
+    code: messageFraming
+  - title: Nhiều request qua HTTP/2
+    description: "`HttpClient` của Java yêu cầu HTTP/2; 20 request đồng thời trở thành 20 stream trên một kết nối."
+    code: httpVersions
+pitfalls:
+  - title: Coi một lần read() là một message
+    why: "TCP có thể chia một message ra nhiều lần đọc hoặc gộp hai message trong một lần đọc. Code chạy được trên localhost, nơi những lần ghi nhỏ thường đến nguyên vẹn, sẽ hỏng khi tải cao hoặc trên mạng thật."
+    fix: "Đóng khung mọi message: ghi độ dài trước và đọc đúng số byte đó bằng `readFully`, hoặc dùng một giao thức (HTTP, gRPC) đóng khung giúp bạn."
+    code: messageFraming
+  - title: Socket và HTTP client không có timeout
+    why: "Nếu server chết hoặc mạng làm rơi gói tin, một lần đọc blocking có thể chờ nhiều phút trong khi TCP liên tục gửi lại, và mọi thread đi đến đó đều bị dồn lại."
+    fix: "Luôn đặt connect timeout và read timeout (`connect(addr, 1000)`, `setSoTimeout`), hoặc một deadline cho toàn bộ lời gọi. Coi timeout là \"không rõ kết quả\", không phải \"chưa xảy ra\"."
+    code: socketTimeouts
+  - title: Mở kết nối mới cho mỗi request
+    why: "Mỗi kết nối mới phải trả giá bắt tay TCP và thường thêm bắt tay TLS trước khi gửi được gì, có khi tốn hơn cả bản thân request."
+    fix: "Dùng một client sống lâu (một `HttpClient` dùng chung, một connection pool, một `ManagedChannel` của gRPC) và để nó giữ kết nối mở."
+useCases:
+  - title: Gỡ lỗi API bằng HTTP thô
+    scenario: "Một proxy trả về `400 Bad Request` và không ai biết header nào sai."
+    why: "Vì HTTP/1.1 là văn bản, `curl -v` hoặc một request tự viết qua `nc` cho thấy chính xác những gì đi qua kết nối, từng byte một."
+    code: rawHttp
+  - title: Nhiều lời gọi đồng thời giữa hai service
+    scenario: "Một API gateway gửi hàng trăm request mỗi giây đến một backend."
+    why: "Với HTTP/2, các request đó dùng chung vài kết nối đa luồng thay vì hàng trăm kết nối TCP riêng, mỗi kết nối với một lần bắt tay riêng."
+    code: httpVersions
+questions:
+  common:
+    - question: TCP làm được gì mà IP không làm?
+      answer:
+        - "IP giao gói tin theo kiểu cố gắng hết sức: chúng có thể mất, bị nhân đôi hoặc lộn thứ tự."
+        - "TCP thêm một kết nối với sequence number, ACK và gửi lại, nên bên nhận nhận được mọi byte đúng một lần và đúng thứ tự."
+        - "Nó còn thêm kiểm soát luồng (receive window) và kiểm soát tắc nghẽn, để bên gửi không làm quá tải bên nhận hay mạng."
+    - question: HTTP và TCP liên quan với nhau thế nào?
+      answer:
+        - "HTTP là giao thức tầng ứng dụng: một định dạng message cộng với quy tắc về ý nghĩa của message (method, path, status code, header)."
+        - "HTTP/1.1 và HTTP/2 gửi các message đó qua một kết nối TCP; TCP lo việc giao byte một cách tin cậy."
+        - "HTTP/3 giữ nguyên ý nghĩa nhưng chạy trên QUIC, thứ được xây trên UDP."
+    - question: HTTP/1.1 và HTTP/2 khác nhau thế nào?
+      answer:
+        - "HTTP/1.1 là văn bản, và một kết nối phục vụ một request mỗi lúc, nên một phản hồi chậm chặn các request phía sau."
+        - "HTTP/2 là nhị phân: message được chia thành frame gắn stream id, và nhiều stream đan xen trên một kết nối."
+        - "HTTP/2 còn nén header (HPACK). Ý nghĩa (method, status code, header) không đổi."
+    - question: Vì sao các giao thức trên TCP cần đóng khung message?
+      answer:
+        - "TCP là một dòng byte không có ranh giới message: một lần đọc có thể trả về một phần message hoặc các phần của nhiều message."
+        - "Bên nhận cần một quy tắc để tìm chỗ message kết thúc: tiền tố độ dài, ký tự phân cách, hoặc một header như `Content-Length`."
+        - "gRPC đặt trước mỗi message một cờ nén 1 byte và 4 byte độ dài."
+      code: messageFraming
+  deep:
+    - question: HTTP/2 đã loại bỏ head-of-line blocking. Vì sao vẫn cần HTTP/3?
+      answer:
+        - "HTTP/2 loại bỏ nó ở tầng HTTP: một phản hồi chậm không còn chặn các stream khác."
+        - "Nhưng mọi stream vẫn dùng chung một dòng byte TCP, và TCP giao byte theo thứ tự, nên một segment bị mất làm mọi stream đứng lại cho đến khi nó được gửi lại."
+        - "HTTP/3 chạy trên QUIC qua UDP, theo dõi mất gói và thứ tự theo từng stream, nên một gói bị mất chỉ làm chậm stream chứa nó. QUIC còn gộp bắt tay vận chuyển và bắt tay TLS."
+    - question: Lần đọc của client hết thời gian chờ sau 2 giây. Bạn biết gì về request?
+      answer:
+        - "Chỉ biết rằng không có dữ liệu nào đến trong 2 giây."
+        - "Request có thể chưa bao giờ đến, server có thể vẫn đang xử lý, hoặc nó đã xong và chỉ có phản hồi đến muộn hoặc bị mất."
+        - "Vì vậy thử lại chỉ an toàn nếu thao tác là idempotent."
+      code: socketTimeouts
+    - question: Kiểm soát luồng của TCP liên quan thế nào đến backpressure trong stream gRPC?
+      answer:
+        - "Trong TCP, bên nhận báo một receive window; khi bộ đệm đầy, cửa sổ về 0 và bên gửi phải chờ."
+        - "HTTP/2 thêm cửa sổ kiểm soát luồng riêng cho từng stream và cho cả kết nối, để một stream không thể lấp đầy bộ đệm của mọi stream khác."
+        - "gRPC đưa điều này lên cho ứng dụng: `isReady()` thành false khi bộ đệm đầy, và `onReady()` được gọi khi có thể ghi tiếp."

@@ -1,0 +1,102 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: "Bốn kiểu lời gọi gRPC"
+description: "Unary, server streaming, client streaming và hai chiều: một hay nhiều message ở mỗi phía của một lời gọi."
+reminder: "Trong file `.proto`, từ `stream` đặt trước kiểu request, kiểu response hoặc cả hai biến lời gọi thành một dòng message ở phía đó. Từ đó có bốn kiểu: unary (1 → 1), server streaming (1 → nhiều), client streaming (nhiều → 1) và hai chiều (nhiều ↔ nhiều). Kiểu nào cũng là một stream HTTP/2 mở cho đến khi có status cuối cùng. Trong Java, tất cả đều dùng `StreamObserver`: `onNext` cho mỗi message, rồi đúng một lần `onCompleted` hoặc `onError`."
+explanation:
+  intro: "Một hàm cục bộ nhận tham số và trả về một giá trị. Một lời gọi gRPC làm được nhiều hơn: vì nó chạy trên một stream HTTP/2 mở lâu bao nhiêu tùy cần, mỗi phía có thể gửi nhiều message qua đó. Streaming là một phần của giao thức gRPC, khác với REST, vốn phải thêm Server-Sent Events hay WebSocket bên cạnh."
+  details:
+    - "Unary: `rpc Send(SendRequest) returns (SendReply)`. Một request, một response, rồi đến status, giống một lời gọi hàm bình thường. Dùng cho lệnh và tra cứu."
+    - "Server streaming: `returns (stream TimelineEvent)`. Client gửi một request; server gọi `onNext` bao nhiêu lần tùy ý, trong bao lâu tùy ý, rồi `onCompleted`. Bản thân method có thể return ngay và giữ observer để đẩy sự kiện sau. Dùng cho cập nhật trực tiếp, feed và kết quả lớn gửi thành nhiều phần."
+    - "Client streaming: `rpc Upload(stream Chunk)`. Method phía server trả về một `StreamObserver` nhận các message của client; khi client gọi `onCompleted`, server gửi phản hồi duy nhất của nó. Dùng cho upload và gộp nhiều bản ghi vào một lời gọi."
+    - "Hai chiều: `stream` ở cả hai phía. Hai chiều độc lập với nhau: mỗi phía gửi khi nào nó muốn và đóng phía của mình khi xong. Không có gì bắt buộc phải theo cặp request-reply; server có thể trả lời mọi message, một vài message, hoặc đẩy những message không ai yêu cầu. Dùng cho chat, game và phiên làm việc sống lâu."
+    - "Trên dây, kiểu nào cũng là cùng một thứ: một stream HTTP/2 với một frame `HEADERS`, bao nhiêu message có tiền tố độ dài cũng được ở mỗi chiều, một lần half-close từ client (`END_STREAM`) khi nó không còn gì để gửi, và trailer của server với `grpc-status`. Bốn kiểu chỉ khác nhau ở số message mỗi phía được phép gửi."
+    - "`StreamObserver` là cùng một interface cho cả hai chiều: `onNext(message)`, rồi một lần `onCompleted()` hoặc `onError(status)`. Nó không an toàn với nhiều thread: các lời gọi trên một observer không được chồng lên nhau, nên sự kiện đến từ nhiều thread phải được xếp hàng trước khi gọi `onNext`."
+    - "Stream cần kiểm soát luồng. `onNext` không bao giờ chặn: nếu client đọc chậm, message xếp hàng trong bộ nhớ. `ServerCallStreamObserver` cho biết trạng thái tầng vận chuyển: `isReady()` là false khi bộ đệm đầy, và callback `setOnReadyHandler` được gọi khi có thể ghi tiếp. Một server stream tử tế chỉ ghi khi `isReady()` là true."
+    - "Stream dài phải xử lý việc kết nối kết thúc: client có thể hủy (hết deadline, người dùng rời đi, ứng dụng đóng), và server biết điều đó qua `setOnCancelHandler` hoặc `Context.current().isCancelled()`. Client phải lường trước việc stream bị rớt và kết nối lại, tốt nhất là tiếp tục từ sự kiện cuối cùng nó đã thấy, và proxy có thể đóng stream im lặng quá lâu, nên server gửi heartbeat định kỳ trên stream nhàn rỗi."
+  rules:
+    - "Chọn kiểu theo số message mỗi phía gửi: một hay nhiều."
+    - "Mọi lời gọi kết thúc bằng đúng một `onCompleted` hoặc `onError`; một server stream dự định chạy mãi vẫn cần cách để kết thúc và để bị hủy."
+    - "Không bao giờ gọi một `StreamObserver` từ hai thread cùng lúc."
+    - "Với stream gửi nhiều dữ liệu, hãy tôn trọng `isReady()` và ghi từ handler `onReady` thay vì một vòng lặp chạy liên tục."
+    - "Đăng ký cancel handler cho stream dài và giải phóng tài nguyên khi client rời đi."
+  takeaways:
+    - "Một thiết kế thường gặp là \"lệnh vào, sự kiện ra\": lời gọi unary cho lệnh (dễ thử lại với một id, status rõ ràng) cộng một server stream cho cập nhật."
+    - "Ưu tiên server streaming hơn hai chiều khi client chỉ cần nhận; nó dễ thử lại và tiếp tục hơn, và còn chạy được từ trình duyệt qua gRPC-Web, thứ không hỗ trợ client streaming hay hai chiều."
+    - "Với mỗi stream, quyết định client tiếp tục thế nào sau khi mất kết nối: một cursor, một số thứ tự, hay một snapshot mới."
+  note: "Một stream không biến gRPC thành giao thức chỉ đẩy hay hướng kết nối ở tầng ứng dụng: nếu kết nối rớt, lời gọi kết thúc với một status (thường là `UNAVAILABLE`) và client phải bắt đầu một lời gọi mới."
+examples:
+  - title: Bốn kiểu trong một file .proto
+    description: "Cùng một service với mỗi kiểu một method; chỉ vị trí của `stream` thay đổi."
+    code: callKinds
+  - title: Server streaming
+    description: "Gửi một snapshot, rồi mọi thay đổi ngay khi nó xảy ra. Method return ngay và lời gọi vẫn mở."
+    code: serverStreaming
+  - title: Client streaming
+    description: "Server trả về một observer cho các chunk của client và trả lời một lần, khi client hoàn tất."
+    code: clientStreaming
+  - title: Streaming hai chiều
+    description: "Mỗi phía gửi độc lập: server có thể trả lời từng message hoặc tự đẩy message của mình."
+    code: bidi
+pitfalls:
+  - title: Ghi vào stream mà không có backpressure
+    why: "`onNext` xếp message vào hàng và return ngay. Ghi một file lớn hay một nguồn sự kiện nhanh cho một client chậm sẽ làm đầy bộ nhớ của server cho đến khi hết."
+    fix: "Ép kiểu sang `ServerCallStreamObserver`, chỉ ghi khi `isReady()` là true, và ghi tiếp từ `setOnReadyHandler` khi bộ đệm đã vơi."
+    code: noBackpressure
+  - title: Gọi onNext từ nhiều thread
+    why: "`StreamObserver` không an toàn với nhiều thread. Hai nguồn sự kiện cùng ghi vào một observer có thể làm hỏng stream hoặc ném exception."
+    fix: "Dồn mọi lần ghi của một stream qua một thread hoặc một lock, ví dụ một hàng đợi riêng cho mỗi subscriber do một writer duy nhất xử lý."
+    code: serverStreaming
+  - title: Stream không bao giờ nhận ra client đã rời đi
+    why: "Nếu client hủy hoặc mất kết nối, một server vẫn tiếp tục sinh sự kiện sẽ lãng phí công sức và giữ subscription, file handle và bộ nhớ."
+    fix: "Đăng ký `setOnCancelHandler` (hoặc kiểm tra `Context.current().isCancelled()`) và hủy đăng ký, đóng tài nguyên trong đó."
+    code: flowControl
+useCases:
+  - title: Cập nhật trực tiếp
+    scenario: "Một client chat cần câu trả lời của trợ lý ngay khi nó được viết, vài từ mỗi 100 ms."
+    why: "Một lời gọi server streaming giao mọi cập nhật ngay khi có, không cần client hỏi liên tục."
+    code: serverStreaming
+  - title: Upload file lớn
+    scenario: "Một client upload video 2 GB lên một service kiểm tra và lưu trữ nó."
+    why: "Client streaming gửi nó thành nhiều chunk nhỏ trên một lời gọi, nên không phía nào phải giữ cả file trong bộ nhớ, và server trả lời một lần bằng một bản tóm tắt."
+    code: clientStreaming
+  - title: Phiên tương tác
+    scenario: "Một game nhiều người chơi gửi nước đi của người chơi trong khi server phát vị trí của mọi người khác."
+    why: "Streaming hai chiều cho hai chiều chảy độc lập trên một lời gọi sống lâu."
+    code: bidi
+questions:
+  common:
+    - question: Bốn kiểu lời gọi gRPC là gì?
+      answer:
+        - "Unary: một request, một response."
+        - "Server streaming: một request, một dòng response."
+        - "Client streaming: một dòng request, một response."
+        - "Streaming hai chiều: cả hai phía gửi dòng message một cách độc lập. Kiểu được đặt bằng cách viết `stream` trước kiểu request và/hoặc response trong file `.proto`."
+      code: callKinds
+    - question: gRPC hiện thực streaming thế nào?
+      answer:
+        - "Mỗi lời gọi là một stream HTTP/2, có thể mở lâu bao nhiêu tùy cần."
+        - "Mỗi message là một frame có tiền tố độ dài trên stream đó, theo chiều nào cũng được; client half-close khi gửi xong, và server kết thúc lời gọi bằng trailer chứa `grpc-status`."
+        - "Nhiều stream như vậy dùng chung một kết nối TCP, nên client có thể giữ một stream dài và vẫn thực hiện các lời gọi khác."
+    - question: Khi nào bạn dùng server streaming thay vì polling?
+      answer:
+        - "Khi client cần thay đổi ngay sau khi chúng xảy ra: một feed, tiến độ trực tiếp, một câu trả lời chat đang được viết."
+        - "Polling hoặc làm chậm cập nhật hoặc lãng phí request khi không có gì thay đổi; stream đẩy mỗi sự kiện một lần, khi nó xuất hiện."
+        - "Cái giá là một kết nối sống lâu cho mỗi client, cộng thêm heartbeat và xử lý kết nối lại."
+      code: serverStreaming
+  deep:
+    - question: Bạn xử lý backpressure trên một server stream gRPC thế nào?
+      answer:
+        - "`onNext` không bao giờ chặn, nên ghi nhanh hơn tốc độ client đọc sẽ xếp message trong bộ nhớ."
+        - "`ServerCallStreamObserver.isReady()` cho biết tầng vận chuyển còn nhận thêm được mà không đệm quá nhiều hay không; phía sau nó là cửa sổ kiểm soát luồng của HTTP/2 và TCP."
+        - "Ghi khi `isReady()` là true, dừng khi nó thành false, và ghi tiếp trong callback đăng ký bằng `setOnReadyHandler`."
+      code: flowControl
+    - question: Vì sao bạn có thể tránh streaming hai chiều dù nó vẫn dùng được?
+      answer:
+        - "Lệnh gửi trên một stream dài khó thử lại hơn: nếu stream bị đứt, client không biết message nào đã được xử lý."
+        - "Lệnh unary riêng (mỗi lệnh có một id và một status) cộng một server stream cho sự kiện dễ làm idempotent và dễ tiếp tục hơn."
+        - "Trình duyệt dùng gRPC-Web chỉ hỗ trợ unary và server streaming."
+    - question: Một server stream cần chạy hàng giờ. Bạn phải chuẩn bị những gì?
+      answer:
+        - "Mất kết nối: client phải kết nối lại và tiếp tục từ một cursor hoặc số thứ tự mà không mất hay lặp sự kiện."
+        - "Idle timeout ở proxy và load balancer: gửi heartbeat hoặc dùng keepalive ping của HTTP/2."
+        - "Hủy lời gọi và client chậm: giải phóng tài nguyên khi bị hủy, và ngắt những client tụt lại quá xa thay vì đệm cho chúng mãi mãi."

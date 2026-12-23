@@ -271,6 +271,88 @@
       "proxy": "Proxy",
       "interceptor": "TransactionInterceptor",
       "target": "Target"
+    },
+    "stubJourney": {
+      "label": "Một lời gọi add(2, 3) đi từ code của bạn qua client stub, mạng và server stub đến hàm thật, rồi kết quả quay về",
+      "clientMachine": "Máy client",
+      "serverMachine": "Máy server",
+      "network": "Mạng",
+      "yourCode": "Code của bạn",
+      "clientStub": "Client stub",
+      "serverStub": "Server stub",
+      "realMethod": "Hàm add() thật"
+    },
+    "encodeHello": {
+      "label": "Message { text: \"hi\" } được mã hóa thành 13 byte JSON và 4 byte protobuf",
+      "schema": "Schema · cả hai phía",
+      "object": "Object trong bộ nhớ",
+      "json": "JSON · byte UTF-8",
+      "proto": "Byte protobuf"
+    },
+    "varint": {
+      "label": "Số 150 được chia thành các nhóm 7 bit và ghi thành các byte varint 96 01",
+      "value": "Giá trị",
+      "high": "Bit 7–13",
+      "low": "Bit 0–6",
+      "byte1": "Byte 1 · gửi trước",
+      "byte2": "Byte 2",
+      "wire": "Trên dây"
+    },
+    "tcpDelivery": {
+      "label": "TCP chia byte thành các segment có đánh số, một segment bị mất và được gửi lại, và bên nhận giao chúng đúng thứ tự",
+      "senderApp": "Ứng dụng gửi",
+      "receiverApp": "Ứng dụng nhận",
+      "senderTcp": "TCP · bên gửi",
+      "receiverTcp": "TCP · bên nhận",
+      "network": "Mạng (IP)",
+      "keepsCopy": "Giữ bản sao",
+      "gap": "Thiếu #2",
+      "resend": "Gửi lại",
+      "dropped": "Đã bỏ bản sao",
+      "inOrder": "Đủ, đúng thứ tự",
+      "waits": "Đang chờ",
+      "bufferFull": "Bộ đệm đầy",
+      "notReading": "Ứng dụng không đọc"
+    },
+    "http2Multiplex": {
+      "label": "Ba request trên một kết nối: từng cái một với HTTP/1.1, đan xen thành các stream với HTTP/2",
+      "connection": "Một kết nối TCP",
+      "server": "Server",
+      "working": "Đang xử lý"
+    },
+    "sameFeature": {
+      "label": "Cùng một tính năng chat dưới dạng API REST và API gRPC, rồi bảng phong cách API theo định dạng dữ liệu",
+      "server": "Server",
+      "restLane": "REST · tài nguyên + method HTTP",
+      "rpcLane": "RPC (gRPC) · các hàm có tên",
+      "usual": "Lựa chọn thường gặp",
+      "rare": "Được, nhưng hiếm"
+    },
+    "codegen": {
+      "label": "Một file .proto được protoc và plugin gRPC biên dịch thành lớp message, stub và lớp cơ sở cho server, và request HTTP/2 mà một lời gọi trở thành",
+      "proto": "chat_service.proto",
+      "compiler": "Trình biên dịch",
+      "plugin": "Plugin gRPC",
+      "messages": "Lớp message",
+      "serviceClass": "Lớp service",
+      "client": "Client của bạn",
+      "server": "Server của bạn",
+      "wire": "Request HTTP/2"
+    },
+    "callKinds": {
+      "stream": "Một stream HTTP/2",
+      "server": "Server",
+      "unaryLabel": "Một lời gọi gRPC unary: một message request và một message response trên một stream HTTP/2",
+      "serverStreamLabel": "Một lời gọi gRPC server streaming: một request, rồi nhiều message response trên cùng stream",
+      "clientStreamLabel": "Một lời gọi gRPC client streaming: nhiều message request, rồi một response",
+      "bidiLabel": "Một lời gọi gRPC hai chiều: hai phía gửi message độc lập trên cùng stream"
+    },
+    "lostResponse": {
+      "label": "Một request bị mất phản hồi, được thử lại với cùng action id, nên server trả về phản hồi đã lưu thay vì chạy hai lần",
+      "network": "Mạng",
+      "server": "Server",
+      "log": "Action log",
+      "chat": "Chat"
     }
   },
   "content": {

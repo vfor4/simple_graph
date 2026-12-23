@@ -1,0 +1,110 @@
+# English text. Format: content/schema/lesson.schema.json
+title: "gRPC: .proto, Stubs and HTTP/2"
+description: "One concrete RPC framework: what you write, what gets generated, and what a call looks like on the wire."
+reminder: "gRPC is Google's open-source RPC framework (2015). You describe services and messages in a `.proto` file; `protoc` generates the message classes and the gRPC plugin generates a stub for clients and an `ImplBase` for the server. Each call is one HTTP/2 stream: a `POST` to `/package.Service/Method`, length-prefixed protobuf messages, and a `grpc-status` in the trailers. Every call should carry a deadline, and failures come back as status codes such as `UNAVAILABLE` or `DEADLINE_EXCEEDED`."
+explanation:
+  intro: "The RPC idea leaves open how to describe the API, how to encode messages, what carries them, how errors work and how code calls it. gRPC answers each question: Protocol Buffers for the interface and the encoding, HTTP/2 for transport, a fixed list of status codes for errors, and generated stubs for code. It is the open-source successor of Stubby, the RPC system Google used internally."
+  details:
+    - "You write a `.proto` file with `message` types and a `service` with `rpc` methods. The `rpc` keyword belongs to protobuf's language: protobuf only describes the service. Two generators turn it into code: `protoc` produces the message classes (`SendRequest`, `SendReply`), and the gRPC plugin, `protoc-gen-grpc-java`, produces `ChatServiceGrpc`. In a Maven or Gradle build, a plugin runs both on every build."
+    - "`ChatServiceGrpc` contains the client stubs (`newBlockingStub` for synchronous calls, `newStub` for asynchronous ones with callbacks, `newFutureStub` for `ListenableFuture`s) and `ChatServiceImplBase`, the class your server extends. Each method you override receives the request and a `StreamObserver` for the response."
+    - "The client talks through a `ManagedChannel`: a long-lived object that owns the HTTP/2 connections to one target, reconnects and load-balances. Create one per server address and share it; creating a channel per call throws away the connection and pays the handshakes again."
+    - "On the wire, a call is one HTTP/2 stream. The request headers say `:method POST`, `:path /chat.v1.ChatService/Send` and `content-type: application/grpc`; each message is sent as a 1-byte compressed flag, a 4-byte length and the protobuf bytes. The server replies with headers, the response messages, and trailers carrying `grpc-status` (0 = OK) and, on failure, `grpc-message`."
+    - "Errors are status codes, not exceptions crossing the network. The server calls `onError(Status.NOT_FOUND.withDescription(...).asRuntimeException())`; the client's stub throws `StatusRuntimeException`, whose `getStatus().getCode()` tells you what happened. The HTTP status of a failed call is usually still 200: the real result is in the trailers."
+    - "A deadline is set with `withDeadlineAfter(2, SECONDS)` and travels to the server in the `grpc-timeout` header, so the server knows how long the client will wait. When it passes, the client gets `DEADLINE_EXCEEDED` and the server sees the call as cancelled."
+    - "`ProtoReflectionServiceV1` lets tools ask the server which services and message types it has, so `grpcurl -plaintext -d '{\"chat_id\":\"demo\",\"text\":\"hi\"}' localhost:9090 chat.v1.ChatService/Send` works without the `.proto` file: grpcurl converts the JSON to protobuf and the response back."
+    - "Browsers cannot speak gRPC directly, because JavaScript has no control over HTTP/2 frames and trailers. Web clients use gRPC-Web through a proxy such as Envoy, or Connect, a protocol compatible with gRPC that also works from browsers and plain `curl`."
+    - "If you know Spring Web, the pieces map like this: `DispatcherServlet` + `HandlerMapping` ↔ gRPC's lookup of `/package.Service/Method`; `HttpMessageConverter` (Jackson) ↔ the protobuf marshaller; `HandlerInterceptor` ↔ `ServerInterceptor`; `@ExceptionHandler` ↔ turning exceptions into `Status`; Tomcat ↔ Netty."
+  rules:
+    - "Treat the `.proto` files as the API contract: version them, review changes, and follow protobuf's compatibility rules (never reuse field numbers)."
+    - "Create one `ManagedChannel` per target and reuse it; shut it down when the application stops."
+    - "Set a deadline on every call."
+    - "Return errors as a `Status` with a precise code and a description; never let a stack trace be the error message."
+    - "A unary method calls `onNext` exactly once and then `onCompleted`, or `onError` instead; never both, and never neither."
+  takeaways:
+    - "Use gRPC for internal APIs between services, especially polyglot ones, where generated clients and streaming pay off."
+    - "Keep a JSON door for humans: reflection plus grpcurl for debugging, gRPC-Web or Connect for browsers, a gateway for public REST."
+    - "In a Spring Boot app, use the Spring gRPC project (or a community starter) to run gRPC services as beans next to Spring Web."
+  note: "gRPC is one implementation of the RPC idea, not RPC itself. Its siblings make different choices: Thrift has its own IDL and usually runs on raw TCP; JSON-RPC uses JSON and no schema; Connect keeps `.proto` files but also speaks plain HTTP with JSON."
+examples:
+  - title: The .proto file
+    description: "Two messages and one service with one method. This file is the input to both code generators."
+    code: chatService
+  - title: A gRPC server
+    description: "Extend the generated `ImplBase`, answer with `onNext` + `onCompleted` or fail with `onError(Status…)`, then register the service and start the server."
+    code: server
+  - title: A gRPC client
+    description: "One shared channel, a blocking stub, a deadline on the call, and status codes in the `catch`."
+    code: client
+  - title: What a call looks like on the wire
+    description: "The HTTP/2 headers, the 5-byte message prefix, the protobuf bytes and the `grpc-status` trailer of one call."
+    code: wireFormat
+pitfalls:
+  - title: A new channel for every call
+    why: "A `ManagedChannel` owns connections, so creating one per request repeats the TCP and TLS handshakes every time and leaks threads and sockets if it is not shut down."
+    fix: "Create one channel per server address at startup, share it (it is thread-safe), and shut it down when the application stops."
+    code: client
+  - title: Forgetting onCompleted, or calling it after onError
+    why: "If a unary handler never calls `onCompleted` or `onError`, the client waits until its deadline (or forever without one). Calling `onNext` or `onCompleted` after `onError` throws, because the call is already closed."
+    fix: "End every path of a handler with exactly one of `onCompleted` (after one `onNext`) or `onError`; return right after `onError`."
+    code: server
+  - title: Errors that all become UNKNOWN
+    why: "An unexpected exception thrown from a handler reaches the client as `UNKNOWN` with no useful description, so the client cannot tell bad input from a server bug."
+    fix: "Map expected failures to precise codes (`INVALID_ARGUMENT`, `NOT_FOUND`, `FAILED_PRECONDITION`) with a description, and handle unexpected ones in one `ServerInterceptor`."
+    code: server
+  - title: Calling gRPC straight from a browser
+    why: "Browsers do not give JavaScript access to HTTP/2 frames and trailers, so a normal gRPC request from a web page cannot work."
+    fix: "Put a gRPC-Web proxy (such as Envoy) in front of the server, or serve the same `.proto` services with Connect, which browsers can call directly."
+useCases:
+  - title: Polyglot microservices
+    scenario: "A Java order service, a Go pricing service and a Python fraud model call each other."
+    why: "Each team generates its own client and server code from the shared `.proto` files; messages and errors mean the same thing in every language."
+    code: chatService
+  - title: gRPC next to REST in Spring Boot
+    scenario: "An existing Spring Web application must also offer a gRPC API to internal services."
+    why: "With Spring gRPC, the service is a Spring bean with normal dependency injection, served on its own port by Netty while Tomcat keeps serving REST. [verify: current Spring gRPC version and the `spring.grpc.server.port` property name]"
+    code: springGrpc
+  - title: Debugging a live gRPC server
+    scenario: "You need to call a method by hand to reproduce a bug."
+    why: "With the reflection service enabled, grpcurl lists the services and sends a request written as JSON, without the `.proto` file."
+    code: server
+questions:
+  common:
+    - question: What is gRPC?
+      answer:
+        - "An open-source RPC framework from Google, released in 2015 as the successor to its internal Stubby system."
+        - "It uses Protocol Buffers to define services and encode messages, and HTTP/2 as its transport."
+        - "It generates client stubs and server base classes in many languages, and supports unary and streaming calls, deadlines, cancellation and status codes."
+    - question: What is generated from a .proto file?
+      answer:
+        - "`protoc` generates a class for each message, with builders, getters, `toByteArray()` and `parseFrom()`."
+        - "The gRPC plugin generates a class per service (`ChatServiceGrpc`) with client stubs (blocking, async, future) and an `ImplBase` the server extends."
+        - "Both run as part of the build, so changing the `.proto` file changes the code on the next build."
+    - question: How does gRPC use HTTP/2?
+      answer:
+        - "Each call is one HTTP/2 stream: a `POST` to `/package.Service/Method` with `content-type: application/grpc`."
+        - "Messages are sent in DATA frames, each with a 5-byte prefix: a compressed flag and a 4-byte length."
+        - "The result is sent in trailers (`grpc-status`, `grpc-message`). Many calls share one connection because HTTP/2 multiplexes streams."
+      code: wireFormat
+    - question: How are errors reported in gRPC?
+      answer:
+        - "With a status: one of a fixed set of codes (`OK`, `INVALID_ARGUMENT`, `NOT_FOUND`, `UNAVAILABLE`, `DEADLINE_EXCEEDED`…) plus a description."
+        - "The server calls `onError` with a `StatusRuntimeException`; the client stub throws `StatusRuntimeException` and the code is in `getStatus().getCode()`."
+        - "The status travels in the HTTP/2 trailers, so the HTTP status is usually 200 even for failed calls."
+      code: client
+  deep:
+    - question: Why can't a browser call a gRPC server directly?
+      answer:
+        - "Browser APIs (`fetch`) do not give JavaScript control over HTTP/2 framing, and they do not reliably expose trailers, where gRPC puts the status."
+        - "gRPC-Web changes the protocol slightly (for example, it sends the trailers in the response body) and needs a proxy such as Envoy to translate to real gRPC."
+        - "Connect serves gRPC, gRPC-Web and its own simple HTTP protocol from the same handlers, so browsers can call it directly."
+    - question: What happens to a deadline when a gRPC server calls another service?
+      answer:
+        - "The client's deadline arrives in the `grpc-timeout` header and becomes the deadline of the server's `Context`."
+        - "In grpc-java, calls the server makes on the same `Context` inherit that deadline automatically, so the whole chain gives up at the same moment."
+        - "This stops downstream services from working on requests whose original caller has already given up."
+    - question: Why reuse one ManagedChannel instead of creating one per request?
+      answer:
+        - "A channel manages HTTP/2 connections, name resolution, load balancing and reconnects; creating it is expensive and connecting pays TCP and TLS handshakes."
+        - "HTTP/2 multiplexes many calls over one connection, so one channel easily carries all concurrent calls to a target."
+        - "Channels that are created and never shut down leak sockets and threads."
+      code: client

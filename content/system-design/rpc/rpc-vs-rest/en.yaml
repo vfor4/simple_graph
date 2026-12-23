@@ -1,0 +1,98 @@
+# English text. Format: content/schema/lesson.schema.json
+title: "RPC vs REST"
+description: "Two API styles, functions or resources, and why the data format is a separate choice from both."
+reminder: "RPC and REST are API styles, not data formats. RPC is organized around actions: you call named functions such as `PerformAction`. REST is organized around resources: you apply standard HTTP methods to URLs such as `POST /chats/demo/messages`. Either can carry JSON or protobuf; gRPC (RPC + protobuf) and JSON over HTTP (REST + JSON) are just the most common pairings. REST gets caching and universal tooling from HTTP; RPC gets typed contracts and, in gRPC, built-in streaming."
+explanation:
+  intro: "A common mix-up is to think \"REST means JSON\" and \"RPC means binary\". The style answers how the API is shaped: functions you call, or resources you act on. The format answers how each message becomes bytes. The two choices are independent, which gives a 2 × 2 grid."
+  details:
+    - "The grid: RPC + protobuf is gRPC, the usual choice between services. RPC + JSON is JSON-RPC, or Connect in its JSON mode. REST + JSON is the usual public web API. REST + protobuf works (`Content-Type: application/x-protobuf`) but is rare. XML fits both columns too: SOAP is XML RPC, and older REST APIs used XML."
+    - "RPC thinks in verbs. The API is a list of functions with typed requests and responses, usually defined in a schema file (`.proto`). One function may take a command, such as `PerformAction` with `send_message`, `stop_reply` or `retry_reply`, instead of having a URL per resource."
+    - "REST thinks in nouns. Each resource has a URL (`/chats/demo/messages/m1`), and the HTTP methods carry the meaning: `GET` reads and is safe to repeat, `PUT` and `DELETE` are idempotent, `POST` creates. REST is an architectural style described by Roy Fielding in 2000; its contract is often written in OpenAPI, but that is optional."
+    - "Errors: REST reuses HTTP status codes (`404`, `409`, `429`). gRPC has its own status codes (`NOT_FOUND`, `ALREADY_EXISTS`, `RESOURCE_EXHAUSTED`) sent in an HTTP/2 trailer, so a failed gRPC call usually still has HTTP status 200. Gateways map one set to the other."
+    - "Caching: a REST `GET` is understood by every browser, proxy and CDN, which can cache it with `Cache-Control` and revalidate it with `ETag`. Every gRPC call is a `POST` to `/package.Service/Method`, which HTTP caches do not cache, so caching is up to your own code."
+    - "Streaming: gRPC defines streaming calls in the protocol (next lessons). REST is request → response; when a REST API needs live updates, it adds a separate technology next to it: Server-Sent Events (server → client), WebSockets (both ways), or long polling."
+    - "Transport: REST is defined in terms of HTTP and in practice always uses it (CoAP, for small IoT devices over UDP, is a rare exception). RPC is not tied to HTTP: gRPC uses HTTP/2, but Sun RPC and Thrift usually run on raw TCP."
+    - "In Spring terms: Spring Web (`@RestController`, `DispatcherServlet`, Jackson converters, Tomcat) is a REST framework; grpc-java (`ImplBase` classes, protobuf marshallers, Netty) is an RPC framework. They are separate, can run side by side in one Spring Boot app on two ports, and solve the same problem: getting a request to your method and the answer back."
+  rules:
+    - "Choose the style by who the clients are and what they need; choose the format separately, by who reads the bytes."
+    - "Public APIs used by unknown clients, browsers and scripts: REST + JSON is the safe default."
+    - "Internal service-to-service calls with shared schemas, many calls, or streaming: RPC (gRPC) fits better."
+    - "In REST, the method must match the semantics: never change state in a `GET`, because caches, crawlers and retries assume it is safe."
+  takeaways:
+    - "It is common to run both: gRPC between your services and a REST + JSON (or Connect) edge for browsers and partners, generated from the same `.proto` through a gateway."
+    - "A REST API whose URLs are all verbs (`POST /sendMessage`, `POST /stopReply`) is RPC over HTTP; that is fine if you choose it on purpose, but you lose HTTP caching and method semantics."
+    - "When comparing them in an interview, talk about the style (functions vs resources) first, then the format, then transport, streaming and caching."
+  note: "gRPC also runs over HTTP: every call is an HTTP/2 `POST`. What makes it RPC is that the URL names a function (`/chat.v1.ChatService/PerformAction`) and HTTP's methods, status codes and caching are not used for meaning."
+examples:
+  - title: The chat feature as REST with Spring Web
+    description: "Resources and methods: `POST` creates a message (`201` + `Location`), `GET` reads it, and live updates come from a separate SSE endpoint."
+    code: restController
+  - title: The same feature as gRPC
+    description: "Named functions: a unary `PerformAction` for commands and a server-streaming `StreamTimeline` for updates, with gRPC status codes for errors."
+    code: grpcService
+  - title: Errors in both styles
+    description: "The usual mapping between gRPC status codes and HTTP status codes, and where the gRPC status actually travels."
+    code: statusMapping
+pitfalls:
+  - title: Thinking the style decides the format
+    why: "Teams pick gRPC \"to get binary\" or REST \"to get JSON\", then fight the tool: hand-wiring JSON into gRPC, or building a custom protobuf REST stack."
+    fix: "Decide the style (functions or resources) and the format separately. If you want RPC with JSON for browsers, look at Connect or a JSON gateway in front of gRPC."
+  - title: Expecting HTTP caching to work for RPC
+    why: "All gRPC calls are `POST`s to a method path. Browsers, proxies and CDNs do not cache them, so a read-heavy API built on RPC sends every read to the server."
+    fix: "For data that many clients read and that changes rarely, expose a REST `GET` with `Cache-Control` and `ETag`, or cache explicitly in your own code."
+    code: restCaching
+  - title: Verbs in REST URLs
+    why: "`POST /chats/demo/sendMessage` and `GET /deleteUser?id=7` mix both styles: the URL names an action, and a `GET` that changes state can be repeated by caches, prefetchers and retries."
+    fix: "Model the action as a resource (`POST /chats/demo/messages`, `DELETE /users/7`), or admit it is RPC and design it as RPC."
+useCases:
+  - title: A public API for partners
+    scenario: "Partners integrate from many languages, some with nothing but `curl`."
+    why: "REST + JSON needs no code generation, works with every HTTP tool, and its `GET`s can be cached by CDNs."
+    code: restController
+  - title: Microservices calling each other
+    scenario: "Twenty internal services in Java and Go call each other thousands of times per second, and some need live updates."
+    why: "gRPC gives typed generated clients from shared `.proto` files, compact protobuf messages on multiplexed HTTP/2 connections, and streaming built in."
+    code: grpcService
+  - title: Both at once
+    scenario: "A chat backend serves mobile and web apps as well as internal services."
+    why: "Internal services call gRPC directly; a gateway or Connect exposes the same `.proto` services as JSON over HTTP for browsers, so there is still one source of truth."
+questions:
+  common:
+    - question: What is the difference between RPC and REST?
+      answer:
+        - "RPC is organized around actions: the client calls named functions with typed arguments."
+        - "REST is organized around resources: the client uses standard HTTP methods on URLs, and HTTP status codes report the result."
+        - "Both are styles; neither fixes the data format. gRPC (RPC + protobuf) and JSON over HTTP (REST + JSON) are the common pairings."
+    - question: Can you use JSON with RPC, or protobuf with REST?
+      answer:
+        - "Yes. JSON-RPC and Connect's JSON mode are RPC with JSON; grpc-java can even plug in a JSON marshaller."
+        - "REST can send protobuf with `Content-Type: application/x-protobuf`, though it is rare."
+        - "In practice, gRPC keeps protobuf on the wire and offers JSON at the edges through protobuf's JSON mapping (grpcurl, gateways)."
+    - question: When would you choose gRPC over REST?
+      answer:
+        - "For internal service-to-service calls where both sides share the schema and want generated, typed clients."
+        - "When the volume is high, so smaller messages and multiplexed HTTP/2 connections matter."
+        - "When you need streaming in either direction."
+        - "Not for public browser-facing APIs, where REST + JSON (or gRPC-Web / Connect) is simpler for clients."
+    - question: How do errors differ between REST and gRPC?
+      answer:
+        - "REST reports errors with HTTP status codes such as `404` or `409`, plus a body (often Problem Details)."
+        - "gRPC uses its own status codes (`NOT_FOUND`, `ALREADY_EXISTS`, `UNAVAILABLE`…) with a message, sent in the `grpc-status` trailer."
+        - "Gateways map them to each other, for example `NOT_FOUND` ↔ `404` and `UNAVAILABLE` ↔ `503`."
+      code: statusMapping
+  deep:
+    - question: gRPC runs over HTTP. Why isn't it REST?
+      answer:
+        - "Every gRPC call is an HTTP/2 `POST` to a path that names a function, such as `/chat.v1.ChatService/PerformAction`."
+        - "It does not use HTTP methods for meaning, does not model resources with URLs, reports results in its own trailer status rather than the HTTP status, and its responses are not cacheable by HTTP caches."
+        - "HTTP is only its transport, which is what makes it RPC over HTTP rather than REST."
+    - question: Is an API with URLs like POST /sendMessage RESTful?
+      answer:
+        - "No, it is RPC over HTTP: the URL names an action rather than a resource."
+        - "It loses REST's benefits: method semantics (safe, idempotent), caching of reads and a uniform interface."
+        - "That can be an acceptable choice, but then design it as RPC (a clear list of operations, idempotency keys for retries) instead of pretending it is REST."
+    - question: How would you add live updates to a REST API, and how does gRPC differ?
+      answer:
+        - "REST is request → response, so live updates need a separate channel: Server-Sent Events for server → client, WebSockets for both directions, or long polling."
+        - "gRPC defines streaming in the protocol: a method declared with `stream` keeps its HTTP/2 stream open and sends many messages."
+        - "Both end up holding a long-lived connection per client, so both need heartbeats, reconnects and resuming from a known position."

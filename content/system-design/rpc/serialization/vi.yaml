@@ -1,0 +1,113 @@
+# Vietnamese text. Format: content/schema/lesson.schema.json
+title: "Serialization: JSON và Protocol Buffers"
+description: "Một object trở thành byte trên dây như thế nào, và vì sao cùng dữ liệu đó tốn 13 byte với JSON nhưng chỉ 4 byte với protobuf."
+reminder: "Mạng chỉ chở byte, nên mọi message đều được serialize ở một phía và phân tích (parse) ở phía kia, kể cả JSON: byte của JSON chính là các ký tự của nó theo UTF-8. JSON ghi tên field vào mọi message và có thể đọc mà không cần schema. Protocol Buffers ghi số thứ tự của field và một giá trị nhị phân gọn, nên nhỏ hơn và phân tích nhanh hơn, nhưng bên nhận cần schema để biết field 1 là gì. Đó là lý do số của một field không bao giờ được đổi khi đã được sử dụng."
+explanation:
+  intro: "Trong đường ống RPC, client stub phải biến `add(2, 3)` thành byte và server stub phải biến chúng trở lại. Bước đó là serialization (còn gọi là encoding hay marshalling); chiều ngược lại là deserialization (decoding, parsing, unmarshalling). Hình dạng đường ống là như nhau với mọi định dạng: object → serialize → byte → mạng → byte → parse → object. Điều khác nhau là byte trông thế nào và tốn bao nhiêu công để tạo ra và đọc chúng."
+  details:
+    - "JSON là định dạng văn bản: byte chính là các ký tự, theo UTF-8. `{\"text\":\"hi\"}` dài 13 byte, trong đó 4 byte là tên field `text`. Mỗi message lặp lại mọi tên field, số được viết thành các chữ số phải phân tích ngược lại thành số, và không có schema: người đọc hiểu được mọi JSON, còn gõ sai tên field thì chỉ lộ ra lúc chạy."
+    - "Protocol Buffers (protobuf) là ba thứ chung một tên: một ngôn ngữ định nghĩa interface (file `.proto`, tức schema), một định dạng nhị phân trên dây, và một trình biên dịch, `protoc`, sinh ra các lớp như `Hello` với builder, getter, `toByteArray()` và `parseFrom()`. Bạn không bao giờ tự viết byte."
+    - "Trên dây, mỗi field là một tag rồi đến một giá trị. Tag là `(số field << 3) | wire type`. Wire type cho bên đọc biết cách tìm điểm kết thúc của giá trị: 0 = varint, 1 = 8 byte, 2 = có tiền tố độ dài (chuỗi, byte, message lồng nhau), 5 = 4 byte. Vì vậy `text = \"hi\"` ở field 1 là `0a 02 68 69`: tag `0a` (1 << 3 | 2), độ dài 2, rồi hai byte UTF-8."
+    - "Số nguyên là varint: mỗi byte chứa 7 bit của số, bit thấp đi trước, và bit cao nhất của mỗi byte cho biết còn byte tiếp theo hay không. 150 thành `96 01`; mọi số nhỏ hơn 128 chỉ tốn một byte. Giá trị `int32` âm được mở rộng dấu lên 64 bit và luôn tốn 10 byte, nên những field thường âm dùng `sint32` hoặc `sint64`, kiểu mã hóa ZigZag biến số âm nhỏ thành varint nhỏ."
+    - "Chỉ số field đi trên dây, tên thì không bao giờ. Bên nhận tra \"field 1 = text\" trong bản schema của chính nó, nên byte protobuf gần như vô nghĩa nếu thiếu schema. Đây cũng là điều giúp schema thay đổi an toàn: bên đọc bỏ qua những field nó không biết (Java giữ chúng lại dưới dạng unknown field), và một field không có trong byte sẽ được đọc là giá trị mặc định (`0`, `\"\"`, `false`)."
+    - "Protobuf còn định nghĩa một cách ánh xạ JSON chính thức, được `JsonFormat` trong Java, grpcurl và các gateway dùng: tên field thành lowerCamelCase (`order_id` → `\"orderId\"`), số nguyên 64 bit thành chuỗi JSON, và các field mang giá trị mặc định bị bỏ đi. Khi đó cùng một schema mô tả được cả hai cách mã hóa."
+    - "Các định dạng khác chọn sự đánh đổi khác: Avro và Thrift là định dạng nhị phân có schema như protobuf; MessagePack và CBOR là nhị phân nhưng mang theo tên field như JSON; FlatBuffers và Cap'n Proto sắp xếp dữ liệu sao cho đọc được mà không cần bước phân tích riêng."
+    - "Định dạng đã chuyển từ nhị phân sang văn bản rồi quay lại. RPC thời đầu dùng nhị phân vì mạng chậm (XDR của Sun, 1987). Web làm văn bản thắng thế: XML, rồi JSON, thứ trình duyệt hiểu sẵn và con người đọc được. Google dùng protobuf nội bộ từ năm 2001 và mở mã nguồn năm 2008, vì với hàng tỷ message giữa các server, tên field lặp lại và việc phân tích văn bản tốn tiền thật."
+  rules:
+    - "Không bao giờ đổi hay dùng lại số của một field khi schema đã được sử dụng; byte cũ sẽ bị đọc thành field khác mà không có lỗi nào. Loại bỏ field bằng `reserved`."
+    - "Thêm field là an toàn: bên đọc cũ bỏ qua nó, và bên đọc mới thấy giá trị mặc định trong dữ liệu cũ."
+    - "Đổi tên field là an toàn với định dạng nhị phân, vì tên không bao giờ đi trên dây, nhưng làm hỏng mọi client JSON, vì trong JSON tên chính là key."
+    - "Dùng `sint32`/`sint64` cho những số thường âm; `int32` thường tốn 10 byte cho mỗi giá trị âm."
+    - "Hai phía cần những phiên bản tương thích của cùng một schema; hãy chia sẻ file `.proto` như cách chia sẻ code."
+  takeaways:
+    - "Dùng protobuf giữa các service của chính bạn, nơi hai phía biên dịch cùng một schema và lưu lượng lớn."
+    - "Dùng JSON ở nơi con người và trình duyệt chạm vào dữ liệu: API công khai, gỡ lỗi, cấu hình, log."
+    - "Khi một API protobuf cũng cần JSON, hãy dùng cách ánh xạ chính thức (`JsonFormat`) thay vì tự viết JSON, để một schema vẫn là nguồn sự thật duy nhất."
+    - "Với một request điển hình có gọi database, định dạng hiếm khi là nút thắt cổ chai; hãy chọn protobuf vì schema và kiểu được sinh ra không kém gì vì kích thước của nó."
+  note: "Trong proto3, một số chưa được gán và một số được gán `0` tạo ra cùng một dãy byte: không có gì cả, vì giá trị mặc định không được ghi. Nếu cần phân biệt, hãy khai báo field là `optional`, khi đó bạn có `hasQuantity()`."
+examples:
+  - title: Cùng một message dưới dạng JSON và protobuf
+    description: "`{ text: \"hi\" }` thành 13 byte văn bản JSON và 4 byte protobuf: tag, độ dài, giá trị."
+    code: encodeHello
+  - title: Tự viết varint
+    description: "Cách protobuf ghi 150 thành `96 01`, và cách bên đọc ghép các nhóm 7 bit lại."
+    code: varint
+  - title: Ánh xạ JSON của protobuf
+    description: "`JsonFormat` biến message thành JSON và ngược lại: tên camelCase, int64 thành chuỗi, giá trị mặc định bị bỏ đi."
+    code: jsonMapping
+pitfalls:
+  - title: Dùng lại số của field
+    why: "Byte chỉ mang số của field. Một client cũ vẫn gửi `likes` ở field 2 sẽ bị server mới đọc thành `shares`, không có lỗi ở đâu cả: dữ liệu sai một cách âm thầm."
+    fix: "Không bao giờ dùng lại số. Đánh dấu field đã bỏ bằng `reserved 2;` và `reserved \"likes\";`, để `protoc` từ chối mọi lần dùng lại sau này, và cho field mới số mới."
+    code: fieldNumbers
+  - title: Đổi tên field mà client JSON đang dùng
+    why: "Việc đổi tên không lộ ra ở định dạng nhị phân, nên client gRPC vẫn chạy, nhưng client JSON (trình duyệt đi qua gateway, script dùng grpcurl) gửi và chờ key cũ, giờ đã thành key không xác định."
+    fix: "Coi tên field là một phần của API khi đã có client JSON. Nếu cần đổi tên, hãy thêm field mới, hỗ trợ cả hai một thời gian, rồi loại field cũ bằng `reserved`."
+    code: jsonMapping
+  - title: Nghĩ rằng JSON của protobuf trông như JSON tự viết
+    why: "Cách ánh xạ chính thức ghi `int64` thành chuỗi (`\"1999\"`), bỏ các field đang ở giá trị mặc định và dùng tên camelCase. Một client chờ một con số, hoặc chờ `quantity: 0` có mặt, sẽ hỏng."
+    fix: "Sinh client từ cùng file `.proto`, hoặc ghi rõ các quy tắc ánh xạ và đọc field vắng mặt là giá trị mặc định."
+    code: jsonMapping
+  - title: Số âm trong field int32
+    why: "`int32` thường ghi giá trị âm dưới dạng bù hai 64 bit, nên `-1` tốn 10 byte thay vì 1."
+    fix: "Dùng `sint32`/`sint64` cho những giá trị thường âm, như độ chênh lệch hay độ lệch vị trí. Đổi kiểu của một field đang có sẽ đổi cách mã hóa của nó, nên hãy quyết định trước khi field được sử dụng."
+useCases:
+  - title: Lưu lượng lớn giữa các service
+    scenario: "Hàng trăm service trao đổi hàng triệu message nhỏ mỗi giây trong một data center."
+    why: "Message protobuf nhỏ hơn và phân tích nhanh hơn cùng dữ liệu đó ở dạng JSON, và các lớp được sinh ra bắt lỗi sai tên hay sai kiểu field ngay lúc biên dịch."
+    code: encodeHello
+  - title: API công khai được gọi từ trình duyệt và script
+    scenario: "Khách hàng gọi API của bạn từ JavaScript, curl và nhiều ngôn ngữ bạn không kiểm soát."
+    why: "JSON không cần schema hay sinh code để đọc, trình duyệt phân tích nó sẵn, và con người đọc được khi gỡ lỗi."
+  - title: Sự kiện sống lâu hơn code đã ghi ra nó
+    scenario: "Sự kiện đơn hàng nằm trong Kafka nhiều tuần, trong khi producer và các consumer được phát hành vào những ngày khác nhau."
+    why: "Với định dạng có schema, có thể thêm field mới mà không làm hỏng consumer cũ hơn: chúng bỏ qua thứ không biết, còn code mới đọc field vắng mặt là giá trị mặc định."
+    code: schemaEvolution
+questions:
+  common:
+    - question: Serialization là gì?
+      answer:
+        - "Biến một object trong bộ nhớ thành một dãy byte để gửi qua mạng hoặc lưu lại; deserialization (parse) biến byte trở lại thành object."
+        - "Mọi định dạng đều làm việc này, kể cả JSON: byte của JSON là các ký tự của nó mã hóa theo UTF-8."
+        - "Còn gọi là encoding hay marshalling; chiều ngược lại là decoding hay unmarshalling."
+    - question: JSON và Protocol Buffers khác nhau thế nào?
+      answer:
+        - "JSON là văn bản và tự mô tả: tên field đi kèm mọi message, và ai cũng đọc được mà không cần schema."
+        - "Protobuf là nhị phân và dựa trên schema: chỉ số field và giá trị gọn đi trên dây, và hai phía cần schema `.proto`."
+        - "Protobuf nhỏ hơn và phân tích nhanh hơn, các lớp được sinh ra có kiểu; JSON con người đọc được và chạy sẵn trong trình duyệt."
+        - "Nhiều hệ thống dùng cả hai: protobuf giữa các service, JSON ở rìa hệ thống qua cách ánh xạ JSON của protobuf."
+    - question: Vì sao số của field protobuf không bao giờ được thay đổi?
+      answer:
+        - "Số field là thứ duy nhất trên dây xác định field đó; tên không được gửi đi."
+        - "Nếu một số bị đổi hoặc bị dùng lại, dữ liệu ghi theo schema cũ sẽ bị đọc thành field khác, mà không có lỗi nào."
+        - "Field đã bỏ nên được đánh dấu `reserved` để số và tên của nó không thể được dùng lại."
+      code: fieldNumbers
+    - question: Làm sao thay đổi một message protobuf mà không làm hỏng client đang có?
+      answer:
+        - "Thêm field mới với số mới: bên đọc cũ bỏ qua chúng, và bên đọc mới nhận giá trị mặc định khi đọc dữ liệu cũ."
+        - "Không bao giờ đổi số hay kiểu của field đang có, và không đổi tên những field mà client JSON dùng."
+        - "Để bỏ một field, ngừng dùng nó và reserve số cùng tên của nó."
+        - "Bên đọc phải coi field vắng mặt là giá trị mặc định, vì bên ghi cũ không bao giờ gán nó."
+      code: schemaEvolution
+  deep:
+    - question: Số 150 được mã hóa trong protobuf thế nào?
+      answer:
+        - "Dưới dạng varint: mỗi byte 7 bit của giá trị, nhóm thấp đi trước, bit cao nhất được bật ở mọi byte trừ byte cuối."
+        - "150 là `1001 0110`: 7 bit thấp `001 0110` thành `1001 0110` = `0x96` khi bật bit cao, và bit còn lại thành `0000 0001` = `0x01`."
+        - "Vậy giá trị là `96 01`; thêm tag cho field 1, wire type 0, field đó là `08 96 01`, 3 byte, so với 10 byte của `{\"id\":150}`."
+      code: varint
+    - question: Vì sao protobuf nhỏ hơn và nhanh hơn JSON?
+      answer:
+        - "Tên field được thay bằng số nhỏ, tag thường chỉ một byte."
+        - "Số được lưu ở dạng nhị phân là varint, nên đọc một số chỉ cần vài phép toán bit thay vì phân tích từng chữ số."
+        - "Chuỗi và message lồng nhau có tiền tố độ dài, nên bộ phân tích có thể sao chép hoặc bỏ qua chúng mà không phải dò tìm dấu nháy và ký tự escape."
+    - question: Trong proto3, làm sao phân biệt một field được gán 0 với một field chưa từng được gán?
+      answer:
+        - "Với field kiểu scalar thường thì không thể: giá trị mặc định không được ghi, nên cả hai đều không tạo ra byte nào và đều đọc là 0."
+        - "Khai báo field là `optional` cho nó sự hiện diện rõ ràng (explicit presence): giá trị được ghi mỗi khi được gán, kể cả 0, và code được sinh ra có method `hasX()`."
+        - "Cách khác là dùng kiểu wrapper như `google.protobuf.Int32Value`, hoặc `oneof`."
+    - question: Khi nào bạn vẫn chọn JSON giữa các service của chính mình?
+      answer:
+        - "Khi con người cần đọc lưu lượng dễ dàng, hoặc các công cụ ở giữa (log, proxy, hàng đợi) chỉ hiểu văn bản."
+        - "Khi client là trình duyệt hoặc những ngôn ngữ không hỗ trợ protobuf tốt."
+        - "Khi lưu lượng thấp và chi phí duy trì, chia sẻ schema cao hơn lợi ích về kích thước và tốc độ."

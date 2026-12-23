@@ -1,0 +1,96 @@
+# English text. Format: content/schema/lesson.schema.json
+title: "Bytes on the Wire: TCP and HTTP"
+description: "Who actually carries the bytes: TCP delivers them reliably, HTTP says what they mean, and HTTP/2 lets many calls share one connection."
+reminder: "Networking comes in layers. IP finds the machine, TCP turns lost and reordered packets into a reliable, ordered stream of bytes, and HTTP is an agreed message format on top of that stream: method, path, headers, body. HTTP/1.1 writes it as text and handles one request at a time per connection; HTTP/2 writes the same meaning as binary frames, so many requests (streams) share one TCP connection. TCP knows nothing about messages, so every protocol on top has to mark where one message ends."
+explanation:
+  intro: "In the RPC pipeline, the stubs hand their bytes to \"the network\". That box is several layers, each solving one problem and relying on the one below. You rarely program them directly, but their behavior explains timeouts, slow first requests, why gRPC needs HTTP/2, and why reading from a socket is harder than it looks."
+  details:
+    - "The layers, top to bottom: HTTP (what the message means: `POST /chats/demo/messages`, `201 Created`), TCP (deliver the bytes reliably and in order), IP (addresses and routing between networks), and the link layer (Ethernet, Wi-Fi: the physical signals). Each layer wraps the data of the one above in its own header."
+    - "IP alone only promises best effort: packets can be lost, duplicated or arrive out of order. TCP fixes that on top. It numbers every byte it sends (sequence numbers), the receiver acknowledges what arrived (ACK), and the sender retransmits anything that was not acknowledged. The application on the other side reads a complete, ordered stream, as if nothing had ever gone missing."
+    - "TCP also does flow control: the receiver advertises how much more it can buffer (the receive window), and the sender stops when that window is full. A slow reader slows the sender down instead of being flooded. gRPC's `isReady()` / `onReady()` build on the same idea one level higher."
+    - "A TCP connection costs a round trip before any data moves (the SYN, SYN-ACK, ACK handshake), plus more for TLS. That is why clients keep connections open and reuse them (keep-alive, connection pools) instead of connecting for every request."
+    - "TCP carries a byte stream, not messages. One `read()` can return half a message or parts of two. Every protocol on top must frame its messages: HTTP/1.1 uses headers ending in an empty line plus `Content-Length` (or chunked encoding); gRPC prefixes each message with 5 bytes: a compressed flag and a 4-byte length."
+    - "HTTP/1.1 is plain text you could type by hand into a TCP connection. A connection handles one request at a time: the next request waits until the previous response is complete, so one slow response blocks those behind it (head-of-line blocking). Browsers work around it by opening several connections per host."
+    - "HTTP/2 (2015) keeps the meaning of HTTP (methods, paths, headers, status codes) but encodes it as binary frames, each with a 9-byte header that includes a stream id. Each request/response pair is a stream, and frames of different streams interleave on one TCP connection, so a slow response no longer blocks the others. Headers are compressed (HPACK). gRPC runs each call as one HTTP/2 stream."
+    - "HTTP/2 still has one weakness: all streams share one TCP byte stream, so a single lost TCP segment stalls every stream until it is retransmitted. HTTP/3 runs on QUIC, a transport built on UDP that handles loss per stream, which removes this TCP-level head-of-line blocking."
+  rules:
+    - "TCP gives a reliable ordered byte stream, never message boundaries: always frame messages (length prefix, delimiter, or a protocol that does it for you)."
+    - "Set a connect timeout and a read timeout on every socket and HTTP client; TCP alone may wait minutes before it reports a dead peer."
+    - "Reuse connections: a new TCP + TLS connection costs one or more round trips before the first byte of the request."
+    - "HTTP's meaning (methods, status codes, headers) is the same in HTTP/1.1, HTTP/2 and HTTP/3; only the encoding and the transport change."
+  takeaways:
+    - "When a request is slow, separate the layers: DNS, TCP connect, TLS handshake, waiting for the first byte, transfer. HTTP clients and browser dev tools report these phases separately."
+    - "Prefer HTTP/2 for many concurrent calls to the same server, such as service-to-service traffic; it is what gRPC requires."
+    - "Use `nc` or `curl -v` to see that HTTP/1.1 is just text; it makes debugging proxies and headers much easier."
+  note: "\"TCP sends the bytes\" is true from HTTP's point of view. TCP itself hands segments to IP, which routes packets across networks, and the link layer turns them into signals on a wire or radio."
+examples:
+  - title: An HTTP request written by hand
+    description: "HTTP/1.1 is text: a request line, headers, an empty line and the body, written straight into a TCP socket."
+    code: rawHttp
+  - title: Framing messages on a byte stream
+    description: "Why one `read()` is not one message, and how a length prefix fixes it. HTTP and gRPC each do their own version of this."
+    code: messageFraming
+  - title: Many requests over HTTP/2
+    description: "Java's `HttpClient` asks for HTTP/2; 20 concurrent requests become 20 streams on one connection."
+    code: httpVersions
+pitfalls:
+  - title: Treating one read() as one message
+    why: "TCP may split a message across reads or join two messages in one read. Code that works on localhost, where small writes usually arrive whole, breaks under load or on a real network."
+    fix: "Frame every message: write its length first and read exactly that many bytes with `readFully`, or use a protocol (HTTP, gRPC) that frames for you."
+    code: messageFraming
+  - title: Sockets and HTTP clients without timeouts
+    why: "If the server dies or the network drops packets, a blocking read can wait for minutes while TCP keeps retransmitting, and every thread that reaches it piles up."
+    fix: "Always set a connect timeout and a read timeout (`connect(addr, 1000)`, `setSoTimeout`), or a deadline for the whole call. Treat a timeout as \"unknown outcome\", not \"did not happen\"."
+    code: socketTimeouts
+  - title: A new connection for every request
+    why: "Each new connection pays the TCP handshake and usually a TLS handshake before sending anything, which can cost more than the request itself."
+    fix: "Use one long-lived client (a shared `HttpClient`, a connection pool, one gRPC `ManagedChannel`) and let it keep connections open."
+useCases:
+  - title: Debugging an API with raw HTTP
+    scenario: "A proxy returns `400 Bad Request` and nobody knows which header is wrong."
+    why: "Because HTTP/1.1 is text, `curl -v` or a hand-written request over `nc` shows exactly what goes over the connection, byte for byte."
+    code: rawHttp
+  - title: Many concurrent calls between two services
+    scenario: "An API gateway sends hundreds of requests per second to one backend."
+    why: "With HTTP/2, those requests share a few multiplexed connections instead of hundreds of separate TCP connections, each with its own handshake."
+    code: httpVersions
+questions:
+  common:
+    - question: What does TCP do that IP does not?
+      answer:
+        - "IP delivers packets on a best-effort basis: they can be lost, duplicated or reordered."
+        - "TCP adds a connection with sequence numbers, acknowledgements and retransmission, so the receiver gets every byte exactly once and in order."
+        - "It also adds flow control (the receive window) and congestion control, so a sender does not overwhelm the receiver or the network."
+    - question: What is the relationship between HTTP and TCP?
+      answer:
+        - "HTTP is an application protocol: a message format plus rules for what the messages mean (methods, paths, status codes, headers)."
+        - "HTTP/1.1 and HTTP/2 send those messages over a TCP connection; TCP takes care of delivering the bytes reliably."
+        - "HTTP/3 keeps the same meaning but runs over QUIC, which is built on UDP."
+    - question: What is the difference between HTTP/1.1 and HTTP/2?
+      answer:
+        - "HTTP/1.1 is text, and a connection serves one request at a time, so a slow response blocks the requests behind it."
+        - "HTTP/2 is binary: messages are split into frames tagged with a stream id, and many streams interleave on one connection."
+        - "HTTP/2 also compresses headers (HPACK). The meaning (methods, status codes, headers) is unchanged."
+    - question: Why do protocols on top of TCP need framing?
+      answer:
+        - "TCP is a byte stream with no message boundaries: one read can return part of a message or parts of several."
+        - "The receiver needs a rule to find where a message ends: a length prefix, a delimiter, or a header such as `Content-Length`."
+        - "gRPC prefixes every message with a 1-byte compressed flag and a 4-byte length."
+      code: messageFraming
+  deep:
+    - question: HTTP/2 removed head-of-line blocking. Why was HTTP/3 still needed?
+      answer:
+        - "HTTP/2 removed it at the HTTP level: a slow response no longer blocks other streams."
+        - "But all streams still share one TCP byte stream, and TCP delivers bytes in order, so one lost segment stalls every stream until it is retransmitted."
+        - "HTTP/3 runs on QUIC over UDP, which tracks loss and ordering per stream, so a lost packet only delays the stream it belongs to. QUIC also combines the transport and TLS handshakes."
+    - question: A client's read times out after 2 seconds. What do you know about the request?
+      answer:
+        - "Only that no data arrived within 2 seconds."
+        - "The request may never have arrived, the server may still be processing it, or it may have finished and only the response is late or lost."
+        - "So a retry is only safe if the operation is idempotent."
+      code: socketTimeouts
+    - question: How does TCP flow control relate to backpressure in gRPC streams?
+      answer:
+        - "In TCP, the receiver advertises a receive window; when its buffer is full, the window drops to zero and the sender must wait."
+        - "HTTP/2 adds its own flow-control window per stream and per connection, so one stream cannot fill the buffers for all the others."
+        - "gRPC exposes this to the application: `isReady()` turns false when its buffers are full, and `onReady()` fires when writing can continue."

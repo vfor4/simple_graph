@@ -271,6 +271,88 @@
       "proxy": "Proxy",
       "interceptor": "TransactionInterceptor",
       "target": "Target"
+    },
+    "stubJourney": {
+      "label": "A call to add(2, 3) going from your code through the client stub, the network and the server stub to the real method, and the result coming back",
+      "clientMachine": "Client machine",
+      "serverMachine": "Server machine",
+      "network": "Network",
+      "yourCode": "Your code",
+      "clientStub": "Client stub",
+      "serverStub": "Server stub",
+      "realMethod": "Real add()"
+    },
+    "encodeHello": {
+      "label": "The message { text: \"hi\" } encoded as 13 bytes of JSON and as 4 bytes of protobuf",
+      "schema": "Schema · both sides",
+      "object": "Object in memory",
+      "json": "JSON · UTF-8 bytes",
+      "proto": "Protobuf bytes"
+    },
+    "varint": {
+      "label": "The number 150 split into 7-bit groups and written as the varint bytes 96 01",
+      "value": "Value",
+      "high": "Bits 7–13",
+      "low": "Bits 0–6",
+      "byte1": "Byte 1 · sent first",
+      "byte2": "Byte 2",
+      "wire": "On the wire"
+    },
+    "tcpDelivery": {
+      "label": "TCP splitting bytes into numbered segments, one segment lost and resent, and the receiver delivering them in order",
+      "senderApp": "Sender app",
+      "receiverApp": "Receiver app",
+      "senderTcp": "TCP · sender",
+      "receiverTcp": "TCP · receiver",
+      "network": "Network (IP)",
+      "keepsCopy": "Copies kept",
+      "gap": "Gap at #2",
+      "resend": "Resend",
+      "dropped": "Copies dropped",
+      "inOrder": "Complete, in order",
+      "waits": "Waiting",
+      "bufferFull": "Buffer full",
+      "notReading": "App not reading"
+    },
+    "http2Multiplex": {
+      "label": "Three requests on one connection: one at a time with HTTP/1.1, interleaved as streams with HTTP/2",
+      "connection": "One TCP connection",
+      "server": "Server",
+      "working": "Working"
+    },
+    "sameFeature": {
+      "label": "The same chat feature as a REST API and as a gRPC API, then the grid of API style against data format",
+      "server": "Server",
+      "restLane": "REST · resources + HTTP methods",
+      "rpcLane": "RPC (gRPC) · named functions",
+      "usual": "The usual choice",
+      "rare": "Possible, rare"
+    },
+    "codegen": {
+      "label": "A .proto file compiled by protoc and the gRPC plugin into message classes, stubs and a server base class, and the HTTP/2 request a call becomes",
+      "proto": "chat_service.proto",
+      "compiler": "Compiler",
+      "plugin": "gRPC plugin",
+      "messages": "Message classes",
+      "serviceClass": "Service class",
+      "client": "Your client",
+      "server": "Your server",
+      "wire": "HTTP/2 request"
+    },
+    "callKinds": {
+      "stream": "One HTTP/2 stream",
+      "server": "Server",
+      "unaryLabel": "A unary gRPC call: one request message and one response message on one HTTP/2 stream",
+      "serverStreamLabel": "A server-streaming gRPC call: one request, then many response messages on the same stream",
+      "clientStreamLabel": "A client-streaming gRPC call: many request messages, then one response",
+      "bidiLabel": "A bidirectional gRPC call: both sides send messages independently on the same stream"
+    },
+    "lostResponse": {
+      "label": "A request whose response is lost, retried with the same action id, so the server returns the stored response instead of running it twice",
+      "network": "Network",
+      "server": "Server",
+      "log": "Action log",
+      "chat": "Chat"
     }
   },
   "content": {
